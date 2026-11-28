@@ -105,3 +105,16 @@ button:disabled{opacity:.6;cursor:wait}
 .report-range label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:700;color:#52675a}
 .report-range input{width:100%;padding:12px;border:1px solid #d6dfd9;border-radius:9px;background:#fff;color:#18352a}
 @media(min-width:520px){.report-range{grid-template-columns:1fr 1fr}}
+
+.report-actions{display:grid;grid-template-columns:1fr;gap:9px}
+.report-actions .primary-action{margin:0}
+.secondary-action{width:100%;padding:13px;border:1px solid #176443;border-radius:10px;background:#fff;color:#176443;font-weight:700}
+@media print{
+  body{background:#fff!important}
+  .header,.welcome,.stat-card,.finance-heading,.page-tabs,.error,.notice{display:none!important}
+  .content{max-width:none!important;padding:0!important}
+  .report-panel{box-shadow:none!important;border:0!important;padding:0!important}
+  .report-actions{display:none!important}
+  .report-title input{border:0!important;padding:0!important}
+}
+@media(min-width:520px){.report-actions{grid-template-columns:1fr 1fr}}
