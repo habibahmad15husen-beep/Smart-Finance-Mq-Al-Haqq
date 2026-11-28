@@ -258,6 +258,21 @@ export default function App() {
   const monthlyComparison = Object.values(comparisonMap).sort((a, b) =>
     (a.type === b.type ? a.name.localeCompare(b.name, 'id') : a.type === 'income' ? -1 : 1)
   );
+  const selectedYear = selectedMonth.slice(0, 4);
+  const previousYear = String(Number(selectedYear) - 1);
+  const currentYearRows = transactions.filter(x => (x.transaction_date || '').slice(0, 4) === selectedYear);
+  const previousYearRows = transactions.filter(x => (x.transaction_date || '').slice(0, 4) === previousYear);
+  const yearlyMap = {};
+  for (const row of [...previousYearRows, ...currentYearRows]) {
+    const key = `${row.transaction_type}::${row.category_name || 'Tanpa kategori'}`;
+    if (!yearlyMap[key]) yearlyMap[key] = { type: row.transaction_type, name: row.category_name || 'Tanpa kategori', previous: 0, current: 0 };
+    if ((row.transaction_date || '').slice(0, 4) === previousYear) yearlyMap[key].previous += Number(row.amount || 0);
+    else yearlyMap[key].current += Number(row.amount || 0);
+  }
+  const yearlyComparison = Object.values(yearlyMap).sort((a, b) =>
+    (a.type === b.type ? a.name.localeCompare(b.name, 'id') : a.type === 'income' ? -1 : 1)
+  );
+
 
 
   const reportRows = transactions.filter(x =>
@@ -583,6 +598,27 @@ export default function App() {
                     </table>
                   </div>
                 ) : <p className="muted">Belum ada data pada kedua bulan yang dibandingkan.</p>}
+                <h4>Perbandingan kategori tahunan</h4>
+                <p className="muted">Perbandingan kategori yang sama antara tahun ${previousYear} dan ${selectedYear}.</p>
+                {yearlyComparison.length ? (
+                  <div className="comparison-table-wrap">
+                    <table className="comparison-table">
+                      <thead><tr><th>Jenis</th><th>Kategori</th><th>${previousYear}</th><th>${selectedYear}</th><th>Selisih</th></tr></thead>
+                      <tbody>
+                        {yearlyComparison.map(item => {
+                          const delta = item.current - item.previous;
+                          return <tr key={item.type + item.name}>
+                            <td>{item.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</td>
+                            <td>{item.name}</td>
+                            <td>{money(item.previous)}</td>
+                            <td>{money(item.current)}</td>
+                            <td className={delta > 0 ? 'amount-income' : delta < 0 ? 'amount-expense' : ''}>{delta > 0 ? '+' : delta < 0 ? '-' : ''}{money(Math.abs(delta))}</td>
+                          </tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p className="muted">Belum ada data pada kedua tahun yang dibandingkan.</p>}
                 <h4>Rincian pengeluaran bulan dipilih</h4>
                 {expenseGroups.length ? expenseGroups.map(item => (
                   <div className="bar-row" key={item.name}>
