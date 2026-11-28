@@ -243,6 +243,22 @@ export default function App() {
     return acc;
   }, {})).sort((a, b) => b.amount - a.amount);
   const maxExpenseCategory = Math.max(1, ...expenseGroups.map(x => x.amount));
+  const comparisonMap = {};
+  for (const row of [...previousRows, ...monthRows]) {
+    const key = `${row.transaction_type}::${row.category_name || 'Tanpa kategori'}`;
+    if (!comparisonMap[key]) comparisonMap[key] = {
+      type: row.transaction_type,
+      name: row.category_name || 'Tanpa kategori',
+      previous: 0,
+      current: 0
+    };
+    if ((row.transaction_date || '').slice(0, 7) === previousMonth) comparisonMap[key].previous += Number(row.amount || 0);
+    else comparisonMap[key].current += Number(row.amount || 0);
+  }
+  const monthlyComparison = Object.values(comparisonMap).sort((a, b) =>
+    (a.type === b.type ? a.name.localeCompare(b.name, 'id') : a.type === 'income' ? -1 : 1)
+  );
+
 
   const reportRows = transactions.filter(x =>
     (!reportStart || x.transaction_date >= reportStart) &&
@@ -546,7 +562,28 @@ export default function App() {
                   {expenseChange > 0 ? 'Pengeluaran naik ' : expenseChange < 0 ? 'Pengeluaran turun ' : 'Pengeluaran tetap '}
                   <strong>{money(Math.abs(expenseChange))}</strong> dibanding bulan sebelumnya ({previousMonth}).
                 </div>
-                <h4>Rincian pengeluaran per kategori</h4>
+                <h4>Perbandingan kategori bulan ke bulan</h4>
+                <p className="muted">Kategori yang sama dibandingkan antara ${previousMonth} dan ${selectedMonth}, dipisahkan antara pemasukan dan pengeluaran.</p>
+                {monthlyComparison.length ? (
+                  <div className="comparison-table-wrap">
+                    <table className="comparison-table">
+                      <thead><tr><th>Jenis</th><th>Kategori</th><th>Bulan lalu</th><th>Bulan dipilih</th><th>Selisih</th></tr></thead>
+                      <tbody>
+                        {monthlyComparison.map(item => {
+                          const delta = item.current - item.previous;
+                          return <tr key={item.type + item.name}>
+                            <td>{item.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</td>
+                            <td>{item.name}</td>
+                            <td>{money(item.previous)}</td>
+                            <td>{money(item.current)}</td>
+                            <td className={delta > 0 ? 'amount-income' : delta < 0 ? 'amount-expense' : ''}>{delta > 0 ? '+' : delta < 0 ? '-' : ''}{money(Math.abs(delta))}</td>
+                          </tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p className="muted">Belum ada data pada kedua bulan yang dibandingkan.</p>}
+                <h4>Rincian pengeluaran bulan dipilih</h4>
                 {expenseGroups.length ? expenseGroups.map(item => (
                   <div className="bar-row" key={item.name}>
                     <div><span>{item.name}</span><strong>{money(item.amount)}</strong></div>
