@@ -76,3 +76,27 @@ button:disabled{opacity:.6;cursor:wait}
 .transaction-item{gap:7px}
 .transaction-item>strong{font-size:13px}
 }
+
+.page-tabs{display:flex;gap:8px;margin:0 0 18px;padding:5px;background:#e8efea;border-radius:12px}
+.page-tabs button{flex:1;padding:11px 8px;border:0;border-radius:9px;background:transparent;color:#476253;font-weight:700}
+.page-tabs button.active{background:#176443;color:#fff;box-shadow:0 2px 7px #123b2c22}
+.report-panel{padding:19px;border-radius:16px;background:#fff;box-shadow:0 3px 14px #18352a10}
+.report-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.report-title h3,.report-panel h3{margin:0 0 6px}
+.report-title p,.report-panel>p{margin:0 0 18px;color:#718078;font-size:13px}
+.report-title input{max-width:150px;padding:10px;border:1px solid #d6dfd9;border-radius:9px;background:#fff;color:#18352a}
+.analysis-grid{display:grid;grid-template-columns:1fr;gap:10px;margin:16px 0}
+.analysis-grid article{padding:14px;border:1px solid #e4ece6;border-radius:11px;display:flex;flex-direction:column;gap:7px}
+.analysis-grid article span{font-size:12px;color:#718078}
+.analysis-grid article strong{font-size:18px;overflow-wrap:anywhere}
+.comparison-note{padding:13px;border-radius:10px;background:#fff8e6;color:#765c1d;font-size:13px;line-height:1.6;margin-bottom:20px}
+.report-panel h4{margin:18px 0 12px}
+.bar-row{margin:14px 0}
+.bar-row>div:first-child{display:flex;justify-content:space-between;gap:10px;margin-bottom:7px;font-size:13px}
+.bar-row strong{white-space:nowrap}
+.bar-track{height:10px;border-radius:20px;background:#edf2ee;overflow:hidden}
+.bar-fill{height:100%;border-radius:20px;background:#27845c}
+.muted{color:#718078;font-size:13px;line-height:1.6}
+.primary-action{width:100%;padding:14px;border:0;border-radius:10px;background:#176443;color:#fff;font-weight:700;margin:6px 0 12px}
+@media(min-width:620px){.analysis-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:420px){.report-title{align-items:flex-start;flex-direction:column}.report-title input{max-width:none;width:100%}.page-tabs button{font-size:12px}}
