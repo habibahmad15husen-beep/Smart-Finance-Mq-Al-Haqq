@@ -34,6 +34,8 @@ export default function App() {
   const [showForm, setShowForm] = useState(false);
   const [activePage, setActivePage] = useState('dashboard');
   const [selectedMonth, setSelectedMonth] = useState(today().slice(0, 7));
+  const [reportStart, setReportStart] = useState(today().slice(0, 7) + '-01');
+  const [reportEnd, setReportEnd] = useState(today());
 
   const [form, setForm] = useState({
     transaction_date: today(),
@@ -242,9 +244,16 @@ export default function App() {
   }, {})).sort((a, b) => b.amount - a.amount);
   const maxExpenseCategory = Math.max(1, ...expenseGroups.map(x => x.amount));
 
+  const reportRows = transactions.filter(x =>
+    (!reportStart || x.transaction_date >= reportStart) &&
+    (!reportEnd || x.transaction_date <= reportEnd)
+  );
+  const reportIncome = sumType(reportRows, 'income');
+  const reportExpense = sumType(reportRows, 'expense');
+
   function exportCsv() {
     const columns = ['Tanggal', 'Jenis', 'Kategori', 'Nominal', 'Metode', 'Sumber/Penerima', 'Catatan'];
-    const rows = transactions.map(x => [
+    const rows = reportRows.map(x => [
       x.transaction_date,
       x.transaction_type === 'income' ? 'Pemasukan' : 'Pengeluaran',
       x.category_name || '',
@@ -258,7 +267,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Laporan-Keuangan-${institution?.code || 'lembaga'}-${today()}.csv`;
+    link.download = `Laporan-Keuangan-${institution?.code || 'lembaga'}-${reportStart || 'awal'}-sd-${reportEnd || 'akhir'}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -549,14 +558,19 @@ export default function App() {
             {activePage === 'reports' && (
               <section className="report-panel">
                 <h3>Laporan Keuangan</h3>
-                <p>Unduh seluruh riwayat transaksi lembaga terpilih dalam format CSV yang dapat dibuka di Excel.</p>
-                <div className="analysis-grid">
-                  <article><span>Total pemasukan</span><strong>{money(income)}</strong></article>
-                  <article><span>Total pengeluaran</span><strong>{money(expense)}</strong></article>
-                  <article><span>Selisih</span><strong>{money(income - expense)}</strong></article>
+                <p>Pilih rentang tanggal untuk menyaring laporan lembaga terpilih.</p>
+                <div className="report-range">
+                  <label>Dari tanggal<input type="date" value={reportStart} max={reportEnd || undefined} onChange={e => setReportStart(e.target.value)} /></label>
+                  <label>Sampai tanggal<input type="date" value={reportEnd} min={reportStart || undefined} onChange={e => setReportEnd(e.target.value)} /></label>
                 </div>
+                <div className="analysis-grid">
+                  <article><span>Total pemasukan</span><strong>{money(reportIncome)}</strong></article>
+                  <article><span>Total pengeluaran</span><strong>{money(reportExpense)}</strong></article>
+                  <article><span>Selisih</span><strong>{money(reportIncome - reportExpense)}</strong></article>
+                </div>
+                <p className="muted">Jumlah transaksi dalam rentang: {reportRows.length}</p>
                 <button className="primary-action" onClick={exportCsv}>Unduh laporan Excel (CSV)</button>
-                <p className="muted">Laporan mengikuti lembaga yang sedang dipilih. Data lembaga lain tidak dicampurkan.</p>
+                <p className="muted">Laporan hanya memuat lembaga dan rentang tanggal yang dipilih. Data lembaga lain tidak dicampurkan.</p>
               </section>
             )}
           </>
