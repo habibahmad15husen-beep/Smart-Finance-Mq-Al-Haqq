@@ -36,6 +36,9 @@ export default function App() {
   const [selectedMonth, setSelectedMonth] = useState(today().slice(0, 7));
   const [reportStart, setReportStart] = useState(today().slice(0, 7) + '-01');
   const [reportEnd, setReportEnd] = useState(today());
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryType, setNewCategoryType] = useState('expense');
+  const [categoryBusy, setCategoryBusy] = useState(false);
 
   const [form, setForm] = useState({
     transaction_date: today(),
@@ -139,6 +142,50 @@ export default function App() {
     else setCategories(cat.data || []);
     if (trx.error) setError('Transaksi: ' + trx.error.message);
     else setTransactions(trx.data || []);
+  }
+
+  async function saveCategory(e) {
+    e.preventDefault();
+    const name = newCategoryName.trim();
+    if (!name || !selected) return;
+    setCategoryBusy(true);
+    setError('');
+    setSuccess('');
+    const duplicate = categories.some(x =>
+      x.name.trim().toLocaleLowerCase('id') === name.toLocaleLowerCase('id') &&
+      x.transaction_type === newCategoryType
+    );
+    if (duplicate) {
+      setError('Kategori dengan nama dan jenis tersebut sudah tersedia.');
+      setCategoryBusy(false);
+      return;
+    }
+    const { error } = await supabase.from('finance_categories').insert({
+      institution_id: selected,
+      name,
+      transaction_type: newCategoryType,
+      is_recurring: false,
+      active: true
+    });
+    if (error) setError('Gagal menambahkan kategori: ' + error.message);
+    else {
+      setSuccess('Kategori berhasil ditambahkan.');
+      setNewCategoryName('');
+      await loadData();
+    }
+    setCategoryBusy(false);
+  }
+
+  async function deactivateCategory(id) {
+    if (!window.confirm('Nonaktifkan kategori ini? Riwayat transaksi lama tetap dipertahankan.')) return;
+    setError('');
+    setSuccess('');
+    const { error } = await supabase.from('finance_categories').update({ active: false }).eq('id', id).eq('institution_id', selected);
+    if (error) setError('Gagal menonaktifkan kategori: ' + error.message);
+    else {
+      setSuccess('Kategori dinonaktifkan. Riwayat transaksi tidak dihapus.');
+      await loadData();
+    }
   }
 
   async function login(e) {
@@ -410,6 +457,7 @@ export default function App() {
               <button className={activePage === 'dashboard' ? 'active' : ''} onClick={() => setActivePage('dashboard')}>Dashboard</button>
               <button className={activePage === 'analysis' ? 'active' : ''} onClick={() => setActivePage('analysis')}>Analisis</button>
               <button className={activePage === 'reports' ? 'active' : ''} onClick={() => setActivePage('reports')}>Laporan</button>
+              <button className={activePage === 'categories' ? 'active' : ''} onClick={() => setActivePage('categories')}>Kategori</button>
             </nav>
 
             {activePage === 'dashboard' && <>
@@ -626,6 +674,24 @@ export default function App() {
                     <div className="bar-track"><div className="bar-fill" style={{ width: `${item.amount / maxExpenseCategory * 100}%` }} /></div>
                   </div>
                 )) : <p className="muted">Belum ada pengeluaran pada bulan ini.</p>}
+              </section>
+            )}
+            {activePage === 'categories' && (
+              <section className="report-panel">
+                <h3>Pengaturan Kategori</h3>
+                <p>Kelola kategori pemasukan dan pengeluaran untuk lembaga yang sedang dipilih.</p>
+                <form className="category-form" onSubmit={saveCategory}>
+                  <label>Nama kategori<input value={newCategoryName} onChange={e => setNewCategoryName(e.target.value)} placeholder="Contoh: Transportasi" required /></label>
+                  <label>Jenis kategori<select value={newCategoryType} onChange={e => setNewCategoryType(e.target.value)}><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option></select></label>
+                  <button className="primary-action" type="submit" disabled={categoryBusy}>{categoryBusy ? 'Menyimpan...' : 'Tambah kategori'}</button>
+                </form>
+                <h4>Kategori aktif</h4>
+                {categories.length ? categories.map(item => (
+                  <div className="category-row" key={item.id}>
+                    <div><strong>{item.name}</strong><small>{item.transaction_type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</small></div>
+                    <button type="button" onClick={() => deactivateCategory(item.id)}>Nonaktifkan</button>
+                  </div>
+                )) : <p className="muted">Belum ada kategori aktif.</p>}
               </section>
             )}
             {activePage === 'reports' && (
