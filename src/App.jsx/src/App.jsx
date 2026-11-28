@@ -569,7 +569,7 @@ export default function App() {
                   <article><span>Selisih</span><strong>{money(reportIncome - reportExpense)}</strong></article>
                 </div>
                 <p className="muted">Jumlah transaksi dalam rentang: {reportRows.length}</p>
-                <button className="primary-action" onClick={exportCsv}>Unduh laporan Excel (CSV)</button>
+                <div className="report-actions"><button className="primary-action" onClick={exportCsv}>Unduh laporan Excel (CSV)</button><button className="secondary-action" onClick={() => window.print()}>Cetak / Simpan PDF</button></div>
                 <p className="muted">Laporan hanya memuat lembaga dan rentang tanggal yang dipilih. Data lembaga lain tidak dicampurkan.</p>
               </section>
             )}
