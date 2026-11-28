@@ -32,6 +32,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [activePage, setActivePage] = useState('dashboard');
+  const [selectedMonth, setSelectedMonth] = useState(today().slice(0, 7));
 
   const [form, setForm] = useState({
     transaction_date: today(),
@@ -222,6 +224,45 @@ export default function App() {
     setBusy(false);
   }
 
+  const monthRows = transactions.filter(x => (x.transaction_date || '').slice(0, 7) === selectedMonth);
+  const previousMonthDate = new Date(selectedMonth + '-01T00:00:00');
+  previousMonthDate.setMonth(previousMonthDate.getMonth() - 1);
+  const previousMonth = `${previousMonthDate.getFullYear()}-${String(previousMonthDate.getMonth() + 1).padStart(2, '0')}`;
+  const previousRows = transactions.filter(x => (x.transaction_date || '').slice(0, 7) === previousMonth);
+  const sumType = (rows, type) => rows.filter(x => x.transaction_type === type).reduce((sum, x) => sum + Number(x.amount || 0), 0);
+  const monthIncome = sumType(monthRows, 'income');
+  const monthExpense = sumType(monthRows, 'expense');
+  const previousExpense = sumType(previousRows, 'expense');
+  const expenseChange = monthExpense - previousExpense;
+  const expenseGroups = Object.values(monthRows.filter(x => x.transaction_type === 'expense').reduce((acc, x) => {
+    const name = x.category_name || 'Tanpa kategori';
+    acc[name] = acc[name] || { name, amount: 0 };
+    acc[name].amount += Number(x.amount || 0);
+    return acc;
+  }, {})).sort((a, b) => b.amount - a.amount);
+  const maxExpenseCategory = Math.max(1, ...expenseGroups.map(x => x.amount));
+
+  function exportCsv() {
+    const columns = ['Tanggal', 'Jenis', 'Kategori', 'Nominal', 'Metode', 'Sumber/Penerima', 'Catatan'];
+    const rows = transactions.map(x => [
+      x.transaction_date,
+      x.transaction_type === 'income' ? 'Pemasukan' : 'Pengeluaran',
+      x.category_name || '',
+      x.amount,
+      x.payment_method || '',
+      x.source_or_recipient || '',
+      x.note || ''
+    ]);
+    const csv = [columns, ...rows].map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+    const blob = new Blob(['\\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Laporan-Keuangan-${institution?.code || 'lembaga'}-${today()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   const income = transactions
     .filter(x => x.transaction_type === 'income')
     .reduce((sum, x) => sum + Number(x.amount), 0);
@@ -325,6 +366,13 @@ export default function App() {
               </button>
             </section>
 
+            <nav className="page-tabs">
+              <button className={activePage === 'dashboard' ? 'active' : ''} onClick={() => setActivePage('dashboard')}>Dashboard</button>
+              <button className={activePage === 'analysis' ? 'active' : ''} onClick={() => setActivePage('analysis')}>Analisis</button>
+              <button className={activePage === 'reports' ? 'active' : ''} onClick={() => setActivePage('reports')}>Laporan</button>
+            </nav>
+
+            {activePage === 'dashboard' && <>
             <section className="finance-grid">
               <div className="finance-card income">
                 <ArrowUpCircle size={25} />
@@ -474,6 +522,43 @@ export default function App() {
                 Menampilkan seluruh riwayat transaksi yang tersedia.
               </p>
             </section>
+            </>}
+            {activePage === 'analysis' && (
+              <section className="report-panel">
+                <div className="report-title"><div><h3>Analisis Pengeluaran</h3><p>Perbandingan dan rincian transaksi per bulan</p></div>
+                  <input type="month" value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} />
+                </div>
+                <div className="analysis-grid">
+                  <article><span>Pemasukan bulan ini</span><strong>{money(monthIncome)}</strong></article>
+                  <article><span>Pengeluaran bulan ini</span><strong>{money(monthExpense)}</strong></article>
+                  <article><span>Pengeluaran bulan lalu</span><strong>{money(previousExpense)}</strong></article>
+                </div>
+                <div className="comparison-note">
+                  {expenseChange > 0 ? 'Pengeluaran naik ' : expenseChange < 0 ? 'Pengeluaran turun ' : 'Pengeluaran tetap '}
+                  <strong>{money(Math.abs(expenseChange))}</strong> dibanding bulan sebelumnya ({previousMonth}).
+                </div>
+                <h4>Rincian pengeluaran per kategori</h4>
+                {expenseGroups.length ? expenseGroups.map(item => (
+                  <div className="bar-row" key={item.name}>
+                    <div><span>{item.name}</span><strong>{money(item.amount)}</strong></div>
+                    <div className="bar-track"><div className="bar-fill" style={{ width: `${item.amount / maxExpenseCategory * 100}%` }} /></div>
+                  </div>
+                )) : <p className="muted">Belum ada pengeluaran pada bulan ini.</p>}
+              </section>
+            )}
+            {activePage === 'reports' && (
+              <section className="report-panel">
+                <h3>Laporan Keuangan</h3>
+                <p>Unduh seluruh riwayat transaksi lembaga terpilih dalam format CSV yang dapat dibuka di Excel.</p>
+                <div className="analysis-grid">
+                  <article><span>Total pemasukan</span><strong>{money(income)}</strong></article>
+                  <article><span>Total pengeluaran</span><strong>{money(expense)}</strong></article>
+                  <article><span>Selisih</span><strong>{money(income - expense)}</strong></article>
+                </div>
+                <button className="primary-action" onClick={exportCsv}>Unduh laporan Excel (CSV)</button>
+                <p className="muted">Laporan mengikuti lembaga yang sedang dipilih. Data lembaga lain tidak dicampurkan.</p>
+              </section>
+            )}
           </>
         )}
       </main>
