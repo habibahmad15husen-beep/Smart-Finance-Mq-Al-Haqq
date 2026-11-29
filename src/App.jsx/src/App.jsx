@@ -922,7 +922,7 @@ export default function App() {
     return (
       <div className="login-page">
         <form className="login-card" onSubmit={login} autoComplete="off">
-          <div className="login-brand"><img src="/finance-mark.svg" alt="Logo MQKU dan LTQ Al-Haqq Berau" onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = "/finance-logo.svg"; }} /></div>
+          <div className="login-brand"><img src="/finance-mark-approved.png" alt="Logo MQKU dan LTQ Al-Haqq Berau" onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = "/finance-mark-approved.png"; }} /></div>
           <div className="login-heading">
             <h1>MQKU – AL HAQQ</h1>
             <h2>FINANCE</h2>
@@ -970,7 +970,7 @@ export default function App() {
     <div className="app">
       <header className="header">
         <div className="header-brand">
-          <img src="/finance-mark.svg" alt="Logo resmi gabungan MQKU dan LTQ Al-Haqq Berau" />
+          <img src="/finance-mark-approved.png" alt="Logo resmi gabungan MQKU dan LTQ Al-Haqq Berau" />
           <div><strong>MQKU – AL HAQQ FINANCE</strong><small>SISTEM KEUANGAN TERPADU</small></div>
         </div>
         <button onClick={logout}>
