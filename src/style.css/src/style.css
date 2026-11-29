@@ -902,3 +902,38 @@ body:has(.login-page){position:fixed;inset:0}
   .report-detail-table th:nth-child(7){width:17%!important}
   .report-detail-table th:nth-child(8){width:18%!important}
 }
+
+
+/* Identitas logo lembaga aktif dan pemilihan ruang kerja */
+.workspace-choice-logo{
+  width:58px;height:58px;flex:0 0 58px;
+  display:grid;place-items:center;overflow:hidden;
+  border-radius:13px;background:#fff;border:1px solid #e2eae4;
+}
+.workspace-choice-logo img{
+  display:block;width:100%;height:100%;object-fit:contain;
+}
+.workspace-mqku .workspace-choice-logo{border-color:#c9e5d1}
+.workspace-haq .workspace-choice-logo{border-color:#cde6ce}
+.institution-identity{
+  align-items:center!important;
+}
+.institution-identity-main{
+  min-width:0;display:flex;align-items:center;gap:12px;
+}
+.institution-identity-main img{
+  display:block;width:54px;height:54px;flex:0 0 54px;
+  object-fit:contain;padding:3px;border-radius:12px;
+  background:#fff;border:1px solid #e1e9e3;
+  box-shadow:0 2px 7px rgba(24,64,43,.07);
+}
+.institution-identity-main h3{
+  margin:0!important;line-height:1.3;
+}
+@media(max-width:520px){
+  .workspace-choice-logo{width:52px;height:52px;flex-basis:52px}
+  .workspace-choice{gap:10px;padding:13px}
+  .institution-identity-main{gap:9px}
+  .institution-identity-main img{width:48px;height:48px;flex-basis:48px}
+  .institution-identity-main h3{font-size:15px!important}
+}
