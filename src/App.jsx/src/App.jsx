@@ -51,6 +51,7 @@ export default function App() {
   const [assignmentRate, setAssignmentRate] = useState('');
   const [sessionAssignment, setSessionAssignment] = useState('');
   const [sessionDate, setSessionDate] = useState(today());
+  const [sessionDates, setSessionDates] = useState([today()]);
   const [sessionMonth, setSessionMonth] = useState(today().slice(0, 7));
   const [sessionCount, setSessionCount] = useState('1');
   const [mukafaahMonth, setMukafaahMonth] = useState(today().slice(0, 7));
@@ -256,26 +257,60 @@ export default function App() {
       const { error: deleteError } = await supabase.from('finance_teacher_sessions')
         .delete().eq('institution_id', selected).eq('assignment_id', sessionAssignment)
         .gte('session_date', start).lte('session_date', end);
-      if (deleteError) {
-        setError('Gagal memperbarui rekap bulan: ' + deleteError.message);
-        setMukafaahBusy(false); return;
-      }
-      const rows = Array.from({ length: count }, () => ({
-        institution_id: selected, assignment_id: sessionAssignment,
-        session_date: start, status: 'completed'
-      }));
+      if (deleteError) { setError('Gagal memperbarui rekap bulan: ' + deleteError.message); setMukafaahBusy(false); return; }
+      const rows = Array.from({ length: count }, () => ({ institution_id: selected, assignment_id: sessionAssignment, session_date: start, status: 'completed' }));
       const { error } = await supabase.from('finance_teacher_sessions').insert(rows);
       if (error) setError('Gagal menyimpan jumlah pertemuan: ' + error.message);
       else { setSuccess(count + ' pertemuan untuk ' + sessionMonth + ' berhasil dicatat.'); await loadMukafaah(); }
     } else {
-      const { error } = await supabase.from('finance_teacher_sessions').insert({
-        institution_id: selected, assignment_id: sessionAssignment,
-        session_date: sessionDate, status: 'completed'
-      });
-      if (error) setError('Gagal mencatat pertemuan: ' + error.message);
-      else { setSuccess('Pertemuan berhasil dicatat.'); await loadMukafaah(); }
+      const dates = [...new Set(sessionDates.filter(Boolean))].sort();
+      if (!dates.length) { setError('Masukkan minimal satu tanggal pertemuan.'); setMukafaahBusy(false); return; }
+      const rows = dates.map(date => ({ institution_id: selected, assignment_id: sessionAssignment, session_date: date, status: 'completed' }));
+      const { error } = await supabase.from('finance_teacher_sessions').insert(rows);
+      if (error) setError('Gagal mencatat tanggal pertemuan: ' + error.message);
+      else { setSuccess(dates.length + ' tanggal pertemuan berhasil dicatat.'); setSessionDates([today()]); await loadMukafaah(); }
     }
     setMukafaahBusy(false);
+  }
+
+  async function updateTeacherSessionDate(id, date) {
+    if (!date) return;
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const { error } = await supabase.from('finance_teacher_sessions').update({ session_date: date }).eq('id', id).eq('institution_id', selected);
+    if (error) setError('Gagal mengubah tanggal pertemuan: ' + error.message);
+    else { setSuccess('Tanggal pertemuan berhasil diperbarui.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
+  }
+
+  async function deleteTeacherSession(id) {
+    if (!window.confirm('Hapus catatan pertemuan ini?')) return;
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const { error } = await supabase.from('finance_teacher_sessions').delete().eq('id', id).eq('institution_id', selected);
+    if (error) setError('Gagal menghapus pertemuan: ' + error.message);
+    else { setSuccess('Catatan pertemuan berhasil dihapus.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
+  }
+
+  async function deleteMqkuMonthSessions(assignmentId, month) {
+    if (!window.confirm('Hapus seluruh rekap pertemuan kelas ini untuk bulan ' + month + '?')) return;
+    const [year, m] = month.split('-').map(Number);
+    const start = month + '-01';
+    const end = new Date(year, m, 0).toISOString().slice(0, 10);
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const { error } = await supabase.from('finance_teacher_sessions').delete()
+      .eq('institution_id', selected).eq('assignment_id', assignmentId)
+      .gte('session_date', start).lte('session_date', end);
+    if (error) setError('Gagal menghapus rekap: ' + error.message);
+    else { setSuccess('Rekap pertemuan bulan ' + month + ' berhasil dihapus.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
+  }
+
+  function printMukafaahSummary() {
+    const rows = teacherMukafaah.map(t => '<tr><td>' + t.name + '</td><td>' + t.details.filter(d => d.count).map(d => d.assignment.class_level + ' (' + d.assignment.duration_minutes + ' menit): ' + d.count + ' x ' + money(d.assignment.rate_amount)).join('<br>') + '</td><td>' + t.sessions + '</td><td>' + money(t.total) + '</td></tr>').join('');
+    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Rekap Mukafaah</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#18352a}h2{text-align:center}p{text-align:center}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border:1px solid #aab8ae;padding:10px;text-align:left;vertical-align:top}th{background:#edf3ee}.total{font-weight:bold;text-align:right;margin-top:20px}@media print{button{display:none}}</style></head><body><h2>REKAP MUKAFAAH GURU</h2><p>' + institution.name + ' · Periode ' + mukafaahMonth + '</p><table><thead><tr><th>Nama Guru</th><th>Rincian Kelas</th><th>Total Pertemuan</th><th>Total Mukafaah</th></tr></thead><tbody>' + rows + '</tbody></table><p class="total">Total keseluruhan: ' + money(teacherMukafaah.reduce((n,t)=>n+t.total,0)) + '</p><p>Dicetak: ' + new Date().toLocaleDateString('id-ID') + '</p><script>window.onload=()=>window.print()<\/script></body></html>';
+    const w = window.open('', '_blank');
+    if (!w) { setError('Izinkan pop-up browser untuk mencetak lembar rekap.'); return; }
+    w.document.write(html); w.document.close();
   }
 
   async function payTeacherMukafaah(teacher) {
@@ -900,18 +935,22 @@ export default function App() {
                 <form className="category-form" onSubmit={saveTeacherSession}>
                   <label>Penugasan guru<select value={sessionAssignment} onChange={e => setSessionAssignment(e.target.value)} required><option value="">Pilih guru dan kelas</option>{activeAssignments.map(a => <option key={a.id} value={a.id}>{teachers.find(t => t.id === a.teacher_id)?.name || 'Guru'} — {a.class_level} ({a.duration_minutes || '-'} menit)</option>)}</select></label>
                   {isAlHaqq ? <>
-                    <label>Tanggal pertemuan<input type="date" value={sessionDate} onChange={e => setSessionDate(e.target.value)} required /></label>
+                    <div className="date-entry-list"><strong>Daftar tanggal pertemuan</strong>
+                      {sessionDates.map((date, index) => <div className="date-entry-row" key={index}><input aria-label={'Tanggal pertemuan ' + (index + 1)} type="date" value={date} onChange={e => setSessionDates(old => old.map((v,i) => i === index ? e.target.value : v))} required /><button type="button" onClick={() => setSessionDates(old => old.length > 1 ? old.filter((_,i) => i !== index) : [''])} disabled={sessionDates.length === 1}>Hapus</button></div>)}
+                      <button type="button" className="secondary-action" onClick={() => setSessionDates(old => [...old, today()])}>+ Tambah tanggal</button>
+                    </div>
                   </> : <>
                     <label>Bulan rekap<input type="month" value={sessionMonth} onChange={e => setSessionMonth(e.target.value)} required /></label>
                     <label>Jumlah pertemuan dalam bulan tersebut<input type="number" min="1" max="100" step="1" value={sessionCount} onChange={e => setSessionCount(e.target.value)} placeholder="Contoh: 10 atau 15" required /></label>
                     <p className="muted">Untuk MQKU, cukup masukkan total pertemuan dalam satu bulan. Tidak perlu mengisi tanggal satu per satu. Jika direkap ulang untuk kelas dan bulan yang sama, jumlah lama akan diganti.</p>
                   </>}
-                  <button className="primary-action" disabled={mukafaahBusy}>{isAlHaqq ? 'Catat pertemuan' : 'Simpan rekap bulanan'}</button>
+                  <button className="primary-action" disabled={mukafaahBusy}>{isAlHaqq ? 'Simpan semua tanggal' : 'Simpan rekap bulanan'}</button>
                 </form>
                 <div className="report-range">
                   <label>Metode pembayaran mukafaah<select value={mukafaahPaymentMethod} onChange={e => setMukafaahPaymentMethod(e.target.value)}><option value="Tunai">Tunai</option><option value="Transfer">Transfer</option></select></label>
                 </div>
                 <h4>Rekap mukafaah bulan {mukafaahMonth}</h4>
+                <button type="button" className="secondary-action print-summary-button" onClick={printMukafaahSummary}>Cetak lembar rekap mukafaah</button>
                 {teacherMukafaah.length ? teacherMukafaah.map(t => (
                   <div className="teacher-summary" key={t.id}>
                     <div className="teacher-summary-head"><strong>{t.name}</strong><strong>{money(t.total)}</strong></div>
@@ -920,6 +959,9 @@ export default function App() {
                     {t.sessions > 0 && <button className="primary-action" type="button" disabled={mukafaahBusy || teacherPayments.some(p => p.teacher_id === t.id && p.period_month === mukafaahMonth + '-01' && p.status === 'paid')} onClick={() => payTeacherMukafaah(t)}>{teacherPayments.some(p => p.teacher_id === t.id && p.period_month === mukafaahMonth + '-01' && p.status === 'paid') ? 'Sudah dibayar' : 'Catat pembayaran ' + money(t.total)}</button>}
                   </div>
                 )) : <p className="muted">Belum ada data guru pada lembaga ini.</p>}
+                <h4>Periksa dan koreksi catatan pertemuan</h4>
+                {isAlHaqq ? teacherSessions.filter(x => x.status === 'completed' && x.session_date.slice(0,7) === mukafaahMonth).map(x => <div className="session-edit-row" key={x.id}><span>{teachers.find(t => t.id === assignments.find(a => a.id === x.assignment_id)?.teacher_id)?.name || 'Guru'} · {assignments.find(a => a.id === x.assignment_id)?.class_level || ''}</span><input aria-label="Ubah tanggal pertemuan" type="date" defaultValue={x.session_date} onBlur={e => { if (e.target.value !== x.session_date) updateTeacherSessionDate(x.id,e.target.value); }} /><button type="button" onClick={() => deleteTeacherSession(x.id)} disabled={mukafaahBusy}>Hapus</button></div>) : activeAssignments.filter(a => teacherSessions.some(x => x.assignment_id === a.id && x.session_date.slice(0,7) === mukafaahMonth)).map(a => <div className="session-edit-row" key={a.id}><span>{teachers.find(t => t.id === a.teacher_id)?.name || 'Guru'} · {a.class_level} · {teacherSessions.filter(x => x.assignment_id === a.id && x.session_date.slice(0,7) === mukafaahMonth && x.status === 'completed').length} pertemuan</span><button type="button" onClick={() => { setSessionAssignment(a.id); setSessionMonth(mukafaahMonth); setSessionCount(String(teacherSessions.filter(x => x.assignment_id === a.id && x.session_date.slice(0,7) === mukafaahMonth && x.status === 'completed').length)); document.querySelector('.category-form')?.scrollIntoView({behavior:'smooth'}); }}>Edit jumlah</button><button type="button" onClick={() => deleteMqkuMonthSessions(a.id,mukafaahMonth)} disabled={mukafaahBusy}>Hapus</button></div>)}
+                {!teacherSessions.some(x => x.status === 'completed' && x.session_date.slice(0,7) === mukafaahMonth) && <p className="muted">Belum ada catatan pertemuan pada bulan ini.</p>}
                 <h4>Riwayat pembayaran mukafaah</h4>
                 {teacherPayments.length ? teacherPayments.map(p => <div className="teacher-summary" key={p.id}><div className="teacher-summary-head"><strong>{teachers.find(t => t.id === p.teacher_id)?.name || 'Guru'}</strong><strong>{money(p.total_amount)}</strong></div><small>Periode {String(p.period_month).slice(0,7)} · {p.status === 'paid' ? 'Lunas' : 'Belum dibayar'} · {p.payment_method || '-'}</small></div>) : <p className="muted">Belum ada riwayat pembayaran.</p>}
                 <p className="muted">Pembayaran yang dicatat akan otomatis masuk sebagai transaksi pengeluaran kategori Mukafaah Guru.</p>
