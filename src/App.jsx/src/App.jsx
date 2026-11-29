@@ -59,6 +59,9 @@ export default function App() {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [openingBalanceInput, setOpeningBalanceInput] = useState('');
+  const [openingBalanceBusy, setOpeningBalanceBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -157,7 +160,7 @@ export default function App() {
 
     const { data, error } = await supabase
       .from('finance_institutions')
-      .select('id, code, name')
+      .select('id, code, name, opening_balance')
       .eq('active', true)
       .order('code');
 
@@ -168,6 +171,39 @@ export default function App() {
 
     setInstitutions(data || []);
     if (data?.length && !selected) setSelected(data[0].id);
+  }
+
+  async function refreshAll() {
+    if (!selected || refreshing) return;
+    setRefreshing(true);
+    setError('');
+    setSuccess('');
+    await Promise.all([loadData(), loadMukafaah()]);
+    setRefreshing(false);
+    setSuccess('Data lembaga berhasil dimuat ulang.');
+  }
+
+  async function saveOpeningBalance(e) {
+    e.preventDefault();
+    if (!institution) return;
+    const amount = Number(openingBalanceInput);
+    if (!Number.isFinite(amount) || amount < 0) {
+      setError('Saldo awal harus berupa angka nol atau lebih.');
+      return;
+    }
+    setOpeningBalanceBusy(true);
+    setError(''); setSuccess('');
+    const { error } = await supabase.from('finance_institutions')
+      .update({ opening_balance: amount })
+      .eq('id', selected);
+    if (error) {
+      setError('Gagal menyimpan saldo awal: ' + error.message);
+    } else {
+      setInstitutions(old => old.map(x => x.id === selected ? {...x, opening_balance: amount} : x));
+      setOpeningBalanceInput(String(amount));
+      setSuccess('Saldo awal ' + money(amount) + ' berhasil disimpan untuk lembaga ini.');
+    }
+    setOpeningBalanceBusy(false);
   }
 
   async function loadData() {
@@ -750,8 +786,8 @@ export default function App() {
           <>
             <section className="finance-heading">
               <h3>{institution.name}</h3>
-              <button onClick={loadData}>
-                <RefreshCw size={17} /> Muat ulang
+              <button type="button" onClick={refreshAll} disabled={refreshing}>
+                <RefreshCw size={17} className={refreshing ? 'spin' : ''} /> {refreshing ? 'Memuat...' : 'Muat ulang'}
               </button>
             </section>
 
@@ -764,6 +800,19 @@ export default function App() {
             </nav>
 
             {activePage === 'dashboard' && <>
+            <section className="opening-balance-card">
+              <div>
+                <h3>Saldo Awal Lembaga</h3>
+                <p>Masukkan saldo yang tersedia sebelum pencatatan transaksi di aplikasi.</p>
+                <strong>{money(institution.opening_balance || 0)}</strong>
+              </div>
+              <form onSubmit={saveOpeningBalance}>
+                <label>Atur saldo awal (Rp)</label>
+                <input type="number" min="0" step="1" value={openingBalanceInput} onChange={e => setOpeningBalanceInput(e.target.value)} placeholder="Contoh: 109013334" required />
+                <button type="submit" className="primary-action" disabled={openingBalanceBusy}>{openingBalanceBusy ? 'Menyimpan...' : 'Simpan saldo awal'}</button>
+              </form>
+            </section>
+
             <section className="finance-grid">
               <div className="finance-card income">
                 <ArrowUpCircle size={25} />
@@ -779,8 +828,9 @@ export default function App() {
 
               <div className="finance-card balance">
                 <Wallet size={25} />
-                <span>Selisih Transaksi</span>
-                <strong>{money(income - expense)}</strong>
+                <span>Saldo Berjalan</span>
+                <strong>{money(Number(institution.opening_balance || 0) + income - expense)}</strong>
+                <small>Saldo awal + pemasukan − pengeluaran</small>
               </div>
             </section>
 
