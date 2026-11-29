@@ -889,8 +889,11 @@ export default function App() {
     const rows = transactions.filter(x => x.transaction_type==='expense' && (x.transaction_date||'').slice(0,7)===key);
     return {key,label:d.toLocaleDateString('id-ID',{month:'short',year:'2-digit'}),rows};
   });
-  const expenseCompareCategories = Object.values(transactions.filter(x=>x.transaction_type==='expense').reduce((acc,x)=>{
-    const name=x.category_name||'Tanpa kategori'; acc[name]=acc[name]||{name,total:0}; acc[name].total+=Number(x.amount||0); return acc;
+  const expenseCompareCategories = Object.values([
+    ...categories.filter(x=>x.transaction_type==='expense').map(x=>x.name),
+    ...transactions.filter(x=>x.transaction_type==='expense').map(x=>x.category_name||'Tanpa kategori')
+  ].reduce((acc,name)=>{
+    acc[name]=acc[name]||{name,total:0}; return acc;
   },{})).sort((a,b)=>a.name.localeCompare(b.name,'id'));
   const expenseCategoryTrend = expenseCompareCategories.map(cat=>({
     ...cat,
