@@ -978,7 +978,7 @@ export default function App() {
                 </form>
                 <h4>Daftar dan pengaturan guru</h4>
                 {teachers.length ? teachers.map(t => <div className="teacher-admin-row" key={t.id}>
-                  <div><strong>{t.name}</strong><small>{t.active ? (t.note && !['Cuti','Off'].includes(t.note.trim()) ? 'Aktif · ' + t.note : 'Aktif') : (t.note || 'Nonaktif')}</small></div>
+                  <div><strong>{t.name}</strong><small className={t.active ? 'teacher-status-active' : 'teacher-status-inactive'}>{t.active ? (t.note && !['Cuti','Off'].includes(t.note.trim()) ? 'Aktif · ' + t.note : 'Aktif') : (t.note || 'Nonaktif')}</small></div>
                   <div className="teacher-admin-actions"><button type="button" onClick={() => editTeacherName(t)} disabled={mukafaahBusy}>Edit nama</button><button type="button" onClick={() => setTeacherStatus(t,!t.active)} disabled={mukafaahBusy}>{t.active ? 'Off / Cuti' : 'Aktifkan'}</button></div>
                 </div>) : <p className="muted">Belum ada guru.</p>}
                 <h4>Tambah penugasan kelas</h4>
