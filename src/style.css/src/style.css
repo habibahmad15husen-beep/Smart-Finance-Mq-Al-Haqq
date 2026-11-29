@@ -291,3 +291,17 @@ select, input, textarea{
 .spin{animation:finance-spin 1s linear infinite}
 @keyframes finance-spin{to{transform:rotate(360deg)}}
 @media(min-width:700px){.opening-balance-card{grid-template-columns:1fr 1fr;align-items:center}}
+
+.recurring-panel .category-form{margin:14px 0 24px}
+.recurring-item{padding:15px;margin:12px 0;border:1px solid #dce9df;border-radius:13px;background:#fbfdfb}
+.recurring-item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.recurring-item-head>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.recurring-item-head strong{color:#234b38}
+.recurring-item-head small{color:#78887e;font-size:11px;line-height:1.45}
+.recurring-item-head>strong{white-space:nowrap;color:#176443}
+.recurring-item-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:13px}
+.recurring-item-actions button{min-height:38px;padding:8px 12px;border-radius:10px;font-size:12px}
+.recurring-item-actions .primary-action{margin-left:auto}
+.recurring-paid{color:#16804b;font-size:11px;font-weight:800}
+.recurring-pending{color:#ad762b;font-size:11px;font-weight:800}
+.recurring-off{color:#c34d45;font-size:11px;font-weight:800}
