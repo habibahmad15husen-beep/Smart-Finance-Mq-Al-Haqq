@@ -494,3 +494,8 @@ select, input, textarea{
 .login-button{min-height:50px;margin-top:22px;border-radius:11px;font-size:15px;font-weight:700;background:#176443}
 .login-card small{margin-top:17px;font-size:11px;color:#8a958e}
 @media(max-width:420px){.login-page{padding:18px 14px}.login-card{padding:24px 20px 20px;border-radius:20px}.login-brand img{width:78px;height:78px}.login-card>p{margin-bottom:18px}}
+
+/* Use the complete approved MQKU–Al Haqq logo without recreating its lettering */
+.login-brand{display:flex;justify-content:center;align-items:center;margin:0 auto 18px}
+.login-brand img{display:block;width:172px;height:172px;max-width:62vw;object-fit:contain}
+@media(max-width:420px){.login-brand{margin-bottom:15px}.login-brand img{width:158px;height:158px}}
