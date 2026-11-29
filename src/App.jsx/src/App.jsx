@@ -833,7 +833,7 @@ export default function App() {
                   />
 
                   <label>Metode Pembayaran</label>
-                  <SoftSelect value={form.payment_method} onChange={setMukafaahPaymentMethod} options={[{value:'Tunai',label:'Tunai'},{value:'Transfer',label:'Transfer'}]} />
+                  <SoftSelect value={form.payment_method} onChange={v => changeForm('payment_method',v)} options={[{value:'Tunai',label:'Tunai'},{value:'Transfer',label:'Transfer'}]} />
 
                   <label>Sumber / Penerima Dana</label>
                   <input
