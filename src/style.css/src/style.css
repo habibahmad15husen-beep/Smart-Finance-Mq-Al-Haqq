@@ -913,10 +913,11 @@ body:has(.login-page){position:fixed;inset:0}
 .workspace-choice-logo{
   width:58px;height:58px;flex:0 0 58px;
   display:grid;place-items:center;overflow:hidden;
-  border-radius:13px;background:#fff;border:1px solid #e2eae4;
+  border-radius:50%;background:#fff;border:1px solid #e2eae4;
 }
 .workspace-choice-logo img{
-  display:block;width:100%;height:100%;object-fit:contain;
+  display:block;width:100%;height:100%;object-fit:cover;
+  border-radius:50%;background:#fff;
 }
 .workspace-mqku .workspace-choice-logo{border-color:#c9e5d1}
 .workspace-haq .workspace-choice-logo{border-color:#cde6ce}
