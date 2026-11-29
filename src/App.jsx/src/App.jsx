@@ -4,7 +4,7 @@ import { supabase } from '../../supabase.js/src/supabase.js';
 import {
   Wallet, Lock, Mail, LogOut, Building2,
   PlusCircle, ArrowDownCircle, ArrowUpCircle,
-  RefreshCw, Receipt, X, Save
+  RefreshCw, Receipt, X, Save, LayoutDashboard, ArrowLeftRight, BarChart3, FileText, GraduationCap
 } from 'lucide-react';
 
 const formatRupiahInput = value => String(value ?? '').replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -934,11 +934,11 @@ export default function App() {
             </section>
 
             <nav className="page-tabs">
-              <button className={activePage === 'dashboard' ? 'active' : ''} onClick={() => setActivePage('dashboard')}>Dashboard</button>
-              <button className={activePage === 'analysis' ? 'active' : ''} onClick={() => setActivePage('analysis')}>Analisis</button>
-              <button className={activePage === 'reports' ? 'active' : ''} onClick={() => setActivePage('reports')}>Laporan</button>
-              <button className={activePage === 'transactions' ? 'active' : ''} onClick={() => setActivePage('transactions')}>Transaksi Keuangan</button>
-              <button className={activePage === 'mukafaah' ? 'active' : ''} onClick={() => { setActivePage('mukafaah'); loadMukafaah(); }}>Mukafaah</button>
+              <button className={activePage === 'dashboard' ? 'active' : ''} onClick={() => setActivePage('dashboard')}><LayoutDashboard size={19} strokeWidth={2.2} /><span>Dashboard</span></button>
+              <button className={activePage === 'transactions' ? 'active' : ''} onClick={() => setActivePage('transactions')}><ArrowLeftRight size={19} strokeWidth={2.2} /><span>Transaksi</span></button>
+              <button className={activePage === 'analysis' ? 'active' : ''} onClick={() => setActivePage('analysis')}><BarChart3 size={19} strokeWidth={2.2} /><span>Analisis</span></button>
+              <button className={activePage === 'reports' ? 'active' : ''} onClick={() => setActivePage('reports')}><FileText size={19} strokeWidth={2.2} /><span>Laporan</span></button>
+              <button className={activePage === 'mukafaah' ? 'active' : ''} onClick={() => { setActivePage('mukafaah'); loadMukafaah(); }}><GraduationCap size={19} strokeWidth={2.2} /><span>Mukafaah</span></button>
             </nav>
 
             {activePage === 'dashboard' && <>
