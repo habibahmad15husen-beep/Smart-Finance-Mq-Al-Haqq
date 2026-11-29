@@ -1156,7 +1156,7 @@ export default function App() {
             )}
 
             {activePage === 'mukafaah' && (
-              <section className="report-panel">
+              <section className="report-panel mukafaah-panel">
                 <h3>Mukafaah Guru</h3>
                 <p>Penghitungan per guru, per kelas, dan pertemuan untuk {institution.name}.</p>
                 <div className="report-range">
