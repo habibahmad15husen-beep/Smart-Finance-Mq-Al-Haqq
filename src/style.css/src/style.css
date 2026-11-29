@@ -765,3 +765,75 @@ body:has(.login-page){position:fixed;inset:0}
   .report-panel{padding:0!important}
   .report-detail-title{break-after:avoid}
 }
+
+
+/* Laporan: ubah tabel menjadi kartu agar terbaca nyaman di layar ponsel */
+@media(max-width:619px){
+  .report-detail-wrap{
+    overflow:visible!important;
+    border:0!important;
+    border-radius:0!important;
+    margin:12px 0 20px!important;
+  }
+  .report-detail-table{
+    width:100%!important;
+    min-width:0!important;
+    display:block;
+    background:transparent!important;
+    border-collapse:separate!important;
+  }
+  .report-detail-table thead{display:none!important}
+  .report-detail-table tbody{
+    display:flex;
+    flex-direction:column;
+    gap:11px;
+  }
+  .report-detail-table tbody tr{
+    display:block;
+    padding:10px 13px;
+    border:1px solid #e1ebe3;
+    border-radius:12px;
+    background:#fff;
+    box-shadow:0 2px 8px rgba(24,64,43,.045);
+  }
+  .report-detail-table tbody td{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:14px;
+    width:100%;
+    padding:7px 0!important;
+    border:0!important;
+    border-bottom:1px solid #edf2ee!important;
+    white-space:normal!important;
+    overflow-wrap:anywhere;
+    text-align:right!important;
+    font-size:12px;
+    line-height:1.45;
+  }
+  .report-detail-table tbody td:last-child{border-bottom:0!important}
+  .report-detail-table tbody td::before{
+    flex:0 0 38%;
+    color:#718078;
+    font-weight:700;
+    text-align:left;
+    content:"";
+  }
+  .report-detail-table tbody td:nth-child(1)::before{content:"Tanggal"}
+  .report-detail-table tbody td:nth-child(2)::before{content:"Jenis"}
+  .report-detail-table tbody td:nth-child(3)::before{content:"Kategori"}
+  .report-detail-table tbody td:nth-child(4)::before{content:"Nominal"}
+  .report-detail-table tbody td:nth-child(5)::before{content:"Metode"}
+  .report-detail-table tbody td:nth-child(6)::before{content:"Sumber / Penerima"}
+  .report-detail-table tbody td:nth-child(7)::before{content:"Catatan"}
+  .report-detail-table tbody td:nth-child(4){font-weight:800;color:#176443}
+}
+@media print{
+  .report-detail-wrap{overflow:visible!important}
+  .report-detail-table{display:table!important;width:100%!important;min-width:0!important;border-collapse:collapse!important}
+  .report-detail-table thead{display:table-header-group!important}
+  .report-detail-table tbody{display:table-row-group!important}
+  .report-detail-table tbody tr{display:table-row!important;padding:0!important;border:0!important;box-shadow:none!important}
+  .report-detail-table tbody td{display:table-cell!important;text-align:left!important;border-bottom:1px solid #e8eee9!important;padding:8px 6px!important}
+  .report-detail-table tbody td::before{content:none!important;display:none!important}
+}
