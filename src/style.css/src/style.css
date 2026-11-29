@@ -134,3 +134,11 @@ button:disabled{opacity:.6;cursor:wait}
 .category-row small{font-size:12px;color:#718078}
 .category-row button{padding:8px 10px;border:1px solid #e5c9c6;border-radius:8px;background:#fff;color:#a13e35;font-size:12px}
 @media(min-width:620px){.category-form{grid-template-columns:2fr 1fr}.category-form .primary-action{grid-column:1/-1}}
+
+.teacher-summary{padding:14px 0;border-top:1px solid #e8eee9}
+.teacher-summary-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:8px}
+.teacher-summary-head strong:last-child{color:#176443;white-space:nowrap}
+.teacher-detail{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:12px;color:#52675a}
+.teacher-detail span{min-width:0;overflow-wrap:anywhere}
+.teacher-detail strong{white-space:nowrap;color:#18352a}
+.teacher-summary>small{display:block;margin-top:5px;color:#718078;font-size:11px}
