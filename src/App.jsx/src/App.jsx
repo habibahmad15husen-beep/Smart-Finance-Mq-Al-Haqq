@@ -50,6 +50,7 @@ export default function App() {
   const [assignmentDuration, setAssignmentDuration] = useState('60');
   const [assignmentRate, setAssignmentRate] = useState('');
   const [editingAssignmentId, setEditingAssignmentId] = useState('');
+  const [expandedAssignmentTeacher, setExpandedAssignmentTeacher] = useState('');
   const [sessionAssignment, setSessionAssignment] = useState('');
   const [sessionDate, setSessionDate] = useState(today());
   const [sessionDates, setSessionDates] = useState([today()]);
@@ -994,13 +995,29 @@ export default function App() {
                   {editingAssignmentId && <button type="button" className="secondary-action" onClick={() => { setEditingAssignmentId(''); setAssignmentRate(''); setAssignmentLevel(''); }}>Batal edit</button>}
                 </form>
                 <h4>Daftar penugasan kelas</h4>
-                {assignments.filter(a => a.teacher_id && teachers.some(t => t.id === a.teacher_id)).map(a => <div className="teacher-admin-row" key={a.id}>
-                  <div><strong>{teachers.find(t => t.id === a.teacher_id)?.name || 'Guru'} · {a.class_level}</strong><small>{a.duration_minutes || '-'} menit · {money(a.rate_amount)} / pertemuan · {a.active ? 'Aktif' : 'Nonaktif'}</small></div>
-                  <div className="teacher-admin-actions">{!teacherSessions.some(x => x.assignment_id === a.id) && a.active && <button type="button" onClick={() => startEditAssignment(a)} disabled={mukafaahBusy}>Edit</button>}<button type="button" onClick={() => removeAssignment(a)} disabled={mukafaahBusy}>{a.active ? 'Hapus / Off' : 'Hapus'}</button></div>
-                </div>)}
+                <p className="muted">Pilih nama guru untuk melihat seluruh level kelas yang diajar.</p>
+                <div className="assignment-accordion">
+                  {teachers.map(t => {
+                    const ownAssignments = assignments.filter(a => a.teacher_id === t.id);
+                    if (!ownAssignments.length) return null;
+                    const expanded = expandedAssignmentTeacher === t.id;
+                    return <section className="assignment-teacher-group" key={t.id}>
+                      <button type="button" className="assignment-teacher-toggle" onClick={() => setExpandedAssignmentTeacher(expanded ? '' : t.id)}>
+                        <span><strong>{t.name}</strong><small>{ownAssignments.filter(a => a.active).length} kelas aktif · {ownAssignments.length} penugasan</small></span>
+                        <span className="assignment-chevron">{expanded ? '−' : '+'}</span>
+                      </button>
+                      {expanded && <div className="assignment-teacher-details">
+                        {ownAssignments.map(a => <div className="teacher-admin-row" key={a.id}>
+                          <div><strong>{a.class_level}</strong><small>{a.duration_minutes || '-'} menit · {money(a.rate_amount)} / pertemuan · {a.active ? 'Aktif' : 'Nonaktif'}</small></div>
+                          <div className="teacher-admin-actions">{!teacherSessions.some(x => x.assignment_id === a.id) && a.active && <button type="button" onClick={() => startEditAssignment(a)} disabled={mukafaahBusy}>Edit</button>}<button type="button" onClick={() => removeAssignment(a)} disabled={mukafaahBusy}>{a.active ? 'Hapus / Off' : 'Hapus'}</button></div>
+                        </div>)}
+                      </div>}
+                    </section>;
+                  })}
+                </div>
                 <h4>Catat pertemuan terlaksana</h4>
                 <form className="category-form" onSubmit={saveTeacherSession}>
-                  <label>Penugasan guru<select value={sessionAssignment} onChange={e => setSessionAssignment(e.target.value)} required><option value="">Pilih guru dan kelas</option>{activeAssignments.map(a => <option key={a.id} value={a.id}>{teachers.find(t => t.id === a.teacher_id)?.name || 'Guru'} — {a.class_level} ({a.duration_minutes || '-'} menit)</option>)}</select></label>
+                  <label>Penugasan guru<select value={sessionAssignment} onChange={e => setSessionAssignment(e.target.value)} required><option value="">Pilih nama guru, lalu kelas</option>{teachers.filter(t => t.active && activeAssignments.some(a => a.teacher_id === t.id)).map(t => <optgroup key={t.id} label={t.name}>{activeAssignments.filter(a => a.teacher_id === t.id).map(a => <option key={a.id} value={a.id}>{a.class_level} ({a.duration_minutes || '-'} menit)</option>)}</optgroup>)}</select></label>
                   {isAlHaqq ? <>
                     <div className="date-entry-list"><strong>Daftar tanggal pertemuan</strong>
                       {sessionDates.map((date, index) => <div className="date-entry-row" key={index}><input aria-label={'Tanggal pertemuan ' + (index + 1)} type="date" value={date} onChange={e => setSessionDates(old => old.map((v,i) => i === index ? e.target.value : v))} required /><button type="button" onClick={() => setSessionDates(old => old.length > 1 ? old.filter((_,i) => i !== index) : [''])} disabled={sessionDates.length === 1}>Hapus</button></div>)}
