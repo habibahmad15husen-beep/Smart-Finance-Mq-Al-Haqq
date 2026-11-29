@@ -38,6 +38,17 @@ function SoftSelect({ value, onChange, placeholder, options = [], groups = [], r
   </div>;
 }
 
+function SoftMonthPicker({ value, onChange }) {
+  const [yearText, monthText] = (value || today().slice(0,7)).split('-');
+  const monthNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  const years = Array.from({length:13},(_,i)=>String(new Date().getFullYear()-5+i));
+  const change = (month,year) => onChange(year+'-'+month);
+  return <div className="soft-month-picker">
+    <SoftSelect value={monthText || '01'} onChange={m => change(m,yearText || String(new Date().getFullYear()))} options={monthNames.map((name,i)=>({value:String(i+1).padStart(2,'0'),label:name}))}/>
+    <SoftSelect value={yearText || String(new Date().getFullYear())} onChange={y => change(monthText || '01',y)} options={years.map(y=>({value:y,label:y}))}/>
+  </div>;
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState('');
@@ -728,18 +739,7 @@ export default function App() {
         <section className="stat-card">
           <Building2 size={26} />
           <h3>Pilih Lembaga</h3>
-          <select
-            value={selected}
-            onChange={e => {
-              setSelected(e.target.value);
-              setSuccess('');
-              setError('');
-            }}
-          >
-            {institutions.map(x => (
-              <option key={x.id} value={x.id}>{x.name}</option>
-            ))}
-          </select>
+          <SoftSelect value={selected} onChange={v => { setSelected(v); setSuccess(''); setError(''); }} options={institutions.map(x => ({value:x.id,label:x.name}))} />
         </section>
 
         {error && <p className="error">{error}</p>}
@@ -916,7 +916,7 @@ export default function App() {
             {activePage === 'analysis' && (
               <section className="report-panel">
                 <div className="report-title"><div><h3>Analisis Pengeluaran</h3><p>Perbandingan dan rincian transaksi per bulan</p></div>
-                  <input type="month" value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} />
+                  <SoftMonthPicker value={selectedMonth} onChange={setSelectedMonth} />
                 </div>
                 <div className="analysis-grid">
                   <article><span>Pemasukan bulan ini</span><strong>{money(monthIncome)}</strong></article>
@@ -984,7 +984,7 @@ export default function App() {
                 <h3>Mukafaah Guru</h3>
                 <p>Penghitungan per guru, per kelas, dan pertemuan untuk {institution.name}.</p>
                 <div className="report-range">
-                  <label>Bulan perhitungan<input type="month" value={mukafaahMonth} onChange={e => setMukafaahMonth(e.target.value)} /></label>
+                  <label>Bulan perhitungan<SoftMonthPicker value={mukafaahMonth} onChange={setMukafaahMonth} /></label>
                 </div>
                 <div className="analysis-grid">
                   <article><span>Jumlah guru</span><strong>{teachers.filter(x => x.active).length}</strong></article>
@@ -1043,7 +1043,7 @@ export default function App() {
                       <button type="button" className="secondary-action" onClick={() => setSessionDates(old => [...old, today()])}>+ Tambah tanggal</button>
                     </div>
                   </> : <>
-                    <label>Bulan rekap<input type="month" value={sessionMonth} onChange={e => setSessionMonth(e.target.value)} required /></label>
+                    <label>Bulan rekap<SoftMonthPicker value={sessionMonth} onChange={setSessionMonth} /></label>
                     <label>Jumlah pertemuan dalam bulan tersebut<input type="number" min="1" max="100" step="1" value={sessionCount} onChange={e => setSessionCount(e.target.value)} placeholder="Contoh: 10 atau 15" required /></label>
                     <p className="muted">Untuk MQKU, cukup masukkan total pertemuan dalam satu bulan. Tidak perlu mengisi tanggal satu per satu. Jika direkap ulang untuk kelas dan bulan yang sama, jumlah lama akan diganti.</p>
                   </>}
