@@ -908,7 +908,7 @@ export default function App() {
   }
 
   function exportCsv() {
-    const columns = ['Tanggal', 'Jenis', 'Kategori', 'Nominal', 'Metode', 'Sumber/Penerima', 'Catatan'];
+    const columns = ['Tanggal', 'Jenis', 'Kategori', 'Nominal Pemasukan', 'Nominal Pengeluaran', 'Metode', 'Sumber/Penerima', 'Catatan'];
     const rows = [
       ['LEMBAGA', institution?.name || ''],
       ['PERIODE', (reportStart || '-') + ' s.d. ' + (reportEnd || '-')],
@@ -923,7 +923,8 @@ export default function App() {
         x.transaction_date,
         x.transaction_type === 'income' ? 'Pemasukan' : 'Pengeluaran',
         x.category_name || '',
-        x.amount,
+        x.transaction_type === 'income' ? x.amount : '',
+        x.transaction_type === 'expense' ? x.amount : '',
         x.payment_method || '',
         x.source_or_recipient || '',
         x.note || ''
@@ -1505,12 +1506,13 @@ export default function App() {
                 <h4 className="report-detail-title">Rincian Transaksi</h4>
                 {reportRows.length ? <div className="comparison-table-wrap report-detail-wrap">
                   <table className="comparison-table report-detail-table">
-                    <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Nominal</th><th>Metode</th><th>Sumber / Penerima</th><th>Catatan</th></tr></thead>
+                    <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th className="report-income-head">Nominal Pemasukan</th><th className="report-expense-head">Nominal Pengeluaran</th><th>Metode</th><th>Sumber / Penerima</th><th>Catatan</th></tr></thead>
                     <tbody>{reportRows.map(x=><tr key={x.id}>
                       <td>{new Date(x.transaction_date+'T00:00:00').toLocaleDateString('id-ID')}</td>
                       <td>{x.transaction_type==='income'?'Pemasukan':'Pengeluaran'}</td>
                       <td>{x.category_name || '-'}</td>
-                      <td>{money(x.amount)}</td>
+                      <td className="report-income-cell">{x.transaction_type === 'income' ? money(x.amount) : '—'}</td>
+                      <td className="report-expense-cell">{x.transaction_type === 'expense' ? money(x.amount) : '—'}</td>
                       <td>{x.payment_method || '-'}</td>
                       <td>{x.source_or_recipient || '-'}</td>
                       <td>{x.note || '-'}</td>
