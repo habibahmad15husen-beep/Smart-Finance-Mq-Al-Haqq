@@ -7,6 +7,9 @@ import {
   RefreshCw, Receipt, X, Save
 } from 'lucide-react';
 
+const formatRupiahInput = value => String(value ?? '').replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const rupiahDigits = value => String(value ?? '').replace(/\D/g, '');
+
 const money = value =>
   new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -812,7 +815,7 @@ export default function App() {
               </div>
               <form onSubmit={saveOpeningBalance}>
                 <label>Atur saldo awal (Rp)</label>
-                <input type="number" min="0" step="1" value={openingBalanceInput} onChange={e => setOpeningBalanceInput(e.target.value)} placeholder="Contoh: 109013334" required />
+                <input type="text" inputMode="numeric" value={formatRupiahInput(openingBalanceInput)} onChange={e => setOpeningBalanceInput(rupiahDigits(e.target.value))} placeholder="Contoh: 9.000.000" required />
                 <button type="submit" className="primary-action" disabled={openingBalanceBusy}>{openingBalanceBusy ? 'Menyimpan...' : 'Simpan saldo awal'}</button>
               </form>
             </section>
@@ -878,12 +881,11 @@ export default function App() {
 
                   <label>Nominal (Rp)</label>
                   <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={form.amount}
-                    onChange={e => changeForm('amount', e.target.value)}
-                    placeholder="Contoh: 500000"
+                    type="text"
+                    inputMode="numeric"
+                    value={formatRupiahInput(form.amount)}
+                    onChange={e => changeForm('amount', rupiahDigits(e.target.value))}
+                    placeholder="Contoh: 500.000"
                     required
                   />
 
@@ -1042,7 +1044,7 @@ export default function App() {
                   <label>Jenis kelas<SoftSelect value={assignmentType} onChange={type => { setAssignmentType(type); const level = type === 'regular' ? '' : (type === 'semi_private' ? 'Semi Privat' : 'Nonreguler'); setAssignmentLevel(level); setAssignmentRate(''); }} options={[{value:'regular',label:'Reguler'},{value:'non_regular',label:'Nonreguler'},{value:'semi_private',label:'Semi privat'}]} /></label>
                   <label>Level kelas<SoftSelect value={assignmentLevel} onChange={v => { setAssignmentLevel(v); updateAssignmentRate(v, assignmentType, assignmentDuration); }} placeholder="Pilih level" required options={(assignmentType === 'regular' ? levelOptions : [assignmentLevel]).map(x => ({value:x,label:x}))} /></label>
                   <label>Durasi<SoftSelect value={assignmentDuration} onChange={v => { setAssignmentDuration(v); updateAssignmentRate(assignmentLevel, assignmentType, v); }} options={[{value:'30',label:'30 menit'},{value:'60',label:'60 menit'},{value:'90',label:'90 menit'},{value:'120',label:'120 menit'}]} /></label>
-                  <label>Nominal per pertemuan (Rp)<input type="number" min="1" value={assignmentRate} onChange={e => setAssignmentRate(e.target.value)} placeholder={assignmentType === 'regular' ? 'Otomatis sesuai level dan durasi' : 'Masukkan nominal kesepakatan'} required /></label>
+                  <label>Nominal per pertemuan (Rp)<input type="text" inputMode="numeric" value={formatRupiahInput(assignmentRate)} onChange={e => setAssignmentRate(rupiahDigits(e.target.value))} placeholder={assignmentType === 'regular' ? 'Otomatis sesuai level dan durasi' : 'Masukkan nominal kesepakatan'} required /></label>
                   <p className="muted">{isAlHaqq ? 'Al Haqq reguler: 30 menit Rp25.000; 60 menit Rp50.000; 90 menit Rp75.000; 120 menit Rp100.000.' : 'MQKU: Iqro/Pra Quran/Qiroatul Quran/Pra Tahfizh Rp50.000; Tahfizh 90 menit Rp70.000; 120 menit Rp93.000.'} Nonreguler/semi privat: Rp50.000–Rp150.000.</p>
                   <button className="primary-action" disabled={mukafaahBusy}>{editingAssignmentId ? 'Simpan perubahan penugasan' : 'Simpan penugasan'}</button>
                   {editingAssignmentId && <button type="button" className="secondary-action" onClick={() => { setEditingAssignmentId(''); setAssignmentRate(''); setAssignmentLevel(''); }}>Batal edit</button>}
