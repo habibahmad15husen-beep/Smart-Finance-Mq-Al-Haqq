@@ -155,6 +155,10 @@ export default function App() {
     }
   }, [selected]);
 
+  useEffect(() => {
+    if (institution) setOpeningBalanceInput(String(institution.opening_balance || 0));
+  }, [selected, institutions]);
+
   async function loadInstitutions() {
     setError('');
 
