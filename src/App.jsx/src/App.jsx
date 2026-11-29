@@ -937,7 +937,7 @@ export default function App() {
               <button className={activePage === 'dashboard' ? 'active' : ''} onClick={() => setActivePage('dashboard')}>Dashboard</button>
               <button className={activePage === 'analysis' ? 'active' : ''} onClick={() => setActivePage('analysis')}>Analisis</button>
               <button className={activePage === 'reports' ? 'active' : ''} onClick={() => setActivePage('reports')}>Laporan</button>
-              <button className={activePage === 'categories' ? 'active' : ''} onClick={() => setActivePage('categories')}>Kategori</button>
+              <button className={activePage === 'transactions' ? 'active' : ''} onClick={() => setActivePage('transactions')}>Transaksi Keuangan</button>
               <button className={activePage === 'mukafaah' ? 'active' : ''} onClick={() => { setActivePage('mukafaah'); loadMukafaah(); }}>Mukafaah</button>
             </nav>
 
@@ -976,7 +976,11 @@ export default function App() {
               </div>
             </section>
 
-            <section className="transaction-section">
+
+            </>}
+            {activePage === 'transactions' && (
+              <>
+                <section className="transaction-section">
               <div className="section-heading">
                 <div>
                   <h3>Transaksi Keuangan</h3>
@@ -1083,7 +1087,8 @@ export default function App() {
                 Menampilkan seluruh riwayat transaksi yang tersedia.
               </p>
             </section>
-            </>}
+              </>
+            )}
             {activePage === 'analysis' && (
               <section className="report-panel">
                 <div className="report-title"><div><h3>Analisis Pengeluaran</h3><p>Perbandingan dan rincian transaksi per bulan</p></div>
@@ -1246,24 +1251,6 @@ export default function App() {
                 <h4>Riwayat pembayaran mukafaah</h4>
                 {teacherPayments.length ? Object.values(teacherPayments.reduce((groups,p) => { const key = p.transaction_id || p.id; if (!groups[key]) groups[key] = {key, period_month:p.period_month, payment_date:p.payment_date, payment_method:p.payment_method, status:p.status, total:0, count:0}; groups[key].total += Number(p.total_amount || 0); groups[key].count += 1; return groups; },{})).map(g => <div className="teacher-summary" key={g.key}><div className="teacher-summary-head"><strong>Pembayaran Mukafaah {g.count > 1 ? 'Kolektif' : 'Guru'}</strong><strong>{money(g.total)}</strong></div><small>Periode {String(g.period_month).slice(0,7)} · {g.count} guru · {g.status === 'paid' ? 'Lunas' : 'Belum dibayar'} · {g.payment_method || '-'}</small></div>) : <p className="muted">Belum ada riwayat pembayaran.</p>}
                 <p className="muted">Pembayaran yang dicatat akan otomatis masuk sebagai transaksi pengeluaran kategori Mukafaah Guru.</p>
-              </section>
-            )}
-            {activePage === 'categories' && (
-              <section className="report-panel">
-                <h3>Pengaturan Kategori</h3>
-                <p>Kelola kategori pemasukan dan pengeluaran untuk lembaga yang sedang dipilih.</p>
-                <form className="category-form" onSubmit={saveCategory}>
-                  <label>Nama kategori<input value={newCategoryName} onChange={e => setNewCategoryName(e.target.value)} placeholder="Contoh: Transportasi" required /></label>
-                  <label>Jenis kategori<SoftSelect value={newCategoryType} onChange={setNewCategoryType} options={[{value:'income',label:'Pemasukan'},{value:'expense',label:'Pengeluaran'}]} /></label>
-                  <button className="primary-action" type="submit" disabled={categoryBusy}>{categoryBusy ? 'Menyimpan...' : 'Tambah kategori'}</button>
-                </form>
-                <h4>Kategori aktif</h4>
-                {categories.length ? categories.map(item => (
-                  <div className="category-row" key={item.id}>
-                    <div><strong>{item.name}</strong><small>{item.transaction_type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</small></div>
-                    <button type="button" onClick={() => deactivateCategory(item.id)}>Nonaktifkan</button>
-                  </div>
-                )) : <p className="muted">Belum ada kategori aktif.</p>}
               </section>
             )}
             {activePage === 'reports' && (
