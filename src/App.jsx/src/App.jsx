@@ -71,6 +71,7 @@ export default function App() {
   const [activePage, setActivePage] = useState('dashboard');
   const [dashboardRange, setDashboardRange] = useState('6');
   const [expenseCompareRange, setExpenseCompareRange] = useState('6');
+  const [showOtherExpenseCategories, setShowOtherExpenseCategories] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(today().slice(0, 7));
   const [reportStart, setReportStart] = useState(today().slice(0, 7) + '-01');
   const [reportEnd, setReportEnd] = useState(today());
@@ -824,7 +825,7 @@ export default function App() {
 
   function exportExpenseComparisonCsv() {
     const headers = ['Kategori Pengeluaran', ...expenseCompareTrend.map(x=>x.label), 'Total Periode'];
-    const rows = expenseCategoryTrend.map(cat => [cat.name, ...cat.values, cat.values.reduce((a,b)=>a+b,0)]);
+    const rows = displayedExpenseCategoryTrend.map(cat => [cat.name, ...cat.values, cat.values.reduce((a,b)=>a+b,0)]);
     const csv = [headers, ...rows].map(row => row.map(value => `"${String(value ?? '').replace(/"/g,'""')}"`).join(';')).join('\n');
     const blob = new Blob(['\\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob);
@@ -899,7 +900,14 @@ export default function App() {
     ...cat,
     values:expenseCompareTrend.map(m=>m.rows.filter(x=>(x.category_name||'Tanpa kategori')===cat.name).reduce((sum,x)=>sum+Number(x.amount||0),0))
   }));
-  const expenseCompareMax=Math.max(1,...expenseCategoryTrend.flatMap(x=>x.values));
+  const optionalExpenseCategoryNames = ['internet','iuran taman','taman','iuran sampah','sampah','keamanan','transportasi'];
+  const isOptionalExpenseCategory = name => optionalExpenseCategoryNames.includes(String(name||'').trim().toLocaleLowerCase('id'));
+  const primaryExpenseCategoryTrend = expenseCategoryTrend.filter(cat=>!isOptionalExpenseCategory(cat.name));
+  const optionalExpenseCategoryTrend = expenseCategoryTrend.filter(cat=>isOptionalExpenseCategory(cat.name));
+  const displayedExpenseCategoryTrend = showOtherExpenseCategories
+    ? [...primaryExpenseCategoryTrend,...optionalExpenseCategoryTrend]
+    : primaryExpenseCategoryTrend;
+  const expenseCompareMax=Math.max(1,...displayedExpenseCategoryTrend.flatMap(x=>x.values));
 
   if (loading) {
     return <div className="login-page">Memuat aplikasi...</div>;
@@ -1233,14 +1241,27 @@ export default function App() {
                   <div className="report-title"><div><h4>Perbandingan Pengeluaran per Kategori</h4><p className="muted">Pantau listrik, air, mukafaah guru, dan kategori pengeluaran lainnya.</p></div>
                     <SoftSelect value={expenseCompareRange} onChange={setExpenseCompareRange} options={[{value:'6',label:'6 bulan'},{value:'12',label:'1 tahun'}]} />
                   </div>
-                  {expenseCategoryTrend.length ? <div className="expense-history-list">
-                    {expenseCategoryTrend.map(cat=><div className="expense-history-item" key={cat.name}>
+                  {primaryExpenseCategoryTrend.length ? <div className="expense-history-list">
+                    {primaryExpenseCategoryTrend.map(cat=><div className="expense-history-item" key={cat.name}>
                       <div className="expense-history-heading"><strong>{cat.name}</strong><strong>{money(cat.values.reduce((a,b)=>a+b,0))}</strong></div>
                       <div className="expense-history-bars" style={{gridTemplateColumns:`repeat(${expenseCompareTrend.length},minmax(0,1fr))`}}>{cat.values.map((v,i)=><div className="expense-history-month" key={expenseCompareTrend[i].key}>
                         <div className="expense-history-track"><i style={{height:(v/expenseCompareMax*76)+'px'}} /></div><small>{expenseCompareTrend[i].label}</small><small>{v?money(v):'–'}</small>
                       </div>)}</div>
                     </div>)}
-                  </div> : <p className="muted">Belum ada data pengeluaran untuk dibandingkan.</p>}
+                  </div> : <p className="muted">Belum ada data pengeluaran utama untuk dibandingkan.</p>}
+                  {optionalExpenseCategoryTrend.length > 0 && <div className="optional-expense-categories">
+                    <button type="button" className="secondary-action" onClick={()=>setShowOtherExpenseCategories(v=>!v)}>
+                      {showOtherExpenseCategories ? 'Sembunyikan kategori lainnya' : 'Tampilkan kategori lainnya ('+optionalExpenseCategoryTrend.length+')'}
+                    </button>
+                    {showOtherExpenseCategories && <div className="expense-history-list">
+                      {optionalExpenseCategoryTrend.map(cat=><div className="expense-history-item" key={cat.name}>
+                        <div className="expense-history-heading"><strong>{cat.name}</strong><strong>{money(cat.values.reduce((a,b)=>a+b,0))}</strong></div>
+                        <div className="expense-history-bars" style={{gridTemplateColumns:`repeat(${expenseCompareTrend.length},minmax(0,1fr))`}}>{cat.values.map((v,i)=><div className="expense-history-month" key={expenseCompareTrend[i].key}>
+                          <div className="expense-history-track"><i style={{height:(v/expenseCompareMax*76)+'px'}} /></div><small>{expenseCompareTrend[i].label}</small><small>{v?money(v):'–'}</small>
+                        </div>)}</div>
+                      </div>)}
+                    </div>}
+                  </div>}
                 </div>
                 <h4>Rincian pengeluaran bulan dipilih</h4>
                 {expenseGroups.length ? expenseGroups.map(item => (
