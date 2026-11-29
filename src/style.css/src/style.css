@@ -937,3 +937,39 @@ body:has(.login-page){position:fixed;inset:0}
   .institution-identity-main img{width:48px;height:48px;flex-basis:48px}
   .institution-identity-main h3{font-size:15px!important}
 }
+
+
+/* Final responsive correction for institution chooser cards */
+.workspace-choice{
+  box-sizing:border-box;
+  min-width:0;
+  overflow:hidden;
+}
+.workspace-choice-logo{width:58px;height:58px;flex:0 0 58px}
+.workspace-choice-copy{
+  min-width:0;
+  flex:1 1 auto;
+  overflow:hidden;
+}
+.workspace-choice-copy strong{
+  display:block;
+  max-width:100%;
+  overflow-wrap:anywhere;
+  word-break:normal;
+  white-space:normal;
+  font-size:clamp(13px,3.5vw,15px);
+  line-height:1.35;
+}
+.workspace-choice-copy small{
+  display:block;
+  max-width:100%;
+  overflow-wrap:anywhere;
+  line-height:1.35;
+}
+.workspace-choice-arrow{flex:0 0 auto;margin-left:4px}
+@media(max-width:520px){
+  .workspace-choice{gap:11px;padding:13px}
+  .workspace-choice-logo{width:54px;height:54px;flex-basis:54px}
+  .workspace-choice-copy strong{font-size:13px;letter-spacing:0}
+  .workspace-choice-copy small{font-size:10px;letter-spacing:.25px}
+}
