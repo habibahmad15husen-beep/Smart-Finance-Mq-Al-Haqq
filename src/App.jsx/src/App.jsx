@@ -1003,7 +1003,7 @@ export default function App() {
                 const haq = item.code === 'L002';
                 return (
                   <button type="button" className={'workspace-choice ' + (haq ? 'workspace-haq' : 'workspace-mqku')} key={item.id} onClick={() => chooseWorkspace(item.id)}>
-                    <span className="workspace-choice-icon"><Building2 size={27} /></span>
+                    <span className="workspace-choice-logo"><img src={haq ? "/logo-alhaqq.jpg" : "/logo-mqku.jpg"} alt={haq ? "Logo LTTQ Al Haqq Berau" : "Logo Markaz Quran Khairu Ummah"} /></span>
                     <span className="workspace-choice-copy">
                       <strong>{haq ? 'LTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong>
                       <small>{haq ? 'AL-HAQQ' : 'MQKU'} · Ruang kerja terpisah</small>
@@ -1097,8 +1097,8 @@ export default function App() {
 
         {institution && (
           <>
-            <section className="finance-heading">
-              <h3>{institution.name}</h3>
+            <section className="finance-heading institution-identity">
+              <div className="institution-identity-main"><img src={institution.code === "L002" ? "/logo-alhaqq.jpg" : "/logo-mqku.jpg"} alt={institution.code === "L002" ? "Logo LTTQ Al Haqq Berau" : "Logo Markaz Quran Khairu Ummah"} /><h3>{institution.name}</h3></div>
               <button type="button" onClick={refreshAll} disabled={refreshing}>
                 <RefreshCw size={17} className={refreshing ? 'spin' : ''} /> {refreshing ? 'Memuat...' : 'Muat ulang'}
               </button>
