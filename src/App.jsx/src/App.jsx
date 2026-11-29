@@ -151,7 +151,10 @@ export default function App() {
     });
 
     const { data } = supabase.auth.onAuthStateChange(
-      (_event, session) => setSession(session)
+      (_event, session) => {
+        setSession(session);
+        if (!session) { setEmail(''); setPassword(''); }
+      }
     );
 
     return () => data.subscription.unsubscribe();
@@ -700,6 +703,8 @@ export default function App() {
     await supabase.auth.signOut();
     setSession(null);
     setSelected('');
+    setEmail('');
+    setPassword('');
   }
 
   function changeForm(field, value) {
@@ -916,7 +921,7 @@ export default function App() {
   if (!session) {
     return (
       <div className="login-page">
-        <form className="login-card" onSubmit={login}>
+        <form className="login-card" onSubmit={login} autoComplete="off">
           <div className="login-brand"><img src="/finance-logo-approved.png" alt="Logo MQKU dan LTQ Al-Haqq Berau" onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = "/finance-logo.svg"; }} /></div>
           <div className="login-heading">
             <h1>MQKU – AL HAQQ</h1>
@@ -929,6 +934,7 @@ export default function App() {
             <Mail size={20} />
             <input
               type="email"
+              autoComplete="off"
               value={email}
               onChange={e => setEmail(e.target.value)}
               placeholder="Email admin"
@@ -941,6 +947,7 @@ export default function App() {
             <Lock size={20} />
             <input
               type="password"
+              autoComplete="new-password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               placeholder="Password"
