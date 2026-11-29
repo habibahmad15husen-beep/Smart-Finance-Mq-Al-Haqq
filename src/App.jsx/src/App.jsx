@@ -848,6 +848,18 @@ export default function App() {
   const expense = transactions
     .filter(x => x.transaction_type === 'expense')
     .reduce((sum, x) => sum + Number(x.amount), 0);
+  const dashboardMonth = today().slice(0,7);
+  const dashboardMonthTransactions = transactions.filter(x => (x.transaction_date || '').slice(0,7) === dashboardMonth);
+  const dashboardMonthIncome = dashboardMonthTransactions.filter(x => x.transaction_type === 'income').reduce((s,x) => s + Number(x.amount || 0),0);
+  const dashboardMonthExpense = dashboardMonthTransactions.filter(x => x.transaction_type === 'expense').reduce((s,x) => s + Number(x.amount || 0),0);
+  const dashboardRecent = transactions.slice(0,5);
+  const dashboardTrend = Array.from({length:6},(_,i) => {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (5-i));
+    const key = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+    const rows = transactions.filter(x => (x.transaction_date || '').slice(0,7) === key);
+    return {key,label:d.toLocaleDateString('id-ID',{month:'short'}),income:rows.filter(x=>x.transaction_type==='income').reduce((s,x)=>s+Number(x.amount||0),0),expense:rows.filter(x=>x.transaction_type==='expense').reduce((s,x)=>s+Number(x.amount||0),0)};
+  });
+  const dashboardTrendMax = Math.max(1,...dashboardTrend.flatMap(x=>[x.income,x.expense]));
 
   if (loading) {
     return <div className="login-page">Memuat aplikasi...</div>;
@@ -976,6 +988,30 @@ export default function App() {
               </div>
             </section>
 
+            <section className="dashboard-month-summary">
+              <div className="dashboard-section-title"><div><h3>Ringkasan Bulan Ini</h3><p>{new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'})}</p></div><span className={dashboardMonthIncome-dashboardMonthExpense>=0?'positive-pill':'negative-pill'}>{dashboardMonthIncome-dashboardMonthExpense>=0?'Surplus':'Defisit'}</span></div>
+              <div className="dashboard-month-grid">
+                <article><span>Pemasukan bulan ini</span><strong className="amount-income">{money(dashboardMonthIncome)}</strong></article>
+                <article><span>Pengeluaran bulan ini</span><strong className="amount-expense">{money(dashboardMonthExpense)}</strong></article>
+                <article><span>Selisih bulan ini</span><strong>{money(dashboardMonthIncome-dashboardMonthExpense)}</strong></article>
+              </div>
+            </section>
+
+            <section className="dashboard-trend-panel">
+              <div className="dashboard-section-title"><div><h3>Tren Keuangan</h3><p>Perbandingan pemasukan dan pengeluaran 6 bulan terakhir</p></div></div>
+              <div className="dashboard-legend"><span><i className="legend-income"/> Pemasukan</span><span><i className="legend-expense"/> Pengeluaran</span></div>
+              <div className="dashboard-trend-list">
+                {dashboardTrend.map(m => <div className="dashboard-trend-row" key={m.key}>
+                  <strong>{m.label}</strong><div className="dashboard-bars"><div className="dashboard-bar-track"><i className="dashboard-bar-income" style={{width:(m.income/dashboardTrendMax*100)+'%'}}/></div><div className="dashboard-bar-track"><i className="dashboard-bar-expense" style={{width:(m.expense/dashboardTrendMax*100)+'%'}}/></div></div>
+                  <small>{money(m.income)} / {money(m.expense)}</small>
+                </div>)}
+              </div>
+            </section>
+
+            <section className="dashboard-recent-panel">
+              <div className="dashboard-section-title"><div><h3>Transaksi Terbaru</h3><p>Lima transaksi terakhir</p></div><button type="button" onClick={()=>setActivePage('transactions')}>Lihat semua</button></div>
+              {dashboardRecent.length ? dashboardRecent.map(x=><article className="dashboard-recent-row" key={x.id}><div><strong>{x.category_name}</strong><small>{new Date(x.transaction_date+'T00:00:00').toLocaleDateString('id-ID')} · {x.payment_method || '-'}</small>{x.source_or_recipient && <small>{x.source_or_recipient}</small>}</div><strong className={x.transaction_type==='income'?'amount-income':'amount-expense'}>{x.transaction_type==='income'?'+':'-'}{money(x.amount)}</strong></article>) : <p className="muted">Belum ada transaksi tercatat.</p>}
+            </section>
 
             </>}
             {activePage === 'transactions' && (
