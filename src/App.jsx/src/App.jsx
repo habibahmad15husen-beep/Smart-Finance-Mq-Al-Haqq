@@ -19,6 +19,25 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+function SoftSelect({ value, onChange, placeholder, options = [], groups = [], required = false }) {
+  const [open, setOpen] = useState(false);
+  const flat = groups.length ? groups.flatMap(g => g.options) : options;
+  const selected = flat.find(x => x.value === value);
+  return <div className="soft-select">
+    <button type="button" className="soft-select-trigger" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+      <span className={selected ? '' : 'soft-select-placeholder'}>{selected?.label || placeholder}</span>
+      <span className="soft-select-chevron">{open ? '⌃' : '⌄'}</span>
+    </button>
+    {open && <div className="soft-select-menu">
+      {groups.length ? groups.map(group => <div className="soft-select-group" key={group.label}>
+        <div className="soft-select-group-label">{group.label}</div>
+        {group.options.map(option => <button type="button" key={option.value} className={'soft-select-option' + (option.value === value ? ' selected' : '')} onClick={() => { onChange(option.value); setOpen(false); }}>{option.label}</button>)}
+      </div>) : options.map(option => <button type="button" key={option.value} className={'soft-select-option' + (option.value === value ? ' selected' : '')} onClick={() => { onChange(option.value); setOpen(false); }}>{option.label}</button>)}
+      {required && !selected && <span className="soft-select-hint">Pilihan wajib diisi</span>}
+    </div>}
+  </div>;
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState('');
@@ -985,7 +1004,7 @@ export default function App() {
                 </div>) : <p className="muted">Belum ada guru.</p>}
                 <h4>Tambah penugasan kelas</h4>
                 <form className="category-form" onSubmit={saveAssignment}>
-                  <label>Guru<select value={assignmentTeacher} onChange={e => setAssignmentTeacher(e.target.value)} required><option value="">Pilih guru</option>{teachers.filter(t => t.active).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+                  <label>Guru<SoftSelect value={assignmentTeacher} onChange={setAssignmentTeacher} placeholder="Pilih guru" required options={teachers.filter(t => t.active).map(t => ({value:t.id,label:t.name}))} /></label>
                   <label>Jenis kelas<select value={assignmentType} onChange={e => { const type = e.target.value; setAssignmentType(type); const level = type === 'regular' ? '' : (type === 'semi_private' ? 'Semi Privat' : 'Nonreguler'); setAssignmentLevel(level); setAssignmentRate(''); }}><option value="regular">Reguler</option><option value="non_regular">Nonreguler</option><option value="semi_private">Semi privat</option></select></label>
                   <label>Level kelas<select value={assignmentLevel} onChange={e => { setAssignmentLevel(e.target.value); updateAssignmentRate(e.target.value, assignmentType, assignmentDuration); }} required>{assignmentType === 'regular' ? <><option value="">Pilih level</option>{levelOptions.map(x => <option key={x} value={x}>{x}</option>)}</> : <option value={assignmentLevel}>{assignmentLevel}</option>}</select></label>
                   <label>Durasi<select value={assignmentDuration} onChange={e => { setAssignmentDuration(e.target.value); updateAssignmentRate(assignmentLevel, assignmentType, e.target.value); }}><option value="30">30 menit</option><option value="60">60 menit</option><option value="90">90 menit</option><option value="120">120 menit</option></select></label>
@@ -1017,7 +1036,7 @@ export default function App() {
                 </div>
                 <h4>Catat pertemuan terlaksana</h4>
                 <form className="category-form" onSubmit={saveTeacherSession}>
-                  <label>Penugasan guru<select value={sessionAssignment} onChange={e => setSessionAssignment(e.target.value)} required><option value="">Pilih nama guru, lalu kelas</option>{teachers.filter(t => t.active && activeAssignments.some(a => a.teacher_id === t.id)).map(t => <optgroup key={t.id} label={t.name}>{activeAssignments.filter(a => a.teacher_id === t.id).map(a => <option key={a.id} value={a.id}>{a.class_level} ({a.duration_minutes || '-'} menit)</option>)}</optgroup>)}</select></label>
+                  <label>Penugasan guru<SoftSelect value={sessionAssignment} onChange={setSessionAssignment} placeholder="Pilih nama guru, lalu kelas" required groups={teachers.filter(t => t.active && activeAssignments.some(a => a.teacher_id === t.id)).map(t => ({label:t.name,options:activeAssignments.filter(a => a.teacher_id === t.id).map(a => ({value:a.id,label:a.class_level + ' (' + (a.duration_minutes || '-') + ' menit)'}))}))} /></label>
                   {isAlHaqq ? <>
                     <div className="date-entry-list"><strong>Daftar tanggal pertemuan</strong>
                       {sessionDates.map((date, index) => <div className="date-entry-row" key={index}><input aria-label={'Tanggal pertemuan ' + (index + 1)} type="date" value={date} onChange={e => setSessionDates(old => old.map((v,i) => i === index ? e.target.value : v))} required /><button type="button" onClick={() => setSessionDates(old => old.length > 1 ? old.filter((_,i) => i !== index) : [''])} disabled={sessionDates.length === 1}>Hapus</button></div>)}
