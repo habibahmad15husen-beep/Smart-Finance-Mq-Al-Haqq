@@ -309,3 +309,47 @@ select, input, textarea{
 .recurring-paid{color:#16804b;font-size:11px;font-weight:800}
 .recurring-pending{color:#ad762b;font-size:11px;font-weight:800}
 .recurring-off{color:#c34d45;font-size:11px;font-weight:800}
+
+
+/* Mukafaah page: clear spacing and visual grouping */
+.mukafaah-panel{padding:22px;display:flex;flex-direction:column;gap:0}
+.mukafaah-panel>h3{margin:0 0 8px;font-size:22px;color:#183f2e}
+.mukafaah-panel>p{margin:0 0 18px;line-height:1.6}
+.mukafaah-panel>h4{display:flex;align-items:center;gap:9px;margin:28px 0 12px;padding:12px 14px;border-left:4px solid #23845b;border-radius:0 10px 10px 0;background:#f0f6f1;color:#214d38;font-size:15px;line-height:1.35}
+.mukafaah-panel>.report-range{margin:10px 0 18px;padding:14px;border:1px solid #e2ebe4;border-radius:12px;background:#f8fbf9}
+.mukafaah-panel>.analysis-grid{gap:12px;margin:12px 0 22px}
+.mukafaah-panel>.analysis-grid article{padding:16px;border:1px solid #dfe9e2;border-radius:12px;background:#fbfdfb;gap:9px}
+.mukafaah-panel>.category-form{gap:15px;margin:8px 0 20px;padding:18px;border:1px solid #dce8df;border-radius:14px;background:#f8fbf9;box-shadow:0 2px 8px #18352a08}
+.mukafaah-panel>.category-form label{gap:8px}
+.mukafaah-panel>.category-form .muted{margin:0;padding:10px 12px;border-radius:9px;background:#eef5ef}
+.mukafaah-panel>.teacher-admin-row{padding:14px 12px;margin:0 0 8px;border:1px solid #e3ebe5;border-radius:11px;background:#fff}
+.mukafaah-panel .assignment-accordion{gap:12px;margin:10px 0 22px}
+.mukafaah-panel .assignment-teacher-group{border-radius:13px;box-shadow:0 2px 8px #18352a08}
+.mukafaah-panel .assignment-teacher-details{padding:8px 12px 12px}
+.mukafaah-panel .assignment-teacher-details .teacher-admin-row{margin:5px 0;padding:12px 8px;border-bottom:1px solid #edf1ee}
+.mukafaah-panel .date-entry-list{gap:12px;padding:15px;border-radius:12px}
+.mukafaah-panel .date-entry-row{gap:10px}
+.mukafaah-panel .collective-payment-panel{margin:10px 0 14px;padding:17px;border:1px solid #cfe2d5;border-radius:14px;background:#f0f7f1;box-shadow:0 3px 10px #18352a08}
+.mukafaah-panel .collective-payment-panel .teacher-summary-head{align-items:flex-start;flex-wrap:wrap;gap:8px}
+.mukafaah-panel .collective-payment-panel .teacher-summary-head strong:first-child{font-size:14px}
+.mukafaah-panel .collective-payment-panel .teacher-summary-head strong:last-child{font-size:20px}
+.mukafaah-panel .collective-payment-panel>small{margin:8px 0 12px;line-height:1.55;font-size:12px}
+.mukafaah-panel .print-summary-button{margin:0 0 16px}
+.mukafaah-panel>.teacher-summary{margin:0 0 13px;padding:16px;border:1px solid #e1eae3;border-radius:13px;background:#fff;box-shadow:0 2px 8px #18352a08}
+.mukafaah-panel>.teacher-summary .teacher-summary-head{align-items:flex-start;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid #edf1ee}
+.mukafaah-panel .teacher-detail-block{padding:10px 0;border-bottom:1px dashed #dfe8e1}
+.mukafaah-panel .teacher-detail{align-items:flex-start;padding:7px 0;line-height:1.55}
+.mukafaah-panel .teacher-correction{margin:6px 0 0;padding:8px;border-radius:9px;background:#f7faf8}
+.mukafaah-panel .session-edit-row{gap:8px;flex-wrap:wrap}
+.mukafaah-panel .session-edit-row input{min-width:0;flex:1 1 145px}
+.mukafaah-panel .session-edit-row button{flex:0 0 auto}
+.mukafaah-panel>.muted{margin:12px 0;padding:12px;border-radius:10px;background:#f7faf8;line-height:1.6}
+@media(max-width:520px){
+ .mukafaah-panel{padding:16px}
+ .mukafaah-panel>h4{margin:23px 0 11px;padding:11px 12px;font-size:14px}
+ .mukafaah-panel>.category-form{padding:14px}
+ .mukafaah-panel>.teacher-summary{padding:13px}
+ .mukafaah-panel .teacher-detail{gap:8px;font-size:11px}
+ .mukafaah-panel .teacher-detail strong{font-size:11px}
+ .mukafaah-panel .collective-payment-panel .teacher-summary-head strong:last-child{font-size:18px}
+}
