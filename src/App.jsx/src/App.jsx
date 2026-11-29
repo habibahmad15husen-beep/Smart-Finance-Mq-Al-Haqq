@@ -918,6 +918,11 @@ export default function App() {
       <div className="login-page">
         <form className="login-card" onSubmit={login}>
           <div className="login-brand"><img src="/finance-logo-approved.png" alt="Logo resmi gabungan Markaz Quran Khairu Ummah dan LTQ Al-Haqq Berau" /></div>
+          <div className="login-heading">
+            <h1>MQKU – AL HAQQ</h1>
+            <h2>FINANCE</h2>
+            <p>Sistem Keuangan Terpadu</p>
+          </div>
 
           <label>Email Admin</label>
           <div className="login-input">
