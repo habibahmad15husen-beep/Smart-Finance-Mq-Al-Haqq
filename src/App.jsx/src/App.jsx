@@ -961,7 +961,7 @@ export default function App() {
     <div className="app">
       <header className="header">
         <div className="header-brand">
-          <img src="/finance-logo.svg" alt="Logo MQKU – Al Haqq Finance" />
+          <img src="/finance-mark.svg" alt="Simbol MQKU – Al Haqq Finance" />
           <div><strong>MQKU – AL HAQQ FINANCE</strong><small>SISTEM KEUANGAN TERPADU</small></div>
         </div>
         <button onClick={logout}>
