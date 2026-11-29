@@ -83,6 +83,7 @@ export default function App() {
   const [recurringFrequency, setRecurringFrequency] = useState('monthly');
   const [recurringNote, setRecurringNote] = useState('');
   const [recurringPaymentMethod, setRecurringPaymentMethod] = useState('Tunai');
+  const [recurringPaymentPeriod, setRecurringPaymentPeriod] = useState(today().slice(0,7));
   const [editingRecurringId, setEditingRecurringId] = useState('');
   const [recurringBusy, setRecurringBusy] = useState(false);
 
@@ -327,10 +328,20 @@ export default function App() {
   }
 
   async function recordRecurringPayment(item) {
-    const period = today().slice(0,7);
-    const already = transactions.some(t => t.recurring_expense_id === item.id && (item.frequency === 'yearly' ? (t.transaction_date || '').slice(0,4) === period.slice(0,4) : (t.transaction_date || '').slice(0,7) === period));
-    if (already) { setError('Pembayaran rutin ini sudah tercatat pada bulan ' + period + '.'); return; }
-    if (!window.confirm('Catat pembayaran ' + item.name + ' sebesar ' + money(item.expected_amount) + ' untuk bulan ' + period + '?')) return;
+    const period = recurringPaymentPeriod || today().slice(0,7);
+    const periodKey = item.frequency === 'yearly' ? period.slice(0,4) : period;
+    const already = transactions.some(t => {
+      if (t.recurring_expense_id !== item.id) return false;
+      const note = t.note || '';
+      if (note.includes('Periode:')) {
+        const saved = note.split('Periode:')[1].trim().slice(0,7);
+        return item.frequency === 'yearly' ? saved.slice(0,4) === periodKey : saved === periodKey;
+      }
+      const date = t.transaction_date || '';
+      return item.frequency === 'yearly' ? date.slice(0,4) === periodKey : date.slice(0,7) === periodKey;
+    });
+    if (already) { setError('Pembayaran rutin ini sudah tercatat untuk periode ' + periodKey + '.'); return; }
+    if (!window.confirm('Catat pembayaran ' + item.name + ' sebesar ' + money(item.expected_amount) + ' untuk periode ' + periodKey + '? Tanggal transaksi tetap hari ini.')) return;
     setRecurringBusy(true); setError(''); setSuccess('');
     const category = categories.find(x => x.id === item.category_id);
     if (!category) { setError('Kategori pengeluaran rutin tidak aktif atau tidak ditemukan.'); setRecurringBusy(false); return; }
@@ -338,17 +349,27 @@ export default function App() {
       institution_id: selected, transaction_date: today(), transaction_type: 'expense',
       category_id: category.id, category_name: category.name, amount: Number(item.expected_amount),
       payment_method: recurringPaymentMethod, source_or_recipient: item.name,
-      note: 'Pembayaran pengeluaran rutin ' + period + (item.note ? ' · ' + item.note : ''),
+      note: 'Pembayaran pengeluaran rutin · Periode: ' + periodKey + (item.note ? ' · ' + item.note : ''),
       recurring_expense_id: item.id, created_by: session.user.id
     });
     if (error) setError('Gagal mencatat pembayaran: ' + error.message);
-    else { setSuccess('Pembayaran ' + item.name + ' berhasil dicatat sebagai pengeluaran.'); await Promise.all([loadData(),loadRecurringExpenses()]); }
+    else { setSuccess('Pembayaran ' + item.name + ' untuk periode ' + periodKey + ' berhasil dicatat.'); await Promise.all([loadData(),loadRecurringExpenses()]); }
     setRecurringBusy(false);
   }
 
   function recurringPaidThisMonth(item) {
-    const period = today().slice(0,7);
-    return transactions.some(t => t.recurring_expense_id === item.id && (item.frequency === 'yearly' ? (t.transaction_date || '').slice(0,4) === period.slice(0,4) : (t.transaction_date || '').slice(0,7) === period));
+    const period = recurringPaymentPeriod || today().slice(0,7);
+    const periodKey = item.frequency === 'yearly' ? period.slice(0,4) : period;
+    return transactions.some(t => {
+      if (t.recurring_expense_id !== item.id) return false;
+      const note = t.note || '';
+      if (note.includes('Periode:')) {
+        const saved = note.split('Periode:')[1].trim().slice(0,7);
+        return item.frequency === 'yearly' ? saved.slice(0,4) === periodKey : saved === periodKey;
+      }
+      const date = t.transaction_date || '';
+      return item.frequency === 'yearly' ? date.slice(0,4) === periodKey : date.slice(0,7) === periodKey;
+    });
   }
 
   async function loadMukafaah() {
@@ -1232,6 +1253,10 @@ export default function App() {
                   <label>Metode pembayaran saat mencatat
                     <SoftSelect value={recurringPaymentMethod} onChange={setRecurringPaymentMethod} options={[{value:'Tunai',label:'Tunai'},{value:'Transfer',label:'Transfer'}]} />
                   </label>
+                  <label>Periode tagihan yang dibayar
+                    <input type="month" value={recurringPaymentPeriod} onChange={e => setRecurringPaymentPeriod(e.target.value)} />
+                  </label>
+                  <small className="muted">Bisa memilih bulan sebelumnya. Tanggal transaksi keuangan tetap tanggal pembayaran hari ini.</small>
                   <button className="primary-action" type="submit" disabled={recurringBusy}>{recurringBusy ? 'Menyimpan...' : editingRecurringId ? 'Simpan perubahan' : 'Simpan pengeluaran rutin'}</button>
                   {editingRecurringId && <button type="button" className="secondary-action" onClick={() => { setEditingRecurringId(''); setRecurringName(''); setRecurringAmount(''); setRecurringCategory(''); setRecurringDueDay('1'); setRecurringFrequency('monthly'); setRecurringNote(''); }}>Batal edit</button>}
                 </form>
@@ -1244,7 +1269,7 @@ export default function App() {
                       <strong>{money(item.expected_amount)}</strong>
                     </div>
                     <div className="recurring-item-actions">
-                      <span className={item.active ? (paid ? 'recurring-paid' : 'recurring-pending') : 'recurring-off'}>{!item.active ? 'Nonaktif' : paid ? 'Sudah dibayar bulan ini' : 'Belum dibayar bulan ini'}</span>
+                      <span className={item.active ? (paid ? 'recurring-paid' : 'recurring-pending') : 'recurring-off'}>{!item.active ? 'Nonaktif' : paid ? 'Sudah dibayar untuk periode dipilih' : 'Belum dibayar untuk periode dipilih'}</span>
                       {item.active && <button type="button" className="primary-action" disabled={recurringBusy || paid} onClick={() => recordRecurringPayment(item)}>{paid ? 'Sudah tercatat' : 'Catat pembayaran'}</button>}
                       <button type="button" className="secondary-action" disabled={recurringBusy} onClick={() => startEditRecurring(item)}>Edit</button>
                       <button type="button" className="secondary-action" disabled={recurringBusy} onClick={() => toggleRecurringExpense(item)}>{item.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
