@@ -585,3 +585,29 @@ select, input, textarea{
   .login-card label{margin-top:14px}
   .login-button{margin-top:21px}
 }
+
+
+/* Tighten login branding and guarantee a visible logo fallback */
+.login-brand{
+  width:100%;
+  min-height:0;
+  height:auto;
+  margin:0 auto 12px!important;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.login-brand img{
+  display:block;
+  width:148px!important;
+  height:148px!important;
+  max-width:58vw;
+  object-fit:contain;
+  flex:0 0 auto;
+}
+.login-heading{margin-top:0!important;margin-bottom:20px!important}
+@media(max-width:520px){
+  .login-brand{margin-bottom:10px!important}
+  .login-brand img{width:136px!important;height:136px!important}
+  .login-heading{margin-bottom:17px!important}
+}
