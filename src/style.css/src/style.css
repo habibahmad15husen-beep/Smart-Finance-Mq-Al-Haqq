@@ -386,3 +386,15 @@ select, input, textarea{
 .dashboard-section-title button{border:0;border-radius:9px;padding:8px 11px;background:#eaf3ec;color:#176443;font-weight:700;font-size:11px}
 @media(min-width:620px){.dashboard-month-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.dashboard-month-summary,.dashboard-trend-panel,.dashboard-recent-panel{padding:20px}}
 @media(max-width:420px){.dashboard-month-summary,.dashboard-trend-panel,.dashboard-recent-panel{padding:14px}.dashboard-recent-row{gap:8px}.dashboard-recent-row>strong{font-size:12px}}
+
+
+/* Clear vertical finance chart */
+.dashboard-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:end;min-height:220px;padding:12px 4px 4px;border-bottom:1px solid #e5ece7}
+.dashboard-chart-month{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;min-width:0;height:100%}
+.dashboard-chart-values{display:flex;flex-direction:column;gap:2px;width:100%;text-align:center;font-size:8px;color:#65766c;overflow-wrap:anywhere}
+.dashboard-chart-columns{height:150px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:4px;border-bottom:1px solid #dfe8e1}
+.dashboard-chart-column{width:min(34%,22px);min-height:0;border-radius:5px 5px 0 0}
+.dashboard-chart-column.income-column{background:#23845b}
+.dashboard-chart-column.expense-column{background:#d58a45}
+.dashboard-chart-month>strong{font-size:11px;color:#52675a}
+@media(max-width:420px){.dashboard-chart{gap:4px}.dashboard-chart-values{font-size:7px}.dashboard-chart-columns{gap:2px}.dashboard-chart-column{width:38%}}
