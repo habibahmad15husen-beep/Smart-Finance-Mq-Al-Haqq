@@ -917,7 +917,7 @@ export default function App() {
     return (
       <div className="login-page">
         <form className="login-card" onSubmit={login}>
-          <div className="login-brand"><img src="/finance-logo.svg" alt="Logo MQKU – Al Haqq Finance" /></div>
+          <div className="login-brand"><img src="/finance-mark.svg" alt="Simbol MQKU – Al Haqq Finance" /></div>
           <h1>MQKU – AL HAQQ</h1>
           <h3>FINANCE</h3>
           <p>Sistem Keuangan Terpadu</p>
@@ -951,7 +951,7 @@ export default function App() {
           <button className="login-button" disabled={busy}>
             {busy ? 'Memproses...' : 'Masuk ke Aplikasi'}
           </button>
-          <small>Smart Finance MQ Alhaqq © 2026</small>
+          <small>MQKU – Al Haqq Finance © 2026</small>
         </form>
       </div>
     );
