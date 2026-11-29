@@ -279,3 +279,15 @@ select, input, textarea{
 
 .teacher-admin-row .teacher-status-active{color:#16804b!important;font-weight:700}
 .teacher-admin-row .teacher-status-inactive{color:#c34d45!important;font-weight:700}
+
+.opening-balance-card{display:grid;grid-template-columns:1fr;gap:16px;margin:16px 0;padding:18px;border:1px solid #dce9df;border-radius:15px;background:linear-gradient(145deg,#f7fbf8,#eef6f0)}
+.opening-balance-card h3{margin:0 0 5px;color:#214b37;font-size:17px}
+.opening-balance-card p{margin:0 0 10px;color:#718078;font-size:12px;line-height:1.55}
+.opening-balance-card>div>strong{font-size:23px;color:#176443}
+.opening-balance-card form{display:grid;gap:9px}
+.opening-balance-card label{font-size:12px;font-weight:700;color:#52665a}
+.opening-balance-card input{width:100%;min-height:45px;padding:10px 12px;border:1px solid #d5e2d8;border-radius:10px;background:#fff;color:#234b38}
+.finance-heading button:disabled{opacity:.65;cursor:wait}
+.spin{animation:finance-spin 1s linear infinite}
+@keyframes finance-spin{to{transform:rotate(360deg)}}
+@media(min-width:700px){.opening-balance-card{grid-template-columns:1fr 1fr;align-items:center}}
