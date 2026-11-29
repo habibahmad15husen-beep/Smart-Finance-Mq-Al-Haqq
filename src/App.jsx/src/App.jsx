@@ -208,12 +208,37 @@ export default function App() {
     setMukafaahBusy(false);
   }
 
+  async function editTeacherName(teacher) {
+    const name = window.prompt('Perbaiki nama guru:', teacher.name);
+    if (name === null || !name.trim() || name.trim() === teacher.name) return;
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const { error } = await supabase.from('finance_teachers').update({ name: name.trim() }).eq('id', teacher.id).eq('institution_id', selected);
+    if (error) setError('Gagal mengubah nama guru: ' + error.message);
+    else { setSuccess('Nama guru berhasil diperbarui.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
+  }
+
+  async function setTeacherStatus(teacher, active) {
+    const note = window.prompt(active ? 'Keterangan guru (opsional):' : 'Keterangan nonaktif, misalnya Cuti atau Off:', active ? (teacher.note || '') : 'Cuti');
+    if (note === null) return;
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const { error } = await supabase.from('finance_teachers').update({ active, note: note.trim() || null }).eq('id', teacher.id).eq('institution_id', selected);
+    if (error) setError('Gagal memperbarui status guru: ' + error.message);
+    else { setSuccess(active ? 'Guru diaktifkan kembali.' : 'Guru ditandai nonaktif. Riwayat tetap tersimpan.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
+  }
+
   function suggestedMukafaahRate(level, type, duration) {
     if (type !== 'regular') return '';
     const minutes = Number(duration);
     if (isAlHaqq) return ({30:25000,60:50000,90:75000,120:100000})[minutes] || '';
     if (level === 'Tahfizh') return minutes === 90 ? 70000 : minutes === 120 ? 93000 : '';
-    return ['Iqro','Pra Quran','Qiroatul Quran','Pra Tahfizh'].includes(level) ? 50000 : '';
+    if (['Iqro','Pra Quran','Qiroatul Quran','Pra Tahfizh'].includes(level)) {
+      if (minutes === 90) return 50000;
+      if (minutes === 120) return 67000;
+      return minutes === 60 ? 50000 : '';
+    }
+    return '';
   }
 
   function updateAssignmentRate(level, type, duration) {
@@ -230,7 +255,7 @@ export default function App() {
       setError('Tarif nonreguler/semi privat harus Rp50.000–Rp150.000 per pertemuan.'); return;
     }
     setMukafaahBusy(true); setError(''); setSuccess('');
-    const duration = isAlHaqq || assignmentLevel === 'Tahfizh' ? Number(assignmentDuration) : null;
+    const duration = Number(assignmentDuration);
     const { error } = await supabase.from('finance_teacher_assignments').insert({
       institution_id: selected, teacher_id: assignmentTeacher,
       class_level: assignmentLevel, class_type: assignmentType,
@@ -921,6 +946,11 @@ export default function App() {
                   <label>Nomor HP (opsional)<input value={teacherPhone} onChange={e => setTeacherPhone(e.target.value)} placeholder="08..." /></label>
                   <button className="primary-action" disabled={mukafaahBusy}>Simpan guru</button>
                 </form>
+                <h4>Daftar dan pengaturan guru</h4>
+                {teachers.length ? teachers.map(t => <div className="teacher-admin-row" key={t.id}>
+                  <div><strong>{t.name}</strong><small>{t.active ? 'Aktif' : 'Nonaktif'}{t.note ? ' · ' + t.note : ''}</small></div>
+                  <div className="teacher-admin-actions"><button type="button" onClick={() => editTeacherName(t)} disabled={mukafaahBusy}>Edit nama</button><button type="button" onClick={() => setTeacherStatus(t,!t.active)} disabled={mukafaahBusy}>{t.active ? 'Off / Cuti' : 'Aktifkan'}</button></div>
+                </div>) : <p className="muted">Belum ada guru.</p>}
                 <h4>Tambah penugasan kelas</h4>
                 <form className="category-form" onSubmit={saveAssignment}>
                   <label>Guru<select value={assignmentTeacher} onChange={e => setAssignmentTeacher(e.target.value)} required><option value="">Pilih guru</option>{teachers.filter(t => t.active).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
@@ -954,14 +984,16 @@ export default function App() {
                 {teacherMukafaah.length ? teacherMukafaah.map(t => (
                   <div className="teacher-summary" key={t.id}>
                     <div className="teacher-summary-head"><strong>{t.name}</strong><strong>{money(t.total)}</strong></div>
-                    {t.details.map(d => <div className="teacher-detail" key={d.assignment.id}><span>{d.assignment.class_level} · {d.assignment.duration_minutes || '-'} menit · {d.count} pertemuan × {money(d.assignment.rate_amount)}</span><strong>{money(d.subtotal)}</strong></div>)}
+                    {t.details.map(d => <div className="teacher-detail-block" key={d.assignment.id}>
+                      <div className="teacher-detail"><span>{d.assignment.class_level} · {d.assignment.duration_minutes || '-'} menit · {d.count} pertemuan × {money(d.assignment.rate_amount)}</span><strong>{money(d.subtotal)}</strong></div>
+                      <div className="teacher-correction">
+                        {isAlHaqq ? teacherSessions.filter(x => x.assignment_id === d.assignment.id && x.status === 'completed' && x.session_date.slice(0,7) === mukafaahMonth).map(x => <div className="session-edit-row" key={x.id}><input aria-label="Ubah tanggal pertemuan" type="date" defaultValue={x.session_date} onBlur={e => { if (e.target.value !== x.session_date) updateTeacherSessionDate(x.id,e.target.value); }} /><button type="button" onClick={() => deleteTeacherSession(x.id)} disabled={mukafaahBusy}>Hapus tanggal</button></div>) : d.count > 0 && <div className="session-edit-row"><span>Rekap {mukafaahMonth}: {d.count} pertemuan</span><button type="button" onClick={() => { setSessionAssignment(d.assignment.id); setSessionMonth(mukafaahMonth); setSessionCount(String(d.count)); document.querySelectorAll('.category-form')[2]?.scrollIntoView({behavior:'smooth'}); }}>Edit jumlah</button><button type="button" onClick={() => deleteMqkuMonthSessions(d.assignment.id,mukafaahMonth)} disabled={mukafaahBusy}>Hapus rekap</button></div>}
+                      </div>
+                    </div>)}
                     <small>Total {t.sessions} pertemuan</small>
                     {t.sessions > 0 && <button className="primary-action" type="button" disabled={mukafaahBusy || teacherPayments.some(p => p.teacher_id === t.id && p.period_month === mukafaahMonth + '-01' && p.status === 'paid')} onClick={() => payTeacherMukafaah(t)}>{teacherPayments.some(p => p.teacher_id === t.id && p.period_month === mukafaahMonth + '-01' && p.status === 'paid') ? 'Sudah dibayar' : 'Catat pembayaran ' + money(t.total)}</button>}
                   </div>
                 )) : <p className="muted">Belum ada data guru pada lembaga ini.</p>}
-                <h4>Periksa dan koreksi catatan pertemuan</h4>
-                {isAlHaqq ? teacherSessions.filter(x => x.status === 'completed' && x.session_date.slice(0,7) === mukafaahMonth).map(x => <div className="session-edit-row" key={x.id}><span>{teachers.find(t => t.id === assignments.find(a => a.id === x.assignment_id)?.teacher_id)?.name || 'Guru'} · {assignments.find(a => a.id === x.assignment_id)?.class_level || ''}</span><input aria-label="Ubah tanggal pertemuan" type="date" defaultValue={x.session_date} onBlur={e => { if (e.target.value !== x.session_date) updateTeacherSessionDate(x.id,e.target.value); }} /><button type="button" onClick={() => deleteTeacherSession(x.id)} disabled={mukafaahBusy}>Hapus</button></div>) : activeAssignments.filter(a => teacherSessions.some(x => x.assignment_id === a.id && x.session_date.slice(0,7) === mukafaahMonth)).map(a => <div className="session-edit-row" key={a.id}><span>{teachers.find(t => t.id === a.teacher_id)?.name || 'Guru'} · {a.class_level} · {teacherSessions.filter(x => x.assignment_id === a.id && x.session_date.slice(0,7) === mukafaahMonth && x.status === 'completed').length} pertemuan</span><button type="button" onClick={() => { setSessionAssignment(a.id); setSessionMonth(mukafaahMonth); setSessionCount(String(teacherSessions.filter(x => x.assignment_id === a.id && x.session_date.slice(0,7) === mukafaahMonth && x.status === 'completed').length)); document.querySelectorAll('.category-form')[2]?.scrollIntoView({behavior:'smooth'}); }}>Edit jumlah</button><button type="button" onClick={() => deleteMqkuMonthSessions(a.id,mukafaahMonth)} disabled={mukafaahBusy}>Hapus</button></div>)}
-                {!teacherSessions.some(x => x.status === 'completed' && x.session_date.slice(0,7) === mukafaahMonth) && <p className="muted">Belum ada catatan pertemuan pada bulan ini.</p>}
                 <h4>Riwayat pembayaran mukafaah</h4>
                 {teacherPayments.length ? teacherPayments.map(p => <div className="teacher-summary" key={p.id}><div className="teacher-summary-head"><strong>{teachers.find(t => t.id === p.teacher_id)?.name || 'Guru'}</strong><strong>{money(p.total_amount)}</strong></div><small>Periode {String(p.period_month).slice(0,7)} · {p.status === 'paid' ? 'Lunas' : 'Belum dibayar'} · {p.payment_method || '-'}</small></div>) : <p className="muted">Belum ada riwayat pembayaran.</p>}
                 <p className="muted">Pembayaran yang dicatat akan otomatis masuk sebagai transaksi pengeluaran kategori Mukafaah Guru.</p>
