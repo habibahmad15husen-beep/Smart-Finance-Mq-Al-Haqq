@@ -164,3 +164,13 @@ button:disabled{opacity:.6;cursor:wait}
 .teacher-correction{padding-left:8px}
 .teacher-correction .session-edit-row{border-top:0;padding:5px 0}
 .teacher-correction .session-edit-row span{flex-basis:100%}
+
+.assignment-accordion{display:flex;flex-direction:column;gap:9px;margin:12px 0 22px}
+.assignment-teacher-group{overflow:hidden;border:1px solid #e2eae4;border-radius:12px;background:#fbfdfb}
+.assignment-teacher-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 15px;border:0;background:#f4f8f5;color:#244b38;text-align:left}
+.assignment-teacher-toggle>span:first-child{display:flex;flex-direction:column;gap:4px}
+.assignment-teacher-toggle strong{font-size:14px}
+.assignment-teacher-toggle small{font-size:11px;color:#78887e}
+.assignment-chevron{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#e4eee7;color:#176443;font-size:20px;line-height:1}
+.assignment-teacher-details{padding:0 12px;background:#fff}
+.assignment-teacher-details .teacher-admin-row:last-child{border-bottom:0}
