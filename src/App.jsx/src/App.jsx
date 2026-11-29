@@ -69,6 +69,8 @@ export default function App() {
   const [success, setSuccess] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [activePage, setActivePage] = useState('dashboard');
+  const [dashboardRange, setDashboardRange] = useState('6');
+  const [expenseCompareRange, setExpenseCompareRange] = useState('6');
   const [selectedMonth, setSelectedMonth] = useState(today().slice(0, 7));
   const [reportStart, setReportStart] = useState(today().slice(0, 7) + '-01');
   const [reportEnd, setReportEnd] = useState(today());
@@ -853,13 +855,27 @@ export default function App() {
   const dashboardMonthIncome = dashboardMonthTransactions.filter(x => x.transaction_type === 'income').reduce((s,x) => s + Number(x.amount || 0),0);
   const dashboardMonthExpense = dashboardMonthTransactions.filter(x => x.transaction_type === 'expense').reduce((s,x) => s + Number(x.amount || 0),0);
   const dashboardRecent = transactions.slice(0,5);
-  const dashboardTrend = Array.from({length:6},(_,i) => {
-    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (5-i));
+  const dashboardTrend = Array.from({length:Number(dashboardRange)},(_,i) => {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (Number(dashboardRange)-1-i));
     const key = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
     const rows = transactions.filter(x => (x.transaction_date || '').slice(0,7) === key);
-    return {key,label:d.toLocaleDateString('id-ID',{month:'short'}),income:rows.filter(x=>x.transaction_type==='income').reduce((s,x)=>s+Number(x.amount||0),0),expense:rows.filter(x=>x.transaction_type==='expense').reduce((s,x)=>s+Number(x.amount||0),0)};
+    return {key,label:d.toLocaleDateString('id-ID',{month:'short',year:'2-digit'}),income:rows.filter(x=>x.transaction_type==='income').reduce((s,x)=>s+Number(x.amount||0),0),expense:rows.filter(x=>x.transaction_type==='expense').reduce((s,x)=>s+Number(x.amount||0),0)};
   });
   const dashboardTrendMax = Math.max(1,...dashboardTrend.flatMap(x=>[x.income,x.expense]));
+  const expenseCompareTrend = Array.from({length:Number(expenseCompareRange)},(_,i) => {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth()-(Number(expenseCompareRange)-1-i));
+    const key = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+    const rows = transactions.filter(x => x.transaction_type==='expense' && (x.transaction_date||'').slice(0,7)===key);
+    return {key,label:d.toLocaleDateString('id-ID',{month:'short',year:'2-digit'}),rows};
+  });
+  const expenseCompareCategories = Object.values(transactions.filter(x=>x.transaction_type==='expense').reduce((acc,x)=>{
+    const name=x.category_name||'Tanpa kategori'; acc[name]=acc[name]||{name,total:0}; acc[name].total+=Number(x.amount||0); return acc;
+  },{})).sort((a,b)=>a.name.localeCompare(b.name,'id'));
+  const expenseCategoryTrend = expenseCompareCategories.map(cat=>({
+    ...cat,
+    values:expenseCompareTrend.map(m=>m.rows.filter(x=>(x.category_name||'Tanpa kategori')===cat.name).reduce((sum,x)=>sum+Number(x.amount||0),0))
+  }));
+  const expenseCompareMax=Math.max(1,...expenseCategoryTrend.flatMap(x=>x.values));
 
   if (loading) {
     return <div className="login-page">Memuat aplikasi...</div>;
@@ -998,7 +1014,7 @@ export default function App() {
             </section>
 
             <section className="dashboard-trend-panel">
-              <div className="dashboard-section-title"><div><h3>Tren Keuangan</h3><p>Perbandingan pemasukan dan pengeluaran 6 bulan terakhir</p></div></div>
+              <div className="dashboard-section-title"><div><h3>Tren Keuangan</h3><p>Perbandingan pemasukan dan pengeluaran</p></div><SoftSelect value={dashboardRange} onChange={setDashboardRange} options={[{value:'3',label:'3 bulan'},{value:'6',label:'6 bulan'},{value:'12',label:'12 bulan'}]} /></div>
               <div className="dashboard-legend"><span><i className="legend-income"/> Pemasukan</span><span><i className="legend-expense"/> Pengeluaran</span></div>
               <div className="dashboard-chart">
                 {dashboardTrend.map(m => <div className="dashboard-chart-month" key={m.key}>
@@ -1185,6 +1201,19 @@ export default function App() {
                     </table>
                   </div>
                 ) : <p className="muted">Belum ada data pada kedua tahun yang dibandingkan.</p>}
+                <div className="expense-history-panel">
+                  <div className="report-title"><div><h4>Perbandingan Pengeluaran per Kategori</h4><p className="muted">Pantau listrik, air, mukafaah guru, dan kategori pengeluaran lainnya.</p></div>
+                    <SoftSelect value={expenseCompareRange} onChange={setExpenseCompareRange} options={[{value:'6',label:'6 bulan'},{value:'12',label:'1 tahun'}]} />
+                  </div>
+                  {expenseCategoryTrend.length ? <div className="expense-history-list">
+                    {expenseCategoryTrend.map(cat=><div className="expense-history-item" key={cat.name}>
+                      <div className="expense-history-heading"><strong>{cat.name}</strong><strong>{money(cat.values.reduce((a,b)=>a+b,0))}</strong></div>
+                      <div className="expense-history-bars">{cat.values.map((v,i)=><div className="expense-history-month" key={expenseCompareTrend[i].key}>
+                        <div className="expense-history-track"><i style={{height:(v/expenseCompareMax*76)+'px'}} /></div><small>{expenseCompareTrend[i].label}</small><small>{v?money(v):'–'}</small>
+                      </div>)}</div>
+                    </div>)}
+                  </div> : <p className="muted">Belum ada data pengeluaran untuk dibandingkan.</p>}
+                </div>
                 <h4>Rincian pengeluaran bulan dipilih</h4>
                 {expenseGroups.length ? expenseGroups.map(item => (
                   <div className="bar-row" key={item.name}>
