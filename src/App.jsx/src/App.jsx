@@ -82,6 +82,8 @@ export default function App() {
   const [recurringDueDay, setRecurringDueDay] = useState('1');
   const [recurringFrequency, setRecurringFrequency] = useState('monthly');
   const [recurringNote, setRecurringNote] = useState('');
+  const [recurringPaymentMethod, setRecurringPaymentMethod] = useState('Tunai');
+  const [editingRecurringId, setEditingRecurringId] = useState('');
   const [recurringBusy, setRecurringBusy] = useState(false);
 
   const [teachers, setTeachers] = useState([]);
@@ -279,18 +281,39 @@ export default function App() {
       return;
     }
     setRecurringBusy(true); setError(''); setSuccess('');
-    const { error } = await supabase.from('finance_recurring_expenses').insert({
+    const payload = {
       institution_id: selected, name: recurringName.trim(), category_id: recurringCategory,
       expected_amount: amount, due_day: Number(recurringDueDay) || null,
       frequency: recurringFrequency, active: true, note: recurringNote.trim() || null
-    });
+    };
+    const result = editingRecurringId
+      ? await supabase.from('finance_recurring_expenses').update(payload).eq('id', editingRecurringId).eq('institution_id', selected)
+      : await supabase.from('finance_recurring_expenses').insert(payload);
+    const error = result.error;
     if (error) setError('Gagal menyimpan pengeluaran rutin: ' + error.message);
     else {
       setRecurringName(''); setRecurringAmount(''); setRecurringCategory('');
-      setRecurringDueDay('1'); setRecurringFrequency('monthly'); setRecurringNote('');
-      setSuccess('Pengeluaran rutin berhasil ditambahkan.');
+      setRecurringDueDay('1'); setRecurringFrequency('monthly'); setRecurringNote(''); setEditingRecurringId('');
+      setSuccess(editingRecurringId ? 'Pengeluaran rutin berhasil diperbarui.' : 'Pengeluaran rutin berhasil ditambahkan.');
       await loadRecurringExpenses();
     }
+    setRecurringBusy(false);
+  }
+
+  function startEditRecurring(item) {
+    setEditingRecurringId(item.id); setRecurringName(item.name);
+    setRecurringAmount(String(item.expected_amount)); setRecurringCategory(item.category_id || '');
+    setRecurringDueDay(String(item.due_day || 1)); setRecurringFrequency(item.frequency || 'monthly');
+    setRecurringNote(item.note || '');
+    document.querySelector('.recurring-panel')?.scrollIntoView({behavior:'smooth'});
+  }
+
+  async function deleteRecurringExpense(item) {
+    if (!window.confirm('Hapus pengeluaran rutin ' + item.name + '? Riwayat transaksi yang sudah tercatat tidak akan dihapus.')) return;
+    setRecurringBusy(true); setError(''); setSuccess('');
+    const { error } = await supabase.from('finance_recurring_expenses').delete().eq('id',item.id).eq('institution_id',selected);
+    if (error) setError('Gagal menghapus pengeluaran rutin: ' + error.message);
+    else { setSuccess('Pengeluaran rutin dihapus. Riwayat transaksi tetap tersimpan.'); await loadRecurringExpenses(); }
     setRecurringBusy(false);
   }
 
@@ -305,7 +328,7 @@ export default function App() {
 
   async function recordRecurringPayment(item) {
     const period = today().slice(0,7);
-    const already = transactions.some(t => t.recurring_expense_id === item.id && (t.transaction_date || '').slice(0,7) === period);
+    const already = transactions.some(t => t.recurring_expense_id === item.id && (item.frequency === 'yearly' ? (t.transaction_date || '').slice(0,4) === period.slice(0,4) : (t.transaction_date || '').slice(0,7) === period));
     if (already) { setError('Pembayaran rutin ini sudah tercatat pada bulan ' + period + '.'); return; }
     if (!window.confirm('Catat pembayaran ' + item.name + ' sebesar ' + money(item.expected_amount) + ' untuk bulan ' + period + '?')) return;
     setRecurringBusy(true); setError(''); setSuccess('');
@@ -314,7 +337,7 @@ export default function App() {
     const { error } = await supabase.from('finance_transactions').insert({
       institution_id: selected, transaction_date: today(), transaction_type: 'expense',
       category_id: category.id, category_name: category.name, amount: Number(item.expected_amount),
-      payment_method: 'Tunai', source_or_recipient: item.name,
+      payment_method: recurringPaymentMethod, source_or_recipient: item.name,
       note: 'Pembayaran pengeluaran rutin ' + period + (item.note ? ' · ' + item.note : ''),
       recurring_expense_id: item.id, created_by: session.user.id
     });
@@ -325,7 +348,7 @@ export default function App() {
 
   function recurringPaidThisMonth(item) {
     const period = today().slice(0,7);
-    return transactions.some(t => t.recurring_expense_id === item.id && (t.transaction_date || '').slice(0,7) === period);
+    return transactions.some(t => t.recurring_expense_id === item.id && (item.frequency === 'yearly' ? (t.transaction_date || '').slice(0,4) === period.slice(0,4) : (t.transaction_date || '').slice(0,7) === period));
   }
 
   async function loadMukafaah() {
@@ -1206,7 +1229,11 @@ export default function App() {
                   <label>Catatan (opsional)
                     <input value={recurringNote} onChange={e => setRecurringNote(e.target.value)} placeholder="Keterangan tambahan" />
                   </label>
-                  <button className="primary-action" type="submit" disabled={recurringBusy}>{recurringBusy ? 'Menyimpan...' : 'Simpan pengeluaran rutin'}</button>
+                  <label>Metode pembayaran saat mencatat
+                    <SoftSelect value={recurringPaymentMethod} onChange={setRecurringPaymentMethod} options={[{value:'Tunai',label:'Tunai'},{value:'Transfer',label:'Transfer'}]} />
+                  </label>
+                  <button className="primary-action" type="submit" disabled={recurringBusy}>{recurringBusy ? 'Menyimpan...' : editingRecurringId ? 'Simpan perubahan' : 'Simpan pengeluaran rutin'}</button>
+                  {editingRecurringId && <button type="button" className="secondary-action" onClick={() => { setEditingRecurringId(''); setRecurringName(''); setRecurringAmount(''); setRecurringCategory(''); setRecurringDueDay('1'); setRecurringFrequency('monthly'); setRecurringNote(''); }}>Batal edit</button>}
                 </form>
                 <h4>Daftar pengeluaran rutin</h4>
                 {recurringExpenses.length ? recurringExpenses.map(item => {
@@ -1219,7 +1246,9 @@ export default function App() {
                     <div className="recurring-item-actions">
                       <span className={item.active ? (paid ? 'recurring-paid' : 'recurring-pending') : 'recurring-off'}>{!item.active ? 'Nonaktif' : paid ? 'Sudah dibayar bulan ini' : 'Belum dibayar bulan ini'}</span>
                       {item.active && <button type="button" className="primary-action" disabled={recurringBusy || paid} onClick={() => recordRecurringPayment(item)}>{paid ? 'Sudah tercatat' : 'Catat pembayaran'}</button>}
+                      <button type="button" className="secondary-action" disabled={recurringBusy} onClick={() => startEditRecurring(item)}>Edit</button>
                       <button type="button" className="secondary-action" disabled={recurringBusy} onClick={() => toggleRecurringExpense(item)}>{item.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                      <button type="button" className="secondary-action" disabled={recurringBusy} onClick={() => deleteRecurringExpense(item)}>Hapus</button>
                     </div>
                   </article>;
                 }) : <p className="muted">Belum ada pengeluaran rutin untuk lembaga ini.</p>}
