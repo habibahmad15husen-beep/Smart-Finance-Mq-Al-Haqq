@@ -77,9 +77,10 @@ button:disabled{opacity:.6;cursor:wait}
 .transaction-item>strong{font-size:13px}
 }
 
-.page-tabs{display:flex;gap:8px;margin:0 0 18px;padding:5px;background:#e8efea;border-radius:12px}
-.page-tabs button{flex:1;padding:11px 8px;border:0;border-radius:9px;background:transparent;color:#476253;font-weight:700}
+.page-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:0 0 18px;padding:5px;background:#e8efea;border-radius:12px;width:100%;box-sizing:border-box}
+.page-tabs button{min-width:0;width:100%;padding:10px 4px;border:0;border-radius:9px;background:transparent;color:#476253;font-weight:700;font-size:clamp(10px,2.8vw,13px);line-height:1.2;white-space:normal;overflow-wrap:anywhere}
 .page-tabs button.active{background:#176443;color:#fff;box-shadow:0 2px 7px #123b2c22}
+@media(max-width:520px){.page-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.page-tabs button{min-height:42px;padding:8px 3px;font-size:11px}}
 .report-panel{padding:19px;border-radius:16px;background:#fff;box-shadow:0 3px 14px #18352a10}
 .report-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .report-title h3,.report-panel h3{margin:0 0 6px}
