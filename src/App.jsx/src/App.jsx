@@ -200,6 +200,18 @@ export default function App() {
     setMukafaahBusy(false);
   }
 
+  function suggestedMukafaahRate(level, type, duration) {
+    if (type !== 'regular') return '';
+    const minutes = Number(duration);
+    if (isAlHaqq) return ({30:25000,60:50000,90:75000,120:100000})[minutes] || '';
+    if (level === 'Tahfizh') return minutes === 90 ? 70000 : minutes === 120 ? 93000 : '';
+    return ['Iqro','Pra Quran','Qiroatul Quran','Pra Tahfizh'].includes(level) ? 50000 : '';
+  }
+
+  function updateAssignmentRate(level, type, duration) {
+    setAssignmentRate(String(suggestedMukafaahRate(level, type, duration) || ''));
+  }
+
   async function saveAssignment(e) {
     e.preventDefault();
     const rate = Number(assignmentRate);
@@ -789,10 +801,10 @@ export default function App() {
                 <h4>Tambah penugasan kelas</h4>
                 <form className="category-form" onSubmit={saveAssignment}>
                   <label>Guru<select value={assignmentTeacher} onChange={e => setAssignmentTeacher(e.target.value)} required><option value="">Pilih guru</option>{teachers.filter(t => t.active).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-                  <label>Jenis kelas<select value={assignmentType} onChange={e => { setAssignmentType(e.target.value); setAssignmentLevel(e.target.value === 'regular' ? '' : 'Nonreguler'); }}><option value="regular">Reguler</option><option value="non_regular">Nonreguler</option><option value="semi_private">Semi privat</option></select></label>
-                  <label>Level kelas<select value={assignmentLevel} onChange={e => setAssignmentLevel(e.target.value)} required>{assignmentType === 'regular' ? <><option value="">Pilih level</option>{levelOptions.map(x => <option key={x} value={x}>{x}</option>)}</> : <option value={assignmentLevel}>{assignmentLevel}</option>}</select></label>
-                  <label>Durasi<select value={assignmentDuration} onChange={e => setAssignmentDuration(e.target.value)}><option value="30">30 menit</option><option value="60">60 menit</option><option value="90">90 menit</option><option value="120">120 menit</option></select></label>
-                  <label>Nominal per pertemuan (Rp)<input type="number" min="1" value={assignmentRate} onChange={e => setAssignmentRate(e.target.value)} placeholder="Masukkan nominal" required /></label>
+                  <label>Jenis kelas<select value={assignmentType} onChange={e => { const type = e.target.value; setAssignmentType(type); const level = type === 'regular' ? '' : (type === 'semi_private' ? 'Semi Privat' : 'Nonreguler'); setAssignmentLevel(level); setAssignmentRate(''); }}><option value="regular">Reguler</option><option value="non_regular">Nonreguler</option><option value="semi_private">Semi privat</option></select></label>
+                  <label>Level kelas<select value={assignmentLevel} onChange={e => { setAssignmentLevel(e.target.value); updateAssignmentRate(e.target.value, assignmentType, assignmentDuration); }} required>{assignmentType === 'regular' ? <><option value="">Pilih level</option>{levelOptions.map(x => <option key={x} value={x}>{x}</option>)}</> : <option value={assignmentLevel}>{assignmentLevel}</option>}</select></label>
+                  <label>Durasi<select value={assignmentDuration} onChange={e => { setAssignmentDuration(e.target.value); updateAssignmentRate(assignmentLevel, assignmentType, e.target.value); }}><option value="30">30 menit</option><option value="60">60 menit</option><option value="90">90 menit</option><option value="120">120 menit</option></select></label>
+                  <label>Nominal per pertemuan (Rp)<input type="number" min="1" value={assignmentRate} onChange={e => setAssignmentRate(e.target.value)} placeholder={assignmentType === 'regular' ? 'Otomatis sesuai level dan durasi' : 'Masukkan nominal kesepakatan'} required /></label>
                   <p className="muted">{isAlHaqq ? 'Al Haqq reguler: 30 menit Rp25.000; 60 menit Rp50.000; 90 menit Rp75.000; 120 menit Rp100.000.' : 'MQKU: Iqro/Pra Quran/Qiroatul Quran/Pra Tahfizh Rp50.000; Tahfizh 90 menit Rp70.000; 120 menit Rp93.000.'} Nonreguler/semi privat: Rp50.000–Rp150.000.</p>
                   <button className="primary-action" disabled={mukafaahBusy}>Simpan penugasan</button>
                 </form>
