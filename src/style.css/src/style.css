@@ -837,3 +837,68 @@ body:has(.login-page){position:fixed;inset:0}
   .report-detail-table tbody td{display:table-cell!important;text-align:left!important;border-bottom:1px solid #e8eee9!important;padding:8px 6px!important}
   .report-detail-table tbody td::before{content:none!important;display:none!important}
 }
+
+
+/* Laporan keuangan: pisahkan kolom pemasukan dan pengeluaran dengan penanda warna */
+.report-detail-table .report-income-head,
+.report-detail-table .report-income-cell{
+  color:#137344!important;
+  background:#edf8f0!important;
+  font-weight:800!important;
+}
+.report-detail-table .report-expense-head,
+.report-detail-table .report-expense-cell{
+  color:#b33d35!important;
+  background:#fff0ee!important;
+  font-weight:800!important;
+}
+.report-detail-table .report-income-head,
+.report-detail-table .report-expense-head{
+  text-align:right!important;
+}
+.report-detail-table .report-income-cell,
+.report-detail-table .report-expense-cell{
+  text-align:right!important;
+  white-space:nowrap!important;
+}
+@media(max-width:619px){
+  .report-detail-table tbody td:nth-child(4)::before{content:"Pemasukan"!important;color:#137344!important}
+  .report-detail-table tbody td:nth-child(5)::before{content:"Pengeluaran"!important;color:#b33d35!important}
+  .report-detail-table tbody td:nth-child(4),
+  .report-detail-table tbody td:nth-child(5){
+    border-radius:7px;
+    padding:8px 6px!important;
+    margin:2px 0;
+  }
+  .report-detail-table tbody td:nth-child(4){background:#edf8f0!important}
+  .report-detail-table tbody td:nth-child(5){background:#fff0ee!important}
+}
+@media print{
+  .report-detail-table{
+    -webkit-print-color-adjust:exact!important;
+    print-color-adjust:exact!important;
+    font-size:8px!important;
+  }
+  .report-detail-table .report-income-head,
+  .report-detail-table .report-income-cell{
+    color:#116b3e!important;
+    background:#e8f5eb!important;
+    border-left:1px solid #b9d9c2!important;
+    border-right:1px solid #b9d9c2!important;
+  }
+  .report-detail-table .report-expense-head,
+  .report-detail-table .report-expense-cell{
+    color:#a8322b!important;
+    background:#fde9e6!important;
+    border-left:1px solid #edc1bb!important;
+    border-right:1px solid #edc1bb!important;
+  }
+  .report-detail-table th:nth-child(1){width:8%!important}
+  .report-detail-table th:nth-child(2){width:9%!important}
+  .report-detail-table th:nth-child(3){width:13%!important}
+  .report-detail-table th:nth-child(4),
+  .report-detail-table th:nth-child(5){width:13%!important}
+  .report-detail-table th:nth-child(6){width:9%!important}
+  .report-detail-table th:nth-child(7){width:17%!important}
+  .report-detail-table th:nth-child(8){width:18%!important}
+}
