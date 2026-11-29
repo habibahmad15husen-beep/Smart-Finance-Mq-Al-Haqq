@@ -79,7 +79,7 @@ export default function App() {
     acc[x.assignment_id] = (acc[x.assignment_id] || 0) + 1;
     return acc;
   }, {});
-  const teacherMukafaah = teachers.map(t => {
+  const teacherMukafaah = teachers.filter(t => t.active).map(t => {
     const own = activeAssignments.filter(a => a.teacher_id === t.id);
     const details = own.map(a => ({ assignment: a, count: monthSessionCounts[a.id] || 0, subtotal: (monthSessionCounts[a.id] || 0) * Number(a.rate_amount || 0) }));
     return { ...t, details, total: details.reduce((sum, d) => sum + d.subtotal, 0), sessions: details.reduce((sum, d) => sum + d.count, 0) };
