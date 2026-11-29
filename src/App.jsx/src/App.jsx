@@ -917,10 +917,7 @@ export default function App() {
     return (
       <div className="login-page">
         <form className="login-card" onSubmit={login}>
-          <div className="login-brand"><img src="/finance-logo.webp" alt="Simbol MQKU – Al Haqq Finance" /></div>
-          <h1>MQKU – AL HAQQ</h1>
-          <h3>FINANCE</h3>
-          <p>Sistem Keuangan Terpadu</p>
+          <div className="login-brand"><img src="/finance-logo.webp" alt="Logo resmi gabungan Markaz Quran Khairu Ummah dan LTQ Al-Haqq Berau" /></div>
 
           <label>Email Admin</label>
           <div className="login-input">
