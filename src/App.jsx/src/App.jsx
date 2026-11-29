@@ -917,10 +917,10 @@ export default function App() {
     return (
       <div className="login-page">
         <form className="login-card" onSubmit={login}>
-          <div className="login-logo"><Wallet size={42} /></div>
-          <h1>SMART FINANCE</h1>
-          <h3>MQ ALHAQQ</h3>
-          <p>Sistem Informasi Keuangan Lembaga</p>
+          <div className="login-brand"><img src="/finance-logo.svg" alt="Logo MQKU – Al Haqq Finance" /></div>
+          <h1>MQKU – AL HAQQ</h1>
+          <h3>FINANCE</h3>
+          <p>Sistem Keuangan Terpadu</p>
 
           <label>Email Admin</label>
           <div className="login-input">
@@ -960,9 +960,9 @@ export default function App() {
   return (
     <div className="app">
       <header className="header">
-        <div>
-          <strong>SMART FINANCE</strong>
-          <small>MQ ALHAQQ</small>
+        <div className="header-brand">
+          <img src="/finance-logo.svg" alt="Logo MQKU – Al Haqq Finance" />
+          <div><strong>MQKU – AL HAQQ FINANCE</strong><small>SISTEM KEUANGAN TERPADU</small></div>
         </div>
         <button onClick={logout}>
           <LogOut size={18} /> Keluar
