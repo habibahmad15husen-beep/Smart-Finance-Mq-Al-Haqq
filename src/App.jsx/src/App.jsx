@@ -111,8 +111,9 @@ export default function App() {
     acc[x.assignment_id] = (acc[x.assignment_id] || 0) + 1;
     return acc;
   }, {});
-  const teacherMukafaah = teachers.filter(t => t.active).map(t => {
-    const own = activeAssignments.filter(a => a.teacher_id === t.id);
+  const teacherMukafaah = teachers.map(t => {
+    // Keep current-month earned mukafaah visible even if the teacher or assignment is now inactive.
+    const own = assignments.filter(a => a.teacher_id === t.id && (a.active || (monthSessionCounts[a.id] || 0) > 0));
     const details = own.map(a => ({ assignment: a, count: monthSessionCounts[a.id] || 0, subtotal: (monthSessionCounts[a.id] || 0) * Number(a.rate_amount || 0) }));
     return { ...t, details, total: details.reduce((sum, d) => sum + d.subtotal, 0), sessions: details.reduce((sum, d) => sum + d.count, 0) };
   });
