@@ -39,6 +39,20 @@ export default function App() {
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryType, setNewCategoryType] = useState('expense');
   const [categoryBusy, setCategoryBusy] = useState(false);
+  const [teachers, setTeachers] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [teacherSessions, setTeacherSessions] = useState([]);
+  const [teacherName, setTeacherName] = useState('');
+  const [teacherPhone, setTeacherPhone] = useState('');
+  const [assignmentTeacher, setAssignmentTeacher] = useState('');
+  const [assignmentLevel, setAssignmentLevel] = useState('');
+  const [assignmentType, setAssignmentType] = useState('regular');
+  const [assignmentDuration, setAssignmentDuration] = useState('60');
+  const [assignmentRate, setAssignmentRate] = useState('');
+  const [sessionAssignment, setSessionAssignment] = useState('');
+  const [sessionDate, setSessionDate] = useState(today());
+  const [mukafaahMonth, setMukafaahMonth] = useState(today().slice(0, 7));
+  const [mukafaahBusy, setMukafaahBusy] = useState(false);
 
   const [form, setForm] = useState({
     transaction_date: today(),
@@ -51,6 +65,20 @@ export default function App() {
   });
 
   const institution = institutions.find(x => x.id === selected);
+  const isAlHaqq = institution?.code === 'L002';
+  const mqLevels = ['Iqro', 'Pra Quran', 'Qiroatul Quran', 'Pra Tahfizh', 'Tahfizh'];
+  const haqLevels = ['Asasi 1', 'Asasi 2', 'Tilawah Asasi', 'Tamhidi', 'Tawasuthi', 'Tilawah Tawasuthi', 'Idadi', 'Takmili', 'Tahsini', 'Itqon'];
+  const levelOptions = isAlHaqq ? haqLevels : mqLevels;
+  const activeAssignments = assignments.filter(x => x.active);
+  const monthSessionCounts = teacherSessions.filter(x => x.status === 'completed' && (x.session_date || '').slice(0, 7) === mukafaahMonth).reduce((acc, x) => {
+    acc[x.assignment_id] = (acc[x.assignment_id] || 0) + 1;
+    return acc;
+  }, {});
+  const teacherMukafaah = teachers.map(t => {
+    const own = activeAssignments.filter(a => a.teacher_id === t.id);
+    const details = own.map(a => ({ assignment: a, count: monthSessionCounts[a.id] || 0, subtotal: (monthSessionCounts[a.id] || 0) * Number(a.rate_amount || 0) }));
+    return { ...t, details, total: details.reduce((sum, d) => sum + d.subtotal, 0), sessions: details.reduce((sum, d) => sum + d.count, 0) };
+  });
 
   const availableCategories = categories.filter(
     x => x.transaction_type === form.transaction_type
@@ -79,7 +107,7 @@ export default function App() {
   }, [session]);
 
   useEffect(() => {
-    if (selected) loadData();
+    if (selected) { loadData(); loadMukafaah(); }
     else {
       setCategories([]);
       setTransactions([]);
@@ -142,6 +170,68 @@ export default function App() {
     else setCategories(cat.data || []);
     if (trx.error) setError('Transaksi: ' + trx.error.message);
     else setTransactions(trx.data || []);
+  }
+
+
+  async function loadMukafaah() {
+    if (!selected) return;
+    const [t, a, ss] = await Promise.all([
+      supabase.from('finance_teachers').select('*').eq('institution_id', selected).order('name'),
+      supabase.from('finance_teacher_assignments').select('*').eq('institution_id', selected).order('created_at'),
+      supabase.from('finance_teacher_sessions').select('*').eq('institution_id', selected).order('session_date', { ascending: false })
+    ]);
+    const err = t.error || a.error || ss.error;
+    if (err) { setError('Data mukafaah: ' + err.message); return; }
+    setTeachers(t.data || []);
+    setAssignments(a.data || []);
+    setTeacherSessions(ss.data || []);
+  }
+
+  async function saveTeacher(e) {
+    e.preventDefault();
+    if (!teacherName.trim()) return;
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const { error } = await supabase.from('finance_teachers').insert({
+      institution_id: selected, name: teacherName.trim(),
+      phone: teacherPhone.trim() || null, active: true
+    });
+    if (error) setError('Gagal menyimpan guru: ' + error.message);
+    else { setTeacherName(''); setTeacherPhone(''); setSuccess('Data guru berhasil ditambahkan.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
+  }
+
+  async function saveAssignment(e) {
+    e.preventDefault();
+    const rate = Number(assignmentRate);
+    if (!assignmentTeacher || !assignmentLevel || !rate || rate <= 0) {
+      setError('Lengkapi guru, level kelas, dan nominal mukafaah.'); return;
+    }
+    if (assignmentType !== 'regular' && (rate < 50000 || rate > 150000)) {
+      setError('Tarif nonreguler/semi privat harus Rp50.000–Rp150.000 per pertemuan.'); return;
+    }
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const duration = isAlHaqq || assignmentLevel === 'Tahfizh' ? Number(assignmentDuration) : null;
+    const { error } = await supabase.from('finance_teacher_assignments').insert({
+      institution_id: selected, teacher_id: assignmentTeacher,
+      class_level: assignmentLevel, class_type: assignmentType,
+      duration_minutes: duration, rate_amount: rate, active: true
+    });
+    if (error) setError('Gagal menyimpan penugasan: ' + error.message);
+    else { setAssignmentRate(''); setSuccess('Penugasan kelas berhasil ditambahkan.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
+  }
+
+  async function saveTeacherSession(e) {
+    e.preventDefault();
+    if (!sessionAssignment) { setError('Pilih penugasan guru terlebih dahulu.'); return; }
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const { error } = await supabase.from('finance_teacher_sessions').insert({
+      institution_id: selected, assignment_id: sessionAssignment,
+      session_date: sessionDate, status: 'completed'
+    });
+    if (error) setError('Gagal mencatat pertemuan: ' + error.message);
+    else { setSuccess('Pertemuan berhasil dicatat.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
   }
 
   async function saveCategory(e) {
@@ -458,6 +548,7 @@ export default function App() {
               <button className={activePage === 'analysis' ? 'active' : ''} onClick={() => setActivePage('analysis')}>Analisis</button>
               <button className={activePage === 'reports' ? 'active' : ''} onClick={() => setActivePage('reports')}>Laporan</button>
               <button className={activePage === 'categories' ? 'active' : ''} onClick={() => setActivePage('categories')}>Kategori</button>
+              <button className={activePage === 'mukafaah' ? 'active' : ''} onClick={() => { setActivePage('mukafaah'); loadMukafaah(); }}>Mukafaah</button>
             </nav>
 
             {activePage === 'dashboard' && <>
@@ -674,6 +765,52 @@ export default function App() {
                     <div className="bar-track"><div className="bar-fill" style={{ width: `${item.amount / maxExpenseCategory * 100}%` }} /></div>
                   </div>
                 )) : <p className="muted">Belum ada pengeluaran pada bulan ini.</p>}
+              </section>
+            )}
+
+            {activePage === 'mukafaah' && (
+              <section className="report-panel">
+                <h3>Mukafaah Guru</h3>
+                <p>Penghitungan per guru, per kelas, dan pertemuan untuk {institution.name}.</p>
+                <div className="report-range">
+                  <label>Bulan perhitungan<input type="month" value={mukafaahMonth} onChange={e => setMukafaahMonth(e.target.value)} /></label>
+                </div>
+                <div className="analysis-grid">
+                  <article><span>Jumlah guru</span><strong>{teachers.filter(x => x.active).length}</strong></article>
+                  <article><span>Jumlah pertemuan</span><strong>{teacherMukafaah.reduce((n, t) => n + t.sessions, 0)}</strong></article>
+                  <article><span>Total estimasi mukafaah</span><strong>{money(teacherMukafaah.reduce((n, t) => n + t.total, 0))}</strong></article>
+                </div>
+                <h4>Tambah guru</h4>
+                <form className="category-form" onSubmit={saveTeacher}>
+                  <label>Nama guru<input value={teacherName} onChange={e => setTeacherName(e.target.value)} placeholder="Nama lengkap guru" required /></label>
+                  <label>Nomor HP (opsional)<input value={teacherPhone} onChange={e => setTeacherPhone(e.target.value)} placeholder="08..." /></label>
+                  <button className="primary-action" disabled={mukafaahBusy}>Simpan guru</button>
+                </form>
+                <h4>Tambah penugasan kelas</h4>
+                <form className="category-form" onSubmit={saveAssignment}>
+                  <label>Guru<select value={assignmentTeacher} onChange={e => setAssignmentTeacher(e.target.value)} required><option value="">Pilih guru</option>{teachers.filter(t => t.active).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+                  <label>Jenis kelas<select value={assignmentType} onChange={e => { setAssignmentType(e.target.value); setAssignmentLevel(e.target.value === 'regular' ? '' : 'Nonreguler'); }}><option value="regular">Reguler</option><option value="non_regular">Nonreguler</option><option value="semi_private">Semi privat</option></select></label>
+                  <label>Level kelas<select value={assignmentLevel} onChange={e => setAssignmentLevel(e.target.value)} required>{assignmentType === 'regular' ? <><option value="">Pilih level</option>{levelOptions.map(x => <option key={x} value={x}>{x}</option>)}</> : <option value={assignmentLevel}>{assignmentLevel}</option>}</select></label>
+                  <label>Durasi<select value={assignmentDuration} onChange={e => setAssignmentDuration(e.target.value)}><option value="30">30 menit</option><option value="60">60 menit</option><option value="90">90 menit</option><option value="120">120 menit</option></select></label>
+                  <label>Nominal per pertemuan (Rp)<input type="number" min="1" value={assignmentRate} onChange={e => setAssignmentRate(e.target.value)} placeholder="Masukkan nominal" required /></label>
+                  <p className="muted">{isAlHaqq ? 'Al Haqq reguler: 30 menit Rp25.000; 60 menit Rp50.000; 90 menit Rp75.000; 120 menit Rp100.000.' : 'MQKU: Iqro/Pra Quran/Qiroatul Quran/Pra Tahfizh Rp50.000; Tahfizh 90 menit Rp70.000; 120 menit Rp93.000.'} Nonreguler/semi privat: Rp50.000–Rp150.000.</p>
+                  <button className="primary-action" disabled={mukafaahBusy}>Simpan penugasan</button>
+                </form>
+                <h4>Catat pertemuan terlaksana</h4>
+                <form className="category-form" onSubmit={saveTeacherSession}>
+                  <label>Penugasan guru<select value={sessionAssignment} onChange={e => setSessionAssignment(e.target.value)} required><option value="">Pilih guru dan kelas</option>{activeAssignments.map(a => <option key={a.id} value={a.id}>{teachers.find(t => t.id === a.teacher_id)?.name || 'Guru'} — {a.class_level} ({a.duration_minutes || '-'} menit)</option>)}</select></label>
+                  <label>Tanggal pertemuan<input type="date" value={sessionDate} onChange={e => setSessionDate(e.target.value)} required /></label>
+                  <button className="primary-action" disabled={mukafaahBusy}>Catat pertemuan</button>
+                </form>
+                <h4>Rekap mukafaah bulan {mukafaahMonth}</h4>
+                {teacherMukafaah.length ? teacherMukafaah.map(t => (
+                  <div className="teacher-summary" key={t.id}>
+                    <div className="teacher-summary-head"><strong>{t.name}</strong><strong>{money(t.total)}</strong></div>
+                    {t.details.map(d => <div className="teacher-detail" key={d.assignment.id}><span>{d.assignment.class_level} · {d.assignment.duration_minutes || '-'} menit · {d.count} pertemuan × {money(d.assignment.rate_amount)}</span><strong>{money(d.subtotal)}</strong></div>)}
+                    <small>Total {t.sessions} pertemuan</small>
+                  </div>
+                )) : <p className="muted">Belum ada data guru pada lembaga ini.</p>}
+                <p className="muted">Ini estimasi berdasarkan pertemuan yang dicatat. Pembayaran aktual dan pencatatan otomatis sebagai pengeluaran menjadi tahap berikutnya.</p>
               </section>
             )}
             {activePage === 'categories' && (
