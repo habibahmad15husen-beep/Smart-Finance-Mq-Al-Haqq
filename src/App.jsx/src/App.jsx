@@ -808,13 +808,7 @@ export default function App() {
                   </div>
 
                   <label>Jenis Transaksi</label>
-                  <select
-                    value={form.transaction_type}
-                    onChange={e => changeForm('transaction_type', e.target.value)}
-                  >
-                    <option value="income">Pemasukan</option>
-                    <option value="expense">Pengeluaran</option>
-                  </select>
+                  <SoftSelect value={form.transaction_type} onChange={v => changeForm('transaction_type',v)} options={[{value:'income',label:'Pemasukan'},{value:'expense',label:'Pengeluaran'}]} />
 
                   <label>Tanggal Transaksi</label>
                   <input
@@ -825,16 +819,7 @@ export default function App() {
                   />
 
                   <label>Kategori</label>
-                  <select
-                    value={form.category_id}
-                    onChange={e => changeForm('category_id', e.target.value)}
-                    required
-                  >
-                    <option value="">Pilih kategori</option>
-                    {availableCategories.map(x => (
-                      <option key={x.id} value={x.id}>{x.name}</option>
-                    ))}
-                  </select>
+                  <SoftSelect value={form.category_id} onChange={v => changeForm('category_id',v)} placeholder="Pilih kategori" required options={availableCategories.map(x => ({value:x.id,label:x.name}))} />
 
                   <label>Nominal (Rp)</label>
                   <input
@@ -848,13 +833,7 @@ export default function App() {
                   />
 
                   <label>Metode Pembayaran</label>
-                  <select
-                    value={form.payment_method}
-                    onChange={e => changeForm('payment_method', e.target.value)}
-                  >
-                    <option value="Tunai">Tunai</option>
-                    <option value="Transfer">Transfer</option>
-                  </select>
+                  <SoftSelect value={form.payment_method} onChange={setMukafaahPaymentMethod} options={[{value:'Tunai',label:'Tunai'},{value:'Transfer',label:'Transfer'}]} />
 
                   <label>Sumber / Penerima Dana</label>
                   <input
@@ -1005,9 +984,9 @@ export default function App() {
                 <h4>Tambah penugasan kelas</h4>
                 <form className="category-form" onSubmit={saveAssignment}>
                   <label>Guru<SoftSelect value={assignmentTeacher} onChange={setAssignmentTeacher} placeholder="Pilih guru" required options={teachers.filter(t => t.active).map(t => ({value:t.id,label:t.name}))} /></label>
-                  <label>Jenis kelas<select value={assignmentType} onChange={e => { const type = e.target.value; setAssignmentType(type); const level = type === 'regular' ? '' : (type === 'semi_private' ? 'Semi Privat' : 'Nonreguler'); setAssignmentLevel(level); setAssignmentRate(''); }}><option value="regular">Reguler</option><option value="non_regular">Nonreguler</option><option value="semi_private">Semi privat</option></select></label>
-                  <label>Level kelas<select value={assignmentLevel} onChange={e => { setAssignmentLevel(e.target.value); updateAssignmentRate(e.target.value, assignmentType, assignmentDuration); }} required>{assignmentType === 'regular' ? <><option value="">Pilih level</option>{levelOptions.map(x => <option key={x} value={x}>{x}</option>)}</> : <option value={assignmentLevel}>{assignmentLevel}</option>}</select></label>
-                  <label>Durasi<select value={assignmentDuration} onChange={e => { setAssignmentDuration(e.target.value); updateAssignmentRate(assignmentLevel, assignmentType, e.target.value); }}><option value="30">30 menit</option><option value="60">60 menit</option><option value="90">90 menit</option><option value="120">120 menit</option></select></label>
+                  <label>Jenis kelas<SoftSelect value={assignmentType} onChange={type => { setAssignmentType(type); const level = type === 'regular' ? '' : (type === 'semi_private' ? 'Semi Privat' : 'Nonreguler'); setAssignmentLevel(level); setAssignmentRate(''); }} options={[{value:'regular',label:'Reguler'},{value:'non_regular',label:'Nonreguler'},{value:'semi_private',label:'Semi privat'}]} /></label>
+                  <label>Level kelas<SoftSelect value={assignmentLevel} onChange={v => { setAssignmentLevel(v); updateAssignmentRate(v, assignmentType, assignmentDuration); }} placeholder="Pilih level" required options={(assignmentType === 'regular' ? levelOptions : [assignmentLevel]).map(x => ({value:x,label:x}))} /></label>
+                  <label>Durasi<SoftSelect value={assignmentDuration} onChange={v => { setAssignmentDuration(v); updateAssignmentRate(assignmentLevel, assignmentType, v); }} options={[{value:'30',label:'30 menit'},{value:'60',label:'60 menit'},{value:'90',label:'90 menit'},{value:'120',label:'120 menit'}]} /></label>
                   <label>Nominal per pertemuan (Rp)<input type="number" min="1" value={assignmentRate} onChange={e => setAssignmentRate(e.target.value)} placeholder={assignmentType === 'regular' ? 'Otomatis sesuai level dan durasi' : 'Masukkan nominal kesepakatan'} required /></label>
                   <p className="muted">{isAlHaqq ? 'Al Haqq reguler: 30 menit Rp25.000; 60 menit Rp50.000; 90 menit Rp75.000; 120 menit Rp100.000.' : 'MQKU: Iqro/Pra Quran/Qiroatul Quran/Pra Tahfizh Rp50.000; Tahfizh 90 menit Rp70.000; 120 menit Rp93.000.'} Nonreguler/semi privat: Rp50.000–Rp150.000.</p>
                   <button className="primary-action" disabled={mukafaahBusy}>{editingAssignmentId ? 'Simpan perubahan penugasan' : 'Simpan penugasan'}</button>
@@ -1050,7 +1029,7 @@ export default function App() {
                   <button className="primary-action" disabled={mukafaahBusy}>{isAlHaqq ? 'Simpan semua tanggal' : 'Simpan rekap bulanan'}</button>
                 </form>
                 <div className="report-range">
-                  <label>Metode pembayaran mukafaah<select value={mukafaahPaymentMethod} onChange={e => setMukafaahPaymentMethod(e.target.value)}><option value="Tunai">Tunai</option><option value="Transfer">Transfer</option></select></label>
+                  <label>Metode pembayaran mukafaah<SoftSelect value={mukafaahPaymentMethod} onChange={setMukafaahPaymentMethod} options={[{value:'Tunai',label:'Tunai'},{value:'Transfer',label:'Transfer'}]} /></label>
                 </div>
                 <h4>Rekap mukafaah bulan {mukafaahMonth}</h4>
                 <button type="button" className="secondary-action print-summary-button" onClick={printMukafaahSummary}>Cetak lembar rekap mukafaah</button>
@@ -1078,7 +1057,7 @@ export default function App() {
                 <p>Kelola kategori pemasukan dan pengeluaran untuk lembaga yang sedang dipilih.</p>
                 <form className="category-form" onSubmit={saveCategory}>
                   <label>Nama kategori<input value={newCategoryName} onChange={e => setNewCategoryName(e.target.value)} placeholder="Contoh: Transportasi" required /></label>
-                  <label>Jenis kategori<select value={newCategoryType} onChange={e => setNewCategoryType(e.target.value)}><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option></select></label>
+                  <label>Jenis kategori<SoftSelect value={newCategoryType} onChange={setNewCategoryType} options={[{value:'income',label:'Pemasukan'},{value:'expense',label:'Pengeluaran'}]} /></label>
                   <button className="primary-action" type="submit" disabled={categoryBusy}>{categoryBusy ? 'Menyimpan...' : 'Tambah kategori'}</button>
                 </form>
                 <h4>Kategori aktif</h4>
