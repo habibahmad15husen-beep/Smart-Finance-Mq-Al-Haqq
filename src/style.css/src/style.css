@@ -413,3 +413,22 @@ select, input, textarea{
 .expense-history-month small:last-child{font-weight:700}
 .expense-history-panel .report-title{align-items:center}
 @media(max-width:420px){.expense-history-panel{padding:10px}.expense-history-bars{gap:3px}.expense-history-month small{font-size:7px}}
+
+
+.expense-export-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:0 0 16px}
+.expense-export-actions button{margin:0;min-width:0}
+@media(max-width:420px){.expense-export-actions{grid-template-columns:1fr}}
+@media print{
+  body.print-expense-comparison .header,
+  body.print-expense-comparison .welcome,
+  body.print-expense-comparison .stat-card,
+  body.print-expense-comparison .finance-heading,
+  body.print-expense-comparison .page-tabs,
+  body.print-expense-comparison .report-panel>*:not(.expense-history-panel),
+  body.print-expense-comparison .expense-export-actions,
+  body.print-expense-comparison .expense-history-panel .report-title .soft-select{display:none!important}
+  body.print-expense-comparison .expense-history-panel{display:block!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:#fff!important}
+  body.print-expense-comparison .expense-history-item{break-inside:avoid}
+  body.print-expense-comparison .expense-history-panel .report-title{display:flex!important}
+  body.print-expense-comparison .content{max-width:none!important;padding:12px!important}
+}
