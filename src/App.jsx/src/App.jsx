@@ -1536,8 +1536,8 @@ export default function App() {
               {institutions.filter(item => item.id !== selected).map(item => {
                 const haq = item.code === 'L002';
                 return <button type="button" key={item.id} className={'workspace-switch-choice ' + (switchTarget === item.id ? 'selected' : '')} onClick={() => setSwitchTarget(item.id)}>
-                  <Building2 size={20} />
-                  <span><strong>{haq ? 'LTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong><small>{haq ? 'AL-HAQQ' : 'MQKU'}</small></span>
+                  <img className="workspace-switch-logo" src={haq ? "/logo-alhaqq.jpg" : "/logo-mqku.jpg"} alt={haq ? "Logo LTTQ Al Haqq Berau" : "Logo MQKU"} />
+                  <span><strong>{haq ? 'LTTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong><small>{haq ? 'AL-HAQQ' : 'MQKU'}</small></span>
                 </button>;
               })}
             </div>
