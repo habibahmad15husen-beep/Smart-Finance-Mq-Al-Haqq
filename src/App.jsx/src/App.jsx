@@ -917,7 +917,7 @@ export default function App() {
     return (
       <div className="login-page">
         <form className="login-card" onSubmit={login}>
-          <div className="login-brand"><img src="/finance-logo.webp" alt="Logo resmi gabungan Markaz Quran Khairu Ummah dan LTQ Al-Haqq Berau" /></div>
+          <div className="login-brand"><img src="/finance-logo-approved.png" alt="Logo resmi gabungan Markaz Quran Khairu Ummah dan LTQ Al-Haqq Berau" /></div>
 
           <label>Email Admin</label>
           <div className="login-input">
@@ -958,7 +958,7 @@ export default function App() {
     <div className="app">
       <header className="header">
         <div className="header-brand">
-          <img src="/finance-logo.webp" alt="Simbol MQKU – Al Haqq Finance" />
+          <img src="/finance-logo-approved.png" alt="Logo resmi gabungan MQKU dan LTQ Al-Haqq Berau" />
           <div><strong>MQKU – AL HAQQ FINANCE</strong><small>SISTEM KEUANGAN TERPADU</small></div>
         </div>
         <button onClick={logout}>
