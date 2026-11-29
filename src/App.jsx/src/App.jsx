@@ -1208,7 +1208,7 @@ export default function App() {
                   {expenseCategoryTrend.length ? <div className="expense-history-list">
                     {expenseCategoryTrend.map(cat=><div className="expense-history-item" key={cat.name}>
                       <div className="expense-history-heading"><strong>{cat.name}</strong><strong>{money(cat.values.reduce((a,b)=>a+b,0))}</strong></div>
-                      <div className="expense-history-bars">{cat.values.map((v,i)=><div className="expense-history-month" key={expenseCompareTrend[i].key}>
+                      <div className="expense-history-bars" style={{gridTemplateColumns:`repeat(${expenseCompareTrend.length},minmax(0,1fr))`}}>{cat.values.map((v,i)=><div className="expense-history-month" key={expenseCompareTrend[i].key}>
                         <div className="expense-history-track"><i style={{height:(v/expenseCompareMax*76)+'px'}} /></div><small>{expenseCompareTrend[i].label}</small><small>{v?money(v):'–'}</small>
                       </div>)}</div>
                     </div>)}
