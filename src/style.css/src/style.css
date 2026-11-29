@@ -276,3 +276,6 @@ select, input, textarea{
 .soft-select-option:active,.soft-select-option:hover{background:#f0f7f2}
 .soft-select-option.selected{background:#e6f2e9;color:#14583c;font-weight:800}
 .soft-select-hint{display:block;padding:8px 10px;color:#8b7763;font-size:11px}
+
+.teacher-admin-row .teacher-status-active{color:#16804b!important;font-weight:700}
+.teacher-admin-row .teacher-status-inactive{color:#c34d45!important;font-weight:700}
