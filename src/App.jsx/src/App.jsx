@@ -822,6 +822,27 @@ export default function App() {
   const reportIncome = sumType(reportRows, 'income');
   const reportExpense = sumType(reportRows, 'expense');
 
+  function exportExpenseComparisonCsv() {
+    const headers = ['Kategori Pengeluaran', ...expenseCompareTrend.map(x=>x.label), 'Total Periode'];
+    const rows = expenseCategoryTrend.map(cat => [cat.name, ...cat.values, cat.values.reduce((a,b)=>a+b,0)]);
+    const csv = [headers, ...rows].map(row => row.map(value => `"${String(value ?? '').replace(/"/g,'""')}"`).join(';')).join('\\n');
+    const blob = new Blob(['\\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Perbandingan-Pengeluaran-${institution?.code || 'lembaga'}-${expenseCompareRange}-bulan.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function printExpenseComparison() {
+    document.body.classList.add('print-expense-comparison');
+    const cleanup = () => document.body.classList.remove('print-expense-comparison');
+    window.addEventListener('afterprint', cleanup, {once:true});
+    window.print();
+    setTimeout(cleanup, 1500);
+  }
+
   function exportCsv() {
     const columns = ['Tanggal', 'Jenis', 'Kategori', 'Nominal', 'Metode', 'Sumber/Penerima', 'Catatan'];
     const rows = reportRows.map(x => [
@@ -1202,6 +1223,10 @@ export default function App() {
                   </div>
                 ) : <p className="muted">Belum ada data pada kedua tahun yang dibandingkan.</p>}
                 <div className="expense-history-panel">
+                  <div className="expense-export-actions">
+                    <button type="button" className="primary-action" onClick={exportExpenseComparisonCsv}>Unduh Excel / CSV</button>
+                    <button type="button" className="secondary-action" onClick={printExpenseComparison}>Cetak / Simpan PDF</button>
+                  </div>
                   <div className="report-title"><div><h4>Perbandingan Pengeluaran per Kategori</h4><p className="muted">Pantau listrik, air, mukafaah guru, dan kategori pengeluaran lainnya.</p></div>
                     <SoftSelect value={expenseCompareRange} onChange={setExpenseCompareRange} options={[{value:'6',label:'6 bulan'},{value:'12',label:'1 tahun'}]} />
                   </div>
