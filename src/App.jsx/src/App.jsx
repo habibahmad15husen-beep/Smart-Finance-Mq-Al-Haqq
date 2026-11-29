@@ -58,6 +58,11 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [institutions, setInstitutions] = useState([]);
   const [selected, setSelected] = useState('');
+  const [workspaceConfirmed, setWorkspaceConfirmed] = useState(false);
+  const [institutionsLoading, setInstitutionsLoading] = useState(false);
+  const [showSwitchDialog, setShowSwitchDialog] = useState(false);
+  const [switchTarget, setSwitchTarget] = useState('');
+  const [switchPhrase, setSwitchPhrase] = useState('');
   const [categories, setCategories] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -165,14 +170,19 @@ export default function App() {
     else {
       setInstitutions([]);
       setSelected('');
+      setWorkspaceConfirmed(false);
+      setShowSwitchDialog(false);
+      try { window.sessionStorage.removeItem('finance_active_institution'); } catch (_) {}
+      setCategories([]); setTransactions([]); setRecurringExpenses([]);
+      setTeachers([]); setAssignments([]); setTeacherSessions([]); setTeacherPayments([]);
     }
   }, [session]);
 
   useEffect(() => {
-    if (selected) { loadData(); loadMukafaah(); }
+    if (selected && workspaceConfirmed) { loadData(); loadMukafaah(); }
     else {
-      setCategories([]);
-      setTransactions([]);
+      setCategories([]); setTransactions([]); setRecurringExpenses([]);
+      setTeachers([]); setAssignments([]); setTeacherSessions([]); setTeacherPayments([]);
     }
   }, [selected]);
 
@@ -182,6 +192,7 @@ export default function App() {
 
   async function loadInstitutions() {
     setError('');
+    setInstitutionsLoading(true);
 
     const { data, error } = await supabase
       .from('finance_institutions')
@@ -191,11 +202,48 @@ export default function App() {
 
     if (error) {
       setError('Gagal memuat lembaga: ' + error.message);
+      setInstitutionsLoading(false);
       return;
     }
 
-    setInstitutions(data || []);
-    if (data?.length && !selected) setSelected(data[0].id);
+    const rows = data || [];
+    setInstitutions(rows);
+    let savedId = '';
+    try { savedId = window.sessionStorage.getItem('finance_active_institution') || ''; } catch (_) {}
+    if (savedId && rows.some(x => x.id === savedId)) {
+      setSelected(savedId);
+      setWorkspaceConfirmed(true);
+    } else {
+      setSelected('');
+      setWorkspaceConfirmed(false);
+      try { window.sessionStorage.removeItem('finance_active_institution'); } catch (_) {}
+    }
+    setInstitutionsLoading(false);
+  }
+
+  function chooseWorkspace(id) {
+    if (!id || !institutions.some(x => x.id === id)) return;
+    setError(''); setSuccess('');
+    setCategories([]); setTransactions([]); setRecurringExpenses([]);
+    setTeachers([]); setAssignments([]); setTeacherSessions([]); setTeacherPayments([]);
+    setActivePage('dashboard');
+    setSelected(id);
+    setWorkspaceConfirmed(true);
+    try { window.sessionStorage.setItem('finance_active_institution', id); } catch (_) {}
+  }
+
+  function openWorkspaceSwitch() {
+    setSwitchTarget('');
+    setSwitchPhrase('');
+    setShowSwitchDialog(true);
+  }
+
+  function confirmWorkspaceSwitch() {
+    if (!switchTarget || switchTarget === selected || switchPhrase.trim().toUpperCase() !== 'PINDAH') return;
+    chooseWorkspace(switchTarget);
+    setShowSwitchDialog(false);
+    setSwitchTarget('');
+    setSwitchPhrase('');
   }
 
   async function refreshAll() {
@@ -703,6 +751,9 @@ export default function App() {
     await supabase.auth.signOut();
     setSession(null);
     setSelected('');
+    setWorkspaceConfirmed(false);
+    try { window.sessionStorage.removeItem('finance_active_institution'); } catch (_) {}
+    setShowSwitchDialog(false);
     setEmail('');
     setPassword('');
   }
@@ -918,6 +969,39 @@ export default function App() {
     return <div className="login-page">Memuat aplikasi...</div>;
   }
 
+  if (session && !workspaceConfirmed) {
+    return (
+      <div className="workspace-page">
+        <section className="workspace-panel">
+          <img className="workspace-logo" src="/finance-mark-approved.png" alt="Logo MQKU dan Al-Haqq" />
+          <p className="workspace-eyebrow">RUANG KERJA KEUANGAN</p>
+          <h1>Pilih Lembaga</h1>
+          <p className="workspace-intro">Pilih lembaga yang akan Anda kelola. Setelah masuk, ruang kerja akan terkunci agar transaksi tidak salah lembaga.</p>
+          {error && <p className="error">{error}</p>}
+          {institutionsLoading ? <p className="workspace-loading">Memuat daftar lembaga...</p> : (
+            <div className="workspace-options">
+              {institutions.map(item => {
+                const haq = item.code === 'L002';
+                return (
+                  <button type="button" className={'workspace-choice ' + (haq ? 'workspace-haq' : 'workspace-mqku')} key={item.id} onClick={() => chooseWorkspace(item.id)}>
+                    <span className="workspace-choice-icon"><Building2 size={27} /></span>
+                    <span className="workspace-choice-copy">
+                      <strong>{haq ? 'LTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong>
+                      <small>{haq ? 'AL-HAQQ' : 'MQKU'} · Ruang kerja terpisah</small>
+                    </span>
+                    <span className="workspace-choice-arrow">›</span>
+                  </button>
+                );
+              })}
+              {!institutions.length && <p className="workspace-loading">Belum ada lembaga aktif yang dapat dipilih.</p>}
+            </div>
+          )}
+          <button type="button" className="workspace-logout" onClick={logout}><LogOut size={16} /> Keluar dari akun</button>
+        </section>
+      </div>
+    );
+  }
+
   if (!session) {
     return (
       <div className="login-page">
@@ -973,21 +1057,20 @@ export default function App() {
           <img src="/finance-mark-approved.png" alt="Logo resmi gabungan MQKU dan LTQ Al-Haqq Berau" />
           <div><strong>MQKU – AL HAQQ FINANCE</strong><small>SISTEM KEUANGAN TERPADU</small></div>
         </div>
-        <button onClick={logout}>
-          <LogOut size={18} /> Keluar
-        </button>
+        <div className="header-actions">
+          <button type="button" className="workspace-switch-button" onClick={openWorkspaceSwitch}>
+            <Building2 size={17} /> Ganti lembaga
+          </button>
+          <button onClick={logout}>
+            <LogOut size={18} /> Keluar
+          </button>
+        </div>
       </header>
 
       <main className="content">
         <section className="welcome">
           <h2>Dashboard Keuangan</h2>
           <p>Selamat datang, {session.user.email}</p>
-        </section>
-
-        <section className="stat-card">
-          <Building2 size={26} />
-          <h3>Pilih Lembaga</h3>
-          <SoftSelect value={selected} onChange={v => { setSelected(v); setSuccess(''); setError(''); }} options={institutions.map(x => ({value:x.id,label:x.name}))} />
         </section>
 
         {error && <p className="error">{error}</p>}
@@ -1401,6 +1484,31 @@ export default function App() {
           </>
         )}
       </main>
+      {showSwitchDialog && (
+        <div className="workspace-modal-backdrop" role="presentation" onClick={e => { if (e.target === e.currentTarget) setShowSwitchDialog(false); }}>
+          <section className="workspace-modal" role="dialog" aria-modal="true" aria-labelledby="workspace-switch-title">
+            <button type="button" className="workspace-modal-close" onClick={() => setShowSwitchDialog(false)} aria-label="Tutup">×</button>
+            <p className="workspace-eyebrow">PERGANTIAN RUANG KERJA</p>
+            <h2 id="workspace-switch-title">Pindah lembaga?</h2>
+            <p className="workspace-intro">Saat ini Anda berada di <strong>{institution?.name}</strong>. Pilih lembaga tujuan. Data transaksi dan laporan akan mengikuti lembaga yang dipilih.</p>
+            <div className="workspace-switch-options">
+              {institutions.filter(item => item.id !== selected).map(item => {
+                const haq = item.code === 'L002';
+                return <button type="button" key={item.id} className={'workspace-switch-choice ' + (switchTarget === item.id ? 'selected' : '')} onClick={() => setSwitchTarget(item.id)}>
+                  <Building2 size={20} />
+                  <span><strong>{haq ? 'LTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong><small>{haq ? 'AL-HAQQ' : 'MQKU'}</small></span>
+                </button>;
+              })}
+            </div>
+            <label className="workspace-confirm-label">Untuk mengaktifkan perpindahan, ketik <strong>PINDAH</strong></label>
+            <input className="workspace-confirm-input" value={switchPhrase} onChange={e => setSwitchPhrase(e.target.value)} placeholder="Ketik PINDAH" autoComplete="off" />
+            <div className="workspace-modal-actions">
+              <button type="button" className="workspace-cancel" onClick={() => setShowSwitchDialog(false)}>Batal</button>
+              <button type="button" className="workspace-confirm" disabled={!switchTarget || switchPhrase.trim().toUpperCase() !== 'PINDAH'} onClick={confirmWorkspaceSwitch}>Konfirmasi pindah</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
