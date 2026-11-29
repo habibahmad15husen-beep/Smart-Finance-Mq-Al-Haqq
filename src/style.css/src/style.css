@@ -432,3 +432,36 @@ select, input, textarea{
   body.print-expense-comparison .expense-history-panel .report-title{display:flex!important}
   body.print-expense-comparison .content{max-width:none!important;padding:12px!important}
 }
+
+
+@media print{
+  body.print-expense-comparison .expense-history-panel,
+  body.print-expense-comparison .expense-history-item,
+  body.print-expense-comparison .expense-history-track{
+    -webkit-print-color-adjust:exact!important;
+    print-color-adjust:exact!important;
+  }
+  body.print-expense-comparison .expense-history-track{
+    display:flex!important;
+    height:92px!important;
+    min-height:92px!important;
+    align-items:flex-end!important;
+    border-bottom:1px solid #9aa99e!important;
+    background:repeating-linear-gradient(to top,#f2f6f3 0,#f2f6f3 1px,transparent 1px,transparent 20px)!important;
+  }
+  body.print-expense-comparison .expense-history-track i{
+    display:block!important;
+    width:55%!important;
+    min-height:2px!important;
+    background:#c8752e!important;
+    border-radius:3px 3px 0 0!important;
+  }
+  body.print-expense-comparison .expense-history-item{
+    break-inside:avoid!important;
+    page-break-inside:avoid!important;
+    border:1px solid #d8e2da!important;
+  }
+  body.print-expense-comparison .expense-history-bars{
+    break-inside:avoid!important;
+  }
+}
