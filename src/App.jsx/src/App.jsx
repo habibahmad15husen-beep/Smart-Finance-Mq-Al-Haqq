@@ -49,6 +49,7 @@ export default function App() {
   const [assignmentType, setAssignmentType] = useState('regular');
   const [assignmentDuration, setAssignmentDuration] = useState('60');
   const [assignmentRate, setAssignmentRate] = useState('');
+  const [editingAssignmentId, setEditingAssignmentId] = useState('');
   const [sessionAssignment, setSessionAssignment] = useState('');
   const [sessionDate, setSessionDate] = useState(today());
   const [sessionDates, setSessionDates] = useState([today()]);
@@ -245,6 +246,33 @@ export default function App() {
     setAssignmentRate(String(suggestedMukafaahRate(level, type, duration) || ''));
   }
 
+  function startEditAssignment(assignment) {
+    const hasHistory = teacherSessions.some(x => x.assignment_id === assignment.id);
+    if (hasHistory) {
+      setError('Penugasan ini sudah memiliki riwayat pertemuan. Agar rekap lama tidak berubah, nonaktifkan penugasan lama lalu buat penugasan baru dengan level terbaru.');
+      return;
+    }
+    setEditingAssignmentId(assignment.id);
+    setAssignmentTeacher(assignment.teacher_id);
+    setAssignmentType(assignment.class_type);
+    setAssignmentLevel(assignment.class_level);
+    setAssignmentDuration(String(assignment.duration_minutes || 60));
+    setAssignmentRate(String(assignment.rate_amount));
+    document.querySelectorAll('.category-form')[1]?.scrollIntoView({behavior:'smooth'});
+  }
+
+  async function removeAssignment(assignment) {
+    if (!window.confirm('Hapus/nonaktifkan penugasan ' + assignment.class_level + '?')) return;
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const hasHistory = teacherSessions.some(x => x.assignment_id === assignment.id);
+    const result = hasHistory
+      ? await supabase.from('finance_teacher_assignments').update({active:false}).eq('id',assignment.id).eq('institution_id',selected)
+      : await supabase.from('finance_teacher_assignments').delete().eq('id',assignment.id).eq('institution_id',selected);
+    if (result.error) setError('Gagal menghapus penugasan: ' + result.error.message);
+    else { setSuccess(hasHistory ? 'Penugasan dinonaktifkan agar riwayat lama tetap aman.' : 'Penugasan berhasil dihapus.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
+  }
+
   async function saveAssignment(e) {
     e.preventDefault();
     const rate = Number(assignmentRate);
@@ -256,13 +284,16 @@ export default function App() {
     }
     setMukafaahBusy(true); setError(''); setSuccess('');
     const duration = Number(assignmentDuration);
-    const { error } = await supabase.from('finance_teacher_assignments').insert({
+    const payload = {
       institution_id: selected, teacher_id: assignmentTeacher,
       class_level: assignmentLevel, class_type: assignmentType,
       duration_minutes: duration, rate_amount: rate, active: true
-    });
-    if (error) setError('Gagal menyimpan penugasan: ' + error.message);
-    else { setAssignmentRate(''); setSuccess('Penugasan kelas berhasil ditambahkan.'); await loadMukafaah(); }
+    };
+    const result = editingAssignmentId
+      ? await supabase.from('finance_teacher_assignments').update(payload).eq('id',editingAssignmentId).eq('institution_id',selected)
+      : await supabase.from('finance_teacher_assignments').insert(payload);
+    if (result.error) setError('Gagal menyimpan penugasan: ' + result.error.message);
+    else { setAssignmentRate(''); setEditingAssignmentId(''); setSuccess(editingAssignmentId ? 'Penugasan berhasil diperbarui.' : 'Penugasan kelas berhasil ditambahkan.'); await loadMukafaah(); }
     setMukafaahBusy(false);
   }
 
@@ -959,8 +990,14 @@ export default function App() {
                   <label>Durasi<select value={assignmentDuration} onChange={e => { setAssignmentDuration(e.target.value); updateAssignmentRate(assignmentLevel, assignmentType, e.target.value); }}><option value="30">30 menit</option><option value="60">60 menit</option><option value="90">90 menit</option><option value="120">120 menit</option></select></label>
                   <label>Nominal per pertemuan (Rp)<input type="number" min="1" value={assignmentRate} onChange={e => setAssignmentRate(e.target.value)} placeholder={assignmentType === 'regular' ? 'Otomatis sesuai level dan durasi' : 'Masukkan nominal kesepakatan'} required /></label>
                   <p className="muted">{isAlHaqq ? 'Al Haqq reguler: 30 menit Rp25.000; 60 menit Rp50.000; 90 menit Rp75.000; 120 menit Rp100.000.' : 'MQKU: Iqro/Pra Quran/Qiroatul Quran/Pra Tahfizh Rp50.000; Tahfizh 90 menit Rp70.000; 120 menit Rp93.000.'} Nonreguler/semi privat: Rp50.000–Rp150.000.</p>
-                  <button className="primary-action" disabled={mukafaahBusy}>Simpan penugasan</button>
+                  <button className="primary-action" disabled={mukafaahBusy}>{editingAssignmentId ? 'Simpan perubahan penugasan' : 'Simpan penugasan'}</button>
+                  {editingAssignmentId && <button type="button" className="secondary-action" onClick={() => { setEditingAssignmentId(''); setAssignmentRate(''); setAssignmentLevel(''); }}>Batal edit</button>}
                 </form>
+                <h4>Daftar penugasan kelas</h4>
+                {assignments.filter(a => a.teacher_id && teachers.some(t => t.id === a.teacher_id)).map(a => <div className="teacher-admin-row" key={a.id}>
+                  <div><strong>{teachers.find(t => t.id === a.teacher_id)?.name || 'Guru'} · {a.class_level}</strong><small>{a.duration_minutes || '-'} menit · {money(a.rate_amount)} / pertemuan · {a.active ? 'Aktif' : 'Nonaktif'}</small></div>
+                  <div className="teacher-admin-actions">{!teacherSessions.some(x => x.assignment_id === a.id) && a.active && <button type="button" onClick={() => startEditAssignment(a)} disabled={mukafaahBusy}>Edit</button>}<button type="button" onClick={() => removeAssignment(a)} disabled={mukafaahBusy}>{a.active ? 'Hapus / Off' : 'Hapus'}</button></div>
+                </div>)}
                 <h4>Catat pertemuan terlaksana</h4>
                 <form className="category-form" onSubmit={saveTeacherSession}>
                   <label>Penugasan guru<select value={sessionAssignment} onChange={e => setSessionAssignment(e.target.value)} required><option value="">Pilih guru dan kelas</option>{activeAssignments.map(a => <option key={a.id} value={a.id}>{teachers.find(t => t.id === a.teacher_id)?.name || 'Guru'} — {a.class_level} ({a.duration_minutes || '-'} menit)</option>)}</select></label>
