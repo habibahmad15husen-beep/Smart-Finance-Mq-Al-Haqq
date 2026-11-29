@@ -478,3 +478,19 @@ select, input, textarea{
 .header-brand strong{display:block;font-size:clamp(13px,3.5vw,18px);letter-spacing:.35px;line-height:1.2}
 .header-brand small{display:block;margin-top:4px;color:#e5d39d;letter-spacing:1.1px;font-size:9px}
 @media(max-width:420px){.header{padding-left:12px;padding-right:12px;gap:8px}.header-brand{gap:8px}.header-brand img{width:42px;height:42px;flex-basis:42px}.header-brand strong{font-size:12px}.header-brand small{font-size:8px;letter-spacing:.6px}.header button{padding:9px 10px;font-size:12px}}
+
+
+/* Login refresh: compact, balanced, mobile-first */
+.login-page{min-height:100svh;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:24px 16px;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:linear-gradient(145deg,#0d4933 0%,#176746 55%,#0d5138 100%)}
+.login-card{width:100%;max-width:410px;box-sizing:border-box;padding:28px 24px 22px;border-radius:22px;box-shadow:0 16px 42px rgba(0,25,14,.20)}
+.login-brand{margin:0 auto 13px}
+.login-brand img{width:88px;height:88px;object-fit:contain}
+.login-card h1{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:clamp(20px,5vw,24px);line-height:1.25;letter-spacing:.1px;font-weight:800;color:#145b37}
+.login-card h3{margin:5px 0 0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px;line-height:1.4;letter-spacing:4px;font-weight:800;color:#b98a22}
+.login-card>p{margin:9px 0 22px;font-size:13px;line-height:1.5;color:#748078}
+.login-card label{margin:15px 0 7px;font-size:13px;font-weight:700;color:#234b38}
+.login-input{min-height:48px;border-radius:11px}
+.login-input input{font-size:15px;min-height:48px}
+.login-button{min-height:50px;margin-top:22px;border-radius:11px;font-size:15px;font-weight:700;background:#176443}
+.login-card small{margin-top:17px;font-size:11px;color:#8a958e}
+@media(max-width:420px){.login-page{padding:18px 14px}.login-card{padding:24px 20px 20px;border-radius:20px}.login-brand img{width:78px;height:78px}.login-card>p{margin-bottom:18px}}
