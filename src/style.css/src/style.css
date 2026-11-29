@@ -822,6 +822,11 @@ body:has(.login-page){position:fixed;inset:0}
   .report-detail-table tbody td:nth-child(1)::before{content:"Tanggal"}
   .report-detail-table tbody td:nth-child(2)::before{content:"Jenis"}
   .report-detail-table tbody td:nth-child(3)::before{content:"Kategori"}
+  .report-detail-table tbody td:nth-child(4)::before{content:"Nominal Pemasukan"!important;color:#137344!important}
+  .report-detail-table tbody td:nth-child(5)::before{content:"Nominal Pengeluaran"!important;color:#b33d35!important}
+  .report-detail-table tbody td:nth-child(6)::before{content:"Metode"!important}
+  .report-detail-table tbody td:nth-child(7)::before{content:"Sumber / Penerima"!important}
+  .report-detail-table tbody td:nth-child(8)::before{content:"Catatan"!important}
   .report-detail-table tbody td:nth-child(4)::before{content:"Nominal"}
   .report-detail-table tbody td:nth-child(5)::before{content:"Metode"}
   .report-detail-table tbody td:nth-child(6)::before{content:"Sumber / Penerima"}
@@ -863,7 +868,7 @@ body:has(.login-page){position:fixed;inset:0}
 }
 @media(max-width:619px){
   .report-detail-table tbody td:nth-child(4)::before{content:"Pemasukan"!important;color:#137344!important}
-  .report-detail-table tbody td:nth-child(5)::before{content:"Pengeluaran"!important;color:#b33d35!important}
+  .report-detail-table tbody td:nth-child(5)::before{content:"Nominal Pengeluaran"!important;color:#b33d35!important}
   .report-detail-table tbody td:nth-child(4),
   .report-detail-table tbody td:nth-child(5){
     border-radius:7px;
@@ -973,3 +978,8 @@ body:has(.login-page){position:fixed;inset:0}
   .workspace-choice-copy strong{font-size:13px;letter-spacing:0}
   .workspace-choice-copy small{font-size:10px;letter-spacing:.25px}
 }
+
+.workspace-switch-logo{width:46px;height:46px;flex:0 0 46px;object-fit:contain;padding:2px;border:1px solid #e3ebe5;border-radius:10px;background:#fff}
+.workspace-switch-choice{min-width:0}
+.workspace-switch-choice span{min-width:0;flex:1}
+.workspace-switch-choice strong{overflow-wrap:anywhere;line-height:1.35}
