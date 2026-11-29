@@ -465,3 +465,16 @@ select, input, textarea{
     break-inside:avoid!important;
   }
 }
+
+
+/* Unified MQKU – Al Haqq Finance brand */
+.login-brand{display:flex;justify-content:center;margin:0 auto 12px}
+.login-brand img{display:block;width:154px;height:154px;object-fit:contain}
+.login-card h1{font-size:23px;letter-spacing:.2px;color:#145b37}
+.login-card h3{margin-top:5px;color:#b98a22;letter-spacing:5px;font-size:13px}
+.header-brand{display:flex;align-items:center;gap:11px;min-width:0}
+.header-brand img{width:48px;height:48px;flex:0 0 48px;object-fit:contain;border-radius:12px;background:#fff}
+.header-brand>div{min-width:0}
+.header-brand strong{display:block;font-size:clamp(13px,3.5vw,18px);letter-spacing:.35px;line-height:1.2}
+.header-brand small{display:block;margin-top:4px;color:#e5d39d;letter-spacing:1.1px;font-size:9px}
+@media(max-width:420px){.header{padding-left:12px;padding-right:12px;gap:8px}.header-brand{gap:8px}.header-brand img{width:42px;height:42px;flex-basis:42px}.header-brand strong{font-size:12px}.header-brand small{font-size:8px;letter-spacing:.6px}.header button{padding:9px 10px;font-size:12px}}
