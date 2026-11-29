@@ -917,7 +917,7 @@ export default function App() {
     return (
       <div className="login-page">
         <form className="login-card" onSubmit={login}>
-          <div className="login-brand"><img src="/finance-logo-approved.png" alt="Logo resmi gabungan Markaz Quran Khairu Ummah dan LTQ Al-Haqq Berau" /></div>
+          <div className="login-brand"><img src="/finance-logo-approved.png" alt="Logo MQKU dan LTQ Al-Haqq Berau" onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = "/finance-logo.svg"; }} /></div>
           <div className="login-heading">
             <h1>MQKU – AL HAQQ</h1>
             <h2>FINANCE</h2>
