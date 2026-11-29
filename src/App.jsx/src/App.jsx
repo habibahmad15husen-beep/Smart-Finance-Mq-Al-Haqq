@@ -78,6 +78,7 @@ export default function App() {
   const [expenseCompareRange, setExpenseCompareRange] = useState('6');
   const [showOtherExpenseCategories, setShowOtherExpenseCategories] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(today().slice(0, 7));
+  const [transactionListMonth, setTransactionListMonth] = useState(today().slice(0, 7));
   const [reportStart, setReportStart] = useState(today().slice(0, 7) + '-01');
   const [reportEnd, setReportEnd] = useState(today());
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -1234,12 +1235,14 @@ export default function App() {
               )}
 
               <div className="transaction-list">
-                <h3><Receipt size={20} /> Riwayat Transaksi</h3>
-
-                {!transactions.length ? (
-                  <p>Belum ada transaksi untuk lembaga ini.</p>
-                ) : (
-                  transactions.map(x => (
+                <div className="section-heading transaction-history-heading">
+                  <div><h3><Receipt size={20} /> Riwayat Transaksi</h3><p>Menampilkan transaksi pada bulan yang dipilih.</p></div>
+                  <SoftMonthPicker value={transactionListMonth} onChange={setTransactionListMonth} />
+                </div>
+                {(() => {
+                  const visibleTransactions = transactions.filter(x => (x.transaction_date || '').slice(0,7) === transactionListMonth);
+                  return visibleTransactions.length ? (
+                  visibleTransactions.map(x => (
                     <article className="transaction-item" key={x.id}>
                       <div>
                         <strong>{x.category_name}</strong>
@@ -1260,12 +1263,9 @@ export default function App() {
                       </strong>
                     </article>
                   ))
-                )}
+                  ) : <p>Belum ada transaksi pada bulan {new Date(transactionListMonth+'-01T00:00:00').toLocaleDateString('id-ID',{month:'long',year:'numeric'})}. Pilih bulan lain untuk melihat riwayat sebelumnya.</p>;
+                })()}
               </div>
-
-              <p className="notice">
-                Menampilkan seluruh riwayat transaksi yang tersedia.
-              </p>
             </section>
               </>
             )}
