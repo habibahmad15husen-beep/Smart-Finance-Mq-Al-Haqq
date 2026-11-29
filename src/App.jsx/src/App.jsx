@@ -1000,10 +1000,14 @@ export default function App() {
             <section className="dashboard-trend-panel">
               <div className="dashboard-section-title"><div><h3>Tren Keuangan</h3><p>Perbandingan pemasukan dan pengeluaran 6 bulan terakhir</p></div></div>
               <div className="dashboard-legend"><span><i className="legend-income"/> Pemasukan</span><span><i className="legend-expense"/> Pengeluaran</span></div>
-              <div className="dashboard-trend-list">
-                {dashboardTrend.map(m => <div className="dashboard-trend-row" key={m.key}>
-                  <strong>{m.label}</strong><div className="dashboard-bars"><div className="dashboard-bar-track"><i className="dashboard-bar-income" style={{width:(m.income/dashboardTrendMax*100)+'%'}}/></div><div className="dashboard-bar-track"><i className="dashboard-bar-expense" style={{width:(m.expense/dashboardTrendMax*100)+'%'}}/></div></div>
-                  <small>{money(m.income)} / {money(m.expense)}</small>
+              <div className="dashboard-chart">
+                {dashboardTrend.map(m => <div className="dashboard-chart-month" key={m.key}>
+                  <div className="dashboard-chart-values"><span>{money(m.income)}</span><span>{money(m.expense)}</span></div>
+                  <div className="dashboard-chart-columns">
+                    <div className="dashboard-chart-column income-column" style={{height:Math.max(m.income > 0 ? 5 : 0,m.income/dashboardTrendMax*150)+'px'}} title={'Pemasukan '+money(m.income)} />
+                    <div className="dashboard-chart-column expense-column" style={{height:Math.max(m.expense > 0 ? 5 : 0,m.expense/dashboardTrendMax*150)+'px'}} title={'Pengeluaran '+money(m.expense)} />
+                  </div>
+                  <strong>{m.label}</strong>
                 </div>)}
               </div>
             </section>
