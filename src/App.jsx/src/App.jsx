@@ -879,6 +879,12 @@ export default function App() {
   );
   const reportIncome = sumType(reportRows, 'income');
   const reportExpense = sumType(reportRows, 'expense');
+  const transactionsBeforeReport = transactions.filter(x => reportStart && x.transaction_date < reportStart);
+  const transactionsThroughReportEnd = transactions.filter(x => reportEnd && x.transaction_date <= reportEnd);
+  const reportOpeningBalance = Number(institution?.opening_balance || 0)
+    + sumType(transactionsBeforeReport, 'income') - sumType(transactionsBeforeReport, 'expense');
+  const reportClosingBalance = Number(institution?.opening_balance || 0)
+    + sumType(transactionsThroughReportEnd, 'income') - sumType(transactionsThroughReportEnd, 'expense');
 
   function exportExpenseComparisonCsv() {
     const headers = ['Kategori Pengeluaran', ...expenseCompareTrend.map(x=>x.label), 'Total Periode'];
@@ -903,16 +909,27 @@ export default function App() {
 
   function exportCsv() {
     const columns = ['Tanggal', 'Jenis', 'Kategori', 'Nominal', 'Metode', 'Sumber/Penerima', 'Catatan'];
-    const rows = reportRows.map(x => [
-      x.transaction_date,
-      x.transaction_type === 'income' ? 'Pemasukan' : 'Pengeluaran',
-      x.category_name || '',
-      x.amount,
-      x.payment_method || '',
-      x.source_or_recipient || '',
-      x.note || ''
-    ]);
-    const csv = [columns, ...rows].map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+    const rows = [
+      ['LEMBAGA', institution?.name || ''],
+      ['PERIODE', (reportStart || '-') + ' s.d. ' + (reportEnd || '-')],
+      ['SALDO AWAL PERIODE', reportOpeningBalance],
+      ['TOTAL PEMASUKAN', reportIncome],
+      ['TOTAL PENGELUARAN', reportExpense],
+      ['SELISIH PERIODE', reportIncome - reportExpense],
+      ['SALDO AKHIR', reportClosingBalance],
+      [],
+      columns,
+      ...reportRows.map(x => [
+        x.transaction_date,
+        x.transaction_type === 'income' ? 'Pemasukan' : 'Pengeluaran',
+        x.category_name || '',
+        x.amount,
+        x.payment_method || '',
+        x.source_or_recipient || '',
+        x.note || ''
+      ])
+    ];
+    const csv = rows.map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\\n');
     const blob = new Blob(['\\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1471,14 +1488,36 @@ export default function App() {
                   <label>Dari tanggal<input type="date" value={reportStart} max={reportEnd || undefined} onChange={e => setReportStart(e.target.value)} /></label>
                   <label>Sampai tanggal<input type="date" value={reportEnd} min={reportStart || undefined} onChange={e => setReportEnd(e.target.value)} /></label>
                 </div>
-                <div className="analysis-grid">
-                  <article><span>Total pemasukan</span><strong>{money(reportIncome)}</strong></article>
-                  <article><span>Total pengeluaran</span><strong>{money(reportExpense)}</strong></article>
-                  <article><span>Selisih</span><strong>{money(reportIncome - reportExpense)}</strong></article>
+                <div className="report-print-heading">
+                  <h2>{institution.name}</h2>
+                  <h3>LAPORAN KEUANGAN</h3>
+                  <p>Periode {reportStart || '-'} s.d. {reportEnd || '-'}</p>
                 </div>
-                <p className="muted">Jumlah transaksi dalam rentang: {reportRows.length}</p>
+                <div className="analysis-grid report-balance-grid">
+                  <article><span>Saldo awal periode</span><strong>{money(reportOpeningBalance)}</strong></article>
+                  <article><span>Total pemasukan</span><strong className="amount-income">{money(reportIncome)}</strong></article>
+                  <article><span>Total pengeluaran</span><strong className="amount-expense">{money(reportExpense)}</strong></article>
+                  <article><span>Selisih periode</span><strong>{money(reportIncome - reportExpense)}</strong></article>
+                  <article><span>Saldo akhir</span><strong>{money(reportClosingBalance)}</strong></article>
+                </div>
+                <p className="muted">Jumlah transaksi dalam rentang: {reportRows.length}. Saldo awal periode sudah memperhitungkan seluruh transaksi sebelum tanggal mulai.</p>
                 <div className="report-actions"><button className="primary-action" onClick={exportCsv}>Unduh laporan Excel (CSV)</button><button className="secondary-action" onClick={() => window.print()}>Cetak / Simpan PDF</button></div>
-                <p className="muted">Laporan hanya memuat lembaga dan rentang tanggal yang dipilih. Data lembaga lain tidak dicampurkan.</p>
+                <h4 className="report-detail-title">Rincian Transaksi</h4>
+                {reportRows.length ? <div className="comparison-table-wrap report-detail-wrap">
+                  <table className="comparison-table report-detail-table">
+                    <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Nominal</th><th>Metode</th><th>Sumber / Penerima</th><th>Catatan</th></tr></thead>
+                    <tbody>{reportRows.map(x=><tr key={x.id}>
+                      <td>{new Date(x.transaction_date+'T00:00:00').toLocaleDateString('id-ID')}</td>
+                      <td>{x.transaction_type==='income'?'Pemasukan':'Pengeluaran'}</td>
+                      <td>{x.category_name || '-'}</td>
+                      <td>{money(x.amount)}</td>
+                      <td>{x.payment_method || '-'}</td>
+                      <td>{x.source_or_recipient || '-'}</td>
+                      <td>{x.note || '-'}</td>
+                    </tr>)}</tbody>
+                  </table>
+                </div> : <p className="muted">Belum ada transaksi pada rentang tanggal ini.</p>}
+                <p className="muted report-separation-note">Laporan hanya memuat {institution.name}. Data lembaga lain tidak dicampurkan.</p>
               </section>
             )}
           </>
