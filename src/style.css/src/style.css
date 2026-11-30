@@ -1156,3 +1156,48 @@ body:has(.login-page){position:fixed;inset:0}
   .mukafaah-panel .category-form{padding:11px}
   .mukafaah-panel .teacher-admin-actions{grid-template-columns:1fr}
 }
+
+
+/* Riwayat dan bukti pembayaran Mukafaah */
+.payment-history-card{
+  margin:12px 0!important;
+  padding:15px!important;
+  border:1px solid #e1eae3!important;
+  border-radius:14px;
+  background:#fff;
+  box-shadow:0 3px 12px rgba(24,64,43,.045);
+}
+.payment-history-card .teacher-summary-head{align-items:flex-start}
+.payment-history-card .teacher-summary-head strong:first-child{color:#244b38}
+.payment-history-meta{
+  display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 12px;
+}
+.payment-history-meta span{
+  display:inline-flex;align-items:center;padding:5px 8px;
+  border-radius:7px;background:#f2f7f3;color:#607267;font-size:11px;
+}
+.payment-history-meta .recurring-paid{background:#eaf6ed;color:#176443;font-weight:800}
+.payment-history-meta .recurring-pending{background:#fff5e8;color:#98651e;font-weight:800}
+.payment-history-teachers{
+  padding:9px 11px;border:1px solid #edf1ee;border-radius:10px;background:#fbfdfb;
+}
+.payment-history-teachers>div{
+  display:flex;justify-content:space-between;align-items:flex-start;gap:12px;
+  padding:7px 0;border-bottom:1px solid #edf2ee;font-size:12px;
+}
+.payment-history-teachers>div:last-child{border-bottom:0}
+.payment-history-teachers span{min-width:0;color:#52675a;overflow-wrap:anywhere}
+.payment-history-teachers strong{flex:0 0 auto;color:#244b38}
+.payment-receipt-button{
+  width:100%;margin-top:12px;padding:11px!important;
+  border-radius:10px!important;font-size:12px;
+}
+@media(max-width:619px){
+  .payment-history-card{padding:12px!important}
+  .payment-history-card .teacher-summary-head{gap:8px}
+  .payment-history-card .teacher-summary-head strong:first-child{font-size:13px}
+  .payment-history-card .teacher-summary-head strong:last-child{font-size:14px}
+  .payment-history-meta{gap:6px}
+  .payment-history-meta span{font-size:10px;padding:5px 7px}
+  .payment-history-teachers{padding:7px 9px}
+}
