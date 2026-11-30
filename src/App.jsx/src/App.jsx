@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../../supabase.js/src/supabase.js';
+const mqkuLogoData = "data:image/jpeg;base64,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";
 
 import {
   Wallet, Lock, Mail, LogOut, Building2,
@@ -1004,7 +1005,7 @@ export default function App() {
                 const haq = item.code === 'L002';
                 return (
                   <button type="button" className={'workspace-choice ' + (haq ? 'workspace-haq' : 'workspace-mqku')} key={item.id} onClick={() => chooseWorkspace(item.id)}>
-                    <span className="workspace-choice-logo"><img src={haq ? "/logo-alhaqq.jpg" : "/logo-mqku.jpg"} alt={haq ? "Logo LTTQ Al Haqq Berau" : "Logo Markaz Quran Khairu Ummah"} /></span>
+                    <span className="workspace-choice-logo"><img src={haq ? "/logo-alhaqq.jpg" : mqkuLogoData} alt={haq ? "Logo LTTQ Al Haqq Berau" : "Logo Markaz Quran Khairu Ummah"} /></span>
                     <span className="workspace-choice-copy">
                       <strong>{haq ? 'LTTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong>
                       <small>{haq ? 'AL-HAQQ' : 'MQKU'} · Ruang kerja terpisah</small>
@@ -1099,7 +1100,7 @@ export default function App() {
         {institution && (
           <>
             <section className="finance-heading institution-identity">
-              <div className="institution-identity-main"><img src={institution.code === "L002" ? "/logo-alhaqq.jpg" : "/logo-mqku.jpg"} alt={institution.code === "L002" ? "Logo LTTQ Al Haqq Berau" : "Logo Markaz Quran Khairu Ummah"} /><h3>{institution.name}</h3></div>
+              <div className="institution-identity-main"><img src={institution.code === "L002" ? "/logo-alhaqq.jpg" : mqkuLogoData} alt={institution.code === "L002" ? "Logo LTTQ Al Haqq Berau" : "Logo Markaz Quran Khairu Ummah"} /><h3>{institution.name}</h3></div>
               <button type="button" onClick={refreshAll} disabled={refreshing}>
                 <RefreshCw size={17} className={refreshing ? 'spin' : ''} /> {refreshing ? 'Memuat...' : 'Muat ulang'}
               </button>
@@ -1537,7 +1538,7 @@ export default function App() {
               {institutions.filter(item => item.id !== selected).map(item => {
                 const haq = item.code === 'L002';
                 return <button type="button" key={item.id} className={'workspace-switch-choice ' + (switchTarget === item.id ? 'selected' : '')} onClick={() => setSwitchTarget(item.id)}>
-                  <img className="workspace-switch-logo" src={haq ? "/logo-alhaqq.jpg" : "/logo-mqku.jpg"} alt={haq ? "Logo LTTQ Al Haqq Berau" : "Logo MQKU"} />
+                  <img className="workspace-switch-logo" src={haq ? "/logo-alhaqq.jpg" : mqkuLogoData} alt={haq ? "Logo LTTQ Al Haqq Berau" : "Logo MQKU"} />
                   <span><strong>{haq ? 'LTTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong><small>{haq ? 'AL-HAQQ' : 'MQKU'}</small></span>
                 </button>;
               })}
