@@ -22,6 +22,12 @@ const classVisual = (level = '', type = 'regular') => {
  return {icon:'📚',label:'Kelas'};
 };
 
+const formatDateId = value => {
+ const p = String(value || '').slice(0,10).split('-');
+ const names = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+ return p.length === 3 ? Number(p[2]) + ' ' + (names[Number(p[1])-1] || p[1]) + ' ' + p[0] : (value || '-');
+};
+
 const formatPeriodMonth = value => {
  const parts = String(value || '').slice(0,7).split('-');
  const names = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -659,7 +665,7 @@ export default function App() {
 
   function printMukafaahSummary() {
     const rows = teacherMukafaah.map(t => '<tr><td>' + t.name + '</td><td>' + t.details.filter(d => d.count).map(d => d.assignment.class_level + ' (' + d.assignment.duration_minutes + ' menit): ' + d.count + ' x ' + money(d.assignment.rate_amount)).join('<br>') + '</td><td>' + t.sessions + '</td><td>' + money(t.total) + '</td></tr>').join('');
-    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Rekap Mukafaah</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#18352a}h2{text-align:center}p{text-align:center}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border:1px solid #aab8ae;padding:10px;text-align:left;vertical-align:top}th{background:#edf3ee}.total{font-weight:bold;text-align:right;margin-top:20px}@media print{button{display:none}}</style></head><body><h2>REKAP MUKAFAAH GURU</h2><p>' + institution.name + ' · Periode ' + mukafaahMonth + '</p><table><thead><tr><th>Nama Guru</th><th>Rincian Kelas</th><th>Total Pertemuan</th><th>Total Mukafaah</th></tr></thead><tbody>' + rows + '</tbody></table><p class="total">Total keseluruhan: ' + money(teacherMukafaah.reduce((n,t)=>n+t.total,0)) + '</p><p>Dicetak: ' + new Date().toLocaleDateString('id-ID') + '</p><script>window.onload=()=>window.print()<\/script></body></html>';
+    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Rekap Mukafaah</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#18352a}h2{text-align:center}p{text-align:center}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border:1px solid #aab8ae;padding:10px;text-align:left;vertical-align:top}th{background:#edf3ee}.total{font-weight:bold;text-align:right;margin-top:20px}@media print{button{display:none}}</style></head><body><h2>REKAP MUKAFAAH GURU</h2><p>' + institution.name + '</p><div style="margin:18px auto 8px;padding:14px;max-width:680px;background:#f0f7f2;border:1px solid #dce9df;border-radius:8px"><p style="margin:4px 0;text-align:left"><strong>Periode mengajar:</strong> ' + formatPeriodMonth(mukafaahMonth) + '</p><p style="margin:4px 0;text-align:left"><strong>Tanggal rekap:</strong> ' + formatDateId(today()) + '</p><p style="margin:8px 0 0;text-align:left;font-size:12px;color:#52675a">Rekap ini memuat kegiatan mengajar selama periode tersebut.</p></div><table><thead><tr><th>Nama Guru</th><th>Rincian Kelas</th><th>Total Pertemuan</th><th>Total Mukafaah</th></tr></thead><tbody>' + rows + '</tbody></table><p class="total">Total keseluruhan: ' + money(teacherMukafaah.reduce((n,t)=>n+t.total,0)) + '</p><p>Dicetak: ' + new Date().toLocaleDateString('id-ID') + '</p><script>window.onload=()=>window.print()<\/script></body></html>';
     const w = window.open('', '_blank');
     if (!w) { setError('Izinkan pop-up browser untuk mencetak lembar rekap.'); return; }
     w.document.write(html); w.document.close();
@@ -1490,7 +1496,7 @@ export default function App() {
                 <div className="report-range">
                   <label>Metode pembayaran mukafaah<SoftSelect value={mukafaahPaymentMethod} onChange={setMukafaahPaymentMethod} options={[{value:'Tunai',label:'Tunai'},{value:'Transfer',label:'Transfer'}]} /></label>
                 </div>
-                <h4>Rekap mukafaah bulan {mukafaahMonth}</h4>
+                <h4>Rekap mukafaah · Periode mengajar {formatPeriodMonth(mukafaahMonth)}</h4>
                 <div className="teacher-summary collective-payment-panel">
                   <div className="teacher-summary-head"><strong>Total mukafaah seluruh guru</strong><strong>{money(teacherMukafaah.reduce((sum,t) => sum + t.total,0))}</strong></div>
                   <small>Guru yang sudah lunas akan dilewati. Pembayaran semua guru yang belum lunas dibuat sebagai satu transaksi pengeluaran.</small>
@@ -1499,11 +1505,11 @@ export default function App() {
                 <button type="button" className="secondary-action print-summary-button" onClick={printMukafaahSummary}>Cetak lembar rekap mukafaah</button>
                 {teacherMukafaah.length ? teacherMukafaah.map(t => (
                   <div className="teacher-summary" key={t.id}>
-                    <div className="teacher-summary-head"><strong>{t.name}</strong><strong>{money(t.total)}</strong></div>
+                    <div className="teacher-summary-head"><strong>{t.name}</strong><strong>{money(t.total)}</strong></div><small className="teacher-recap-date">Periode mengajar: {formatPeriodMonth(mukafaahMonth)} · Tanggal rekap: {formatDateId(today())}</small>
                     {t.details.map(d => <div className="teacher-detail-block" key={d.assignment.id}>
                       <div className="teacher-detail"><span><span className="class-type-icon">{classVisual(d.assignment.class_level,d.assignment.class_type).icon}</span> {d.assignment.class_level} · {d.assignment.duration_minutes || '-'} menit · {d.count} pertemuan × {money(d.assignment.rate_amount)}</span><strong>{money(d.subtotal)}</strong></div>
                       <div className="teacher-correction">
-                        {isAlHaqq ? teacherSessions.filter(x => x.assignment_id === d.assignment.id && x.status === 'completed' && x.session_date.slice(0,7) === mukafaahMonth).map(x => <div className="session-edit-row" key={x.id}><input aria-label="Ubah tanggal pertemuan" type="date" defaultValue={x.session_date} onBlur={e => { if (e.target.value !== x.session_date) updateTeacherSessionDate(x.id,e.target.value); }} /><button type="button" onClick={() => deleteTeacherSession(x.id)} disabled={mukafaahBusy}>Hapus tanggal</button></div>) : d.count > 0 && <div className="session-edit-row"><span>Rekap {mukafaahMonth}: {d.count} pertemuan</span><button type="button" onClick={() => { setSessionAssignment(d.assignment.id); setSessionMonth(mukafaahMonth); setSessionCount(String(d.count)); document.querySelectorAll('.category-form')[2]?.scrollIntoView({behavior:'smooth'}); }}>Edit jumlah</button><button type="button" onClick={() => deleteMqkuMonthSessions(d.assignment.id,mukafaahMonth)} disabled={mukafaahBusy}>Hapus rekap</button></div>}
+                        {isAlHaqq ? teacherSessions.filter(x => x.assignment_id === d.assignment.id && x.status === 'completed' && x.session_date.slice(0,7) === mukafaahMonth).map(x => <div className="session-edit-row" key={x.id}><input aria-label="Ubah tanggal pertemuan" type="date" defaultValue={x.session_date} onBlur={e => { if (e.target.value !== x.session_date) updateTeacherSessionDate(x.id,e.target.value); }} /><button type="button" onClick={() => deleteTeacherSession(x.id)} disabled={mukafaahBusy}>Hapus tanggal</button></div>) : d.count > 0 && <div className="session-edit-row"><span>Rekap {formatPeriodMonth(mukafaahMonth)}: {d.count} pertemuan</span><button type="button" onClick={() => { setSessionAssignment(d.assignment.id); setSessionMonth(mukafaahMonth); setSessionCount(String(d.count)); document.querySelectorAll('.category-form')[2]?.scrollIntoView({behavior:'smooth'}); }}>Edit jumlah</button><button type="button" onClick={() => deleteMqkuMonthSessions(d.assignment.id,mukafaahMonth)} disabled={mukafaahBusy}>Hapus rekap</button></div>}
                       </div>
                     </div>)}
                     <small>Total {t.sessions} pertemuan</small>
