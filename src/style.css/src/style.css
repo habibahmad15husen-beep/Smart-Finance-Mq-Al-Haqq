@@ -1007,3 +1007,44 @@ body:has(.login-page){position:fixed;inset:0}
 @media(max-width:520px){
   .workspace-choice-logo{width:54px;height:54px;flex-basis:54px;}
 }
+
+
+/* Penyegaran dashboard dan navigasi mobile */
+.content{max-width:900px;padding-top:20px;padding-bottom:34px;}
+.welcome{position:relative;overflow:hidden;padding:22px 22px;border:1px solid #2d6b50;box-shadow:0 8px 22px rgba(18,59,44,.08);}
+.welcome h2{letter-spacing:-.35px;line-height:1.2;}
+.finance-heading{padding:12px 14px;border:1px solid #e0e9e2;border-radius:14px;background:rgba(255,255,255,.78);}
+.finance-grid{gap:10px;margin:12px 0 20px;}
+.finance-card{border:1px solid #e5ece7;box-shadow:0 4px 14px rgba(24,53,42,.06);}
+.finance-card strong{line-height:1.25;}
+.finance-card.balance{background:linear-gradient(135deg,#fff 0%,#f0f7f2 100%);}
+.page-tabs{position:relative;box-shadow:0 3px 12px rgba(24,53,42,.04);}
+.page-tabs button{min-height:68px;}
+.dashboard-month-summary,.dashboard-trend-panel,.dashboard-recent-panel,.transaction-section,.report-panel{box-shadow:0 5px 18px rgba(24,53,42,.055);}
+.dashboard-month-grid article{min-width:0;}
+.dashboard-month-grid article strong{line-height:1.3;}
+.transaction-section,.report-panel{border:1px solid #e4ece6;}
+@media(max-width:619px){
+  .content{padding:16px 12px 28px;}
+  .welcome{padding:18px 17px;border-radius:15px;}
+  .welcome h2{font-size:21px;}
+  .welcome p{font-size:12px;}
+  .finance-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+  .finance-card{grid-template-columns:24px minmax(0,1fr);gap:7px;padding:13px 11px;border-radius:12px;}
+  .finance-card svg{width:21px;height:21px;}
+  .finance-card span{font-size:11px;line-height:1.25;}
+  .finance-card strong{font-size:15px;overflow-wrap:anywhere;}
+  .finance-card small{grid-column:1/-1;font-size:9px;line-height:1.3;}
+  .finance-card.balance{grid-column:1/-1;grid-template-columns:28px minmax(0,1fr);}
+  .finance-card.balance strong{font-size:19px;}
+  .finance-heading{margin:15px 0 10px;padding:10px;border-radius:12px;}
+  .page-tabs{margin-bottom:14px;padding:6px;}
+  .page-tabs button{min-height:59px;gap:5px;}
+  .dashboard-month-summary,.dashboard-trend-panel,.dashboard-recent-panel{margin:13px 0;padding:14px;}
+}
+@media(max-width:360px){
+  .finance-card{padding:11px 9px;}
+  .finance-card strong{font-size:13px;}
+  .page-tabs{gap:4px;}
+  .page-tabs button{font-size:10px;}
+}
