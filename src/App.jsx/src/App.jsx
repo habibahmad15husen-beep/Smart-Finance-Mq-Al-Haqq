@@ -12,6 +12,22 @@ import {
 const formatRupiahInput = value => String(value ?? '').replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const rupiahDigits = value => String(value ?? '').replace(/\D/g, '');
 
+const classVisual = (level = '', type = 'regular') => {
+ const name = String(level).toLocaleLowerCase('id');
+ if (name.includes('tahfizh') || name.includes('tahfiz')) return {icon:'🕌',label:'Tahfizh'};
+ if (name.includes('iqro') || name.includes('iqra')) return {icon:'📘',label:'Iqra’'};
+ if (name.includes('quran') || name.includes('qur’an') || name.includes('tilawah') || ['tahsini','itqon','tamhidi','tawasuthi','asasi','idadi','takmili'].some(x=>name.includes(x))) return {icon:'📗',label:'Al-Qur’an'};
+ if (type === 'semi_private') return {icon:'👥',label:'Semi privat'};
+ if (type === 'non_regular') return {icon:'✨',label:'Nonreguler'};
+ return {icon:'📚',label:'Kelas'};
+};
+
+const formatPeriodMonth = value => {
+ const parts = String(value || '').slice(0,7).split('-');
+ const names = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+ return parts[0] && parts[1] ? names[Number(parts[1])-1] + ' ' + parts[0] : (value || '-');
+};
+
 const money = value =>
   new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -634,7 +650,7 @@ export default function App() {
       const teacher = teachers.find(t => t.id === payment.teacher_id);
       return '<tr><td>' + escapeReceiptText(teacher?.name || 'Guru') + '</td><td>' + money(payment.total_amount) + '</td><td>' + (payment.status === 'paid' ? 'Lunas' : 'Belum dibayar') + '</td></tr>';
     }).join('');
-    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Bukti Pembayaran Mukafaah</title><style>body{font-family:Arial,sans-serif;padding:28px;color:#18352a;max-width:850px;margin:auto}h2{text-align:center;margin-bottom:4px;color:#174b36}h3{text-align:center;margin:0;color:#98772f;font-size:14px;letter-spacing:1.5px}p.meta{text-align:center;color:#65756b;font-size:13px;margin:8px 0 22px}.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}.summary div{padding:12px;border:1px solid #dce7df;border-radius:8px}.summary small{display:block;color:#6b7b71;margin-bottom:5px}.summary strong{font-size:15px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{padding:10px;border:1px solid #cbd8cf;text-align:left;font-size:13px}th{background:#edf5ef}.total{text-align:right;font-size:18px;font-weight:bold;margin-top:18px}.foot{margin-top:30px;display:flex;justify-content:space-between;color:#65756b;font-size:12px}@media print{button{display:none}}</style></head><body><h2>' + escapeReceiptText(institution?.name || '') + '</h2><h3>BUKTI PEMBAYARAN MUKAFAAH GURU</h3><p class="meta">Pembayaran kolektif</p><div class="summary"><div><small>Periode</small><strong>' + escapeReceiptText(String(group.period_month || '').slice(0,7)) + '</strong></div><div><small>Tanggal pembayaran</small><strong>' + escapeReceiptText(group.payment_date || '-') + '</strong></div><div><small>Metode pembayaran</small><strong>' + escapeReceiptText(group.payment_method || '-') + '</strong></div><div><small>Jumlah guru</small><strong>' + group.payments.length + ' guru</strong></div></div><table><thead><tr><th>Nama Guru</th><th>Jumlah Mukafaah</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table><p class="total">Total dibayarkan: ' + money(group.total) + '</p><div class="foot"><span>No. transaksi: ' + escapeReceiptText(group.transaction_id || '-') + '</span><span>Dicetak: ' + new Date().toLocaleDateString('id-ID') + '</span></div><script>window.onload=()=>window.print()<\\/script></body></html>';
+    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Bukti Pembayaran Mukafaah</title><style>body{font-family:Arial,sans-serif;padding:28px;color:#18352a;max-width:850px;margin:auto}h2{text-align:center;margin-bottom:4px;color:#174b36}h3{text-align:center;margin:0;color:#98772f;font-size:14px;letter-spacing:1.5px}p.meta{text-align:center;color:#65756b;font-size:13px;margin:8px 0 22px}.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}.summary div{padding:12px;border:1px solid #dce7df;border-radius:8px}.summary small{display:block;color:#6b7b71;margin-bottom:5px}.summary strong{font-size:15px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{padding:10px;border:1px solid #cbd8cf;text-align:left;font-size:13px}th{background:#edf5ef}.total{text-align:right;font-size:18px;font-weight:bold;margin-top:18px}.foot{margin-top:30px;display:flex;justify-content:space-between;color:#65756b;font-size:12px}@media print{button{display:none}}</style></head><body><h2>' + escapeReceiptText(institution?.name || '') + '</h2><h3>BUKTI PEMBAYARAN MUKAFAAH GURU</h3><p class="meta">Pembayaran kolektif</p><div class="summary"><div><small>Periode mengajar</small><strong>' + escapeReceiptText(formatPeriodMonth(group.period_month)) + '</strong></div><div><small>Tanggal pembayaran</small><strong>' + escapeReceiptText(group.payment_date || '-') + '</strong></div><div><small>Metode pembayaran</small><strong>' + escapeReceiptText(group.payment_method || '-') + '</strong></div><div><small>Jumlah guru</small><strong>' + group.payments.length + ' guru</strong></div></div><p style="padding:12px;background:#edf5ef;border-left:4px solid #2c7954;font-size:13px;line-height:1.6">Pembayaran pada tanggal tersebut merupakan mukafaah atas kegiatan mengajar selama periode ' + escapeReceiptText(formatPeriodMonth(group.period_month)) + ', bukan untuk periode bulan pembayaran.</p><table><thead><tr><th>Nama Guru</th><th>Jumlah Mukafaah</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table><p class="total">Total dibayarkan: ' + money(group.total) + '</p><div class="foot"><span>No. transaksi: ' + escapeReceiptText(group.transaction_id || '-') + '</span><span>Dicetak: ' + new Date().toLocaleDateString('id-ID') + '</span></div><script>window.onload=()=>window.print()<\\/script></body></html>';
     const w = window.open('', '_blank');
     if (!w) { setError('Izinkan pop-up browser untuk mencetak bukti pembayaran.'); return; }
     w.document.write(html);
@@ -658,7 +674,7 @@ export default function App() {
     const total = payable.reduce((sum, teacher) => sum + teacher.total, 0);
     if (!payable.length || !total) { setError('Tidak ada mukafaah guru yang belum dibayar pada periode ini.'); return; }
     const alreadyPaid = teacherMukafaah.filter(t => t.total > 0 && teacherPayments.some(p => p.teacher_id === t.id && p.period_month === periodDate && p.status === 'paid')).length;
-    const confirmText = 'Catat pembayaran kolektif ' + payable.length + ' guru sebesar ' + money(total) + ' untuk periode ' + mukafaahMonth + '?' + (alreadyPaid ? ' ' + alreadyPaid + ' guru yang sudah lunas akan dilewati.' : '');
+    const confirmText = 'Catat pembayaran kolektif ' + payable.length + ' guru sebesar ' + money(total) + ' untuk periode mengajar ' + formatPeriodMonth(mukafaahMonth) + '? Tanggal pembayaran: ' + today() + '. Pembayaran ini untuk kegiatan mengajar selama ' + formatPeriodMonth(mukafaahMonth) + '.'; + (alreadyPaid ? ' ' + alreadyPaid + ' guru yang sudah lunas akan dilewati.' : '');
     if (!window.confirm(confirmText)) return;
     setMukafaahBusy(true); setError(''); setSuccess('');
     let category = categories.find(x => x.transaction_type === 'expense' && x.name.toLocaleLowerCase('id') === 'mukafaah guru');
@@ -673,7 +689,7 @@ export default function App() {
       institution_id: selected, transaction_date: today(), transaction_type: 'expense',
       category_id: category.id, category_name: category.name, amount: total,
       payment_method: mukafaahPaymentMethod, source_or_recipient: 'Seluruh Guru',
-      note: 'Pembayaran kolektif mukafaah ' + payable.length + ' guru periode ' + mukafaahMonth,
+      note: 'Pembayaran awal bulan untuk kegiatan mengajar periode ' + formatPeriodMonth(mukafaahMonth) + ' (' + payable.length + ' guru).',
       created_by: session.user.id
     }).select('id').single();
     if (trxError) { setError('Gagal mencatat pengeluaran mukafaah: ' + trxError.message); setMukafaahBusy(false); return; }
@@ -702,7 +718,7 @@ export default function App() {
       setError('Pembayaran dibatalkan karena rincian mukafaah gagal disimpan: ' + itemError.message);
       setMukafaahBusy(false); return;
     }
-    setSuccess('Pembayaran kolektif ' + payable.length + ' guru sebesar ' + money(total) + ' berhasil dicatat dalam satu transaksi.');
+    setSuccess('Pembayaran mukafaah untuk periode mengajar ' + formatPeriodMonth(mukafaahMonth) + ' berhasil dicatat. Tanggal pembayaran: ' + today() + '.');
     await Promise.all([loadMukafaah(),loadData()]);
     setMukafaahBusy(false);
   }
@@ -1427,7 +1443,7 @@ export default function App() {
                 <h4>Tambah penugasan kelas</h4>
                 <form className="category-form" onSubmit={saveAssignment}>
                   <label>Guru<SoftSelect value={assignmentTeacher} onChange={setAssignmentTeacher} placeholder="Pilih guru" required options={teachers.filter(t => t.active).map(t => ({value:t.id,label:t.name}))} /></label>
-                  <label>Jenis kelas<SoftSelect value={assignmentType} onChange={type => { setAssignmentType(type); const level = type === 'regular' ? '' : (type === 'semi_private' ? 'Semi Privat' : 'Nonreguler'); setAssignmentLevel(level); setAssignmentRate(''); }} options={[{value:'regular',label:'Reguler'},{value:'non_regular',label:'Nonreguler'},{value:'semi_private',label:'Semi privat'}]} /></label>
+                  <label>Jenis kelas<SoftSelect value={assignmentType} onChange={type => { setAssignmentType(type); const level = type === 'regular' ? '' : (type === 'semi_private' ? 'Semi Privat' : 'Nonreguler'); setAssignmentLevel(level); setAssignmentRate(''); }} options={[{value:'regular',label:'📚 Reguler'},{value:'non_regular',label:'✨ Nonreguler'},{value:'semi_private',label:'👥 Semi privat'}]} /></label>
                   <label>Level kelas<SoftSelect value={assignmentLevel} onChange={v => { setAssignmentLevel(v); updateAssignmentRate(v, assignmentType, assignmentDuration); }} placeholder="Pilih level" required options={(assignmentType === 'regular' ? levelOptions : [assignmentLevel]).map(x => ({value:x,label:x}))} /></label>
                   <label>Durasi<SoftSelect value={assignmentDuration} onChange={v => { setAssignmentDuration(v); updateAssignmentRate(assignmentLevel, assignmentType, v); }} options={[{value:'30',label:'30 menit'},{value:'60',label:'60 menit'},{value:'90',label:'90 menit'},{value:'120',label:'120 menit'}]} /></label>
                   <label>Nominal per pertemuan (Rp)<input type="text" inputMode="numeric" value={formatRupiahInput(assignmentRate)} onChange={e => setAssignmentRate(rupiahDigits(e.target.value))} placeholder={assignmentType === 'regular' ? 'Otomatis sesuai level dan durasi' : 'Masukkan nominal kesepakatan'} required /></label>
@@ -1449,7 +1465,7 @@ export default function App() {
                       </button>
                       {expanded && <div className="assignment-teacher-details">
                         {ownAssignments.map(a => <div className="teacher-admin-row" key={a.id}>
-                          <div><strong>{a.class_level}</strong><small>{a.duration_minutes || '-'} menit · {money(a.rate_amount)} / pertemuan · {a.active ? 'Aktif' : 'Nonaktif'}</small></div>
+                          <div><strong><span className="class-type-icon">{classVisual(a.class_level,a.class_type).icon}</span> {a.class_level}</strong><small>{classVisual(a.class_level,a.class_type).label} · {a.duration_minutes || '-'} menit · {money(a.rate_amount)} / pertemuan · {a.active ? 'Aktif' : 'Nonaktif'}</small></div>
                           <div className="teacher-admin-actions">{!teacherSessions.some(x => x.assignment_id === a.id) && a.active && <button type="button" onClick={() => startEditAssignment(a)} disabled={mukafaahBusy}>Edit</button>}<button type="button" onClick={() => removeAssignment(a)} disabled={mukafaahBusy}>{a.active ? 'Hapus / Off' : 'Hapus'}</button></div>
                         </div>)}
                       </div>}
@@ -1458,7 +1474,7 @@ export default function App() {
                 </div>
                 <h4>Catat pertemuan terlaksana</h4>
                 <form className="category-form" onSubmit={saveTeacherSession}>
-                  <label>Penugasan guru<SoftSelect value={sessionAssignment} onChange={setSessionAssignment} placeholder="Pilih nama guru, lalu kelas" required groups={teachers.filter(t => t.active && activeAssignments.some(a => a.teacher_id === t.id)).map(t => ({label:t.name,options:activeAssignments.filter(a => a.teacher_id === t.id).map(a => ({value:a.id,label:a.class_level + ' (' + (a.duration_minutes || '-') + ' menit)'}))}))} /></label>
+                  <label>Penugasan guru<SoftSelect value={sessionAssignment} onChange={setSessionAssignment} placeholder="Pilih nama guru, lalu kelas" required groups={teachers.filter(t => t.active && activeAssignments.some(a => a.teacher_id === t.id)).map(t => ({label:t.name,options:activeAssignments.filter(a => a.teacher_id === t.id).map(a => ({value:a.id,label:classVisual(a.class_level,a.class_type).icon + ' ' + a.class_level + ' (' + (a.duration_minutes || '-') + ' menit)'}))}))} /></label>
                   {isAlHaqq ? <>
                     <div className="date-entry-list"><strong>Daftar tanggal pertemuan</strong>
                       {sessionDates.map((date, index) => <div className="date-entry-row" key={index}><input aria-label={'Tanggal pertemuan ' + (index + 1)} type="date" value={date} onChange={e => setSessionDates(old => old.map((v,i) => i === index ? e.target.value : v))} required /><button type="button" onClick={() => setSessionDates(old => old.length > 1 ? old.filter((_,i) => i !== index) : [''])} disabled={sessionDates.length === 1}>Hapus</button></div>)}
@@ -1485,7 +1501,7 @@ export default function App() {
                   <div className="teacher-summary" key={t.id}>
                     <div className="teacher-summary-head"><strong>{t.name}</strong><strong>{money(t.total)}</strong></div>
                     {t.details.map(d => <div className="teacher-detail-block" key={d.assignment.id}>
-                      <div className="teacher-detail"><span>{d.assignment.class_level} · {d.assignment.duration_minutes || '-'} menit · {d.count} pertemuan × {money(d.assignment.rate_amount)}</span><strong>{money(d.subtotal)}</strong></div>
+                      <div className="teacher-detail"><span><span className="class-type-icon">{classVisual(d.assignment.class_level,d.assignment.class_type).icon}</span> {d.assignment.class_level} · {d.assignment.duration_minutes || '-'} menit · {d.count} pertemuan × {money(d.assignment.rate_amount)}</span><strong>{money(d.subtotal)}</strong></div>
                       <div className="teacher-correction">
                         {isAlHaqq ? teacherSessions.filter(x => x.assignment_id === d.assignment.id && x.status === 'completed' && x.session_date.slice(0,7) === mukafaahMonth).map(x => <div className="session-edit-row" key={x.id}><input aria-label="Ubah tanggal pertemuan" type="date" defaultValue={x.session_date} onBlur={e => { if (e.target.value !== x.session_date) updateTeacherSessionDate(x.id,e.target.value); }} /><button type="button" onClick={() => deleteTeacherSession(x.id)} disabled={mukafaahBusy}>Hapus tanggal</button></div>) : d.count > 0 && <div className="session-edit-row"><span>Rekap {mukafaahMonth}: {d.count} pertemuan</span><button type="button" onClick={() => { setSessionAssignment(d.assignment.id); setSessionMonth(mukafaahMonth); setSessionCount(String(d.count)); document.querySelectorAll('.category-form')[2]?.scrollIntoView({behavior:'smooth'}); }}>Edit jumlah</button><button type="button" onClick={() => deleteMqkuMonthSessions(d.assignment.id,mukafaahMonth)} disabled={mukafaahBusy}>Hapus rekap</button></div>}
                       </div>
@@ -1495,7 +1511,7 @@ export default function App() {
                   </div>
                 )) : <p className="muted">Belum ada data guru pada lembaga ini.</p>}
                 <h4>Riwayat pembayaran mukafaah</h4>
-                {teacherPayments.length ? Object.values(teacherPayments.reduce((groups,p) => { const key = p.transaction_id || p.id; if (!groups[key]) groups[key] = {key, transaction_id:p.transaction_id, period_month:p.period_month, payment_date:p.payment_date, payment_method:p.payment_method, status:p.status, total:0, count:0, payments:[]}; groups[key].total += Number(p.total_amount || 0); groups[key].count += 1; groups[key].payments.push(p); return groups; },{})).sort((a,b) => String(b.payment_date || '').localeCompare(String(a.payment_date || ''))).map(g => <div className="teacher-summary payment-history-card" key={g.key}><div className="teacher-summary-head"><strong>Pembayaran Mukafaah {g.count > 1 ? 'Kolektif' : 'Guru'}</strong><strong>{money(g.total)}</strong></div><div className="payment-history-meta"><span>Periode {String(g.period_month).slice(0,7)}</span><span>{g.count} guru</span><span>{g.payment_date || '-'}</span><span>{g.payment_method || '-'}</span><span className={g.status === 'paid' ? 'recurring-paid' : 'recurring-pending'}>{g.status === 'paid' ? 'Lunas' : 'Belum dibayar'}</span></div><div className="payment-history-teachers">{g.payments.map(p => <div key={p.id}><span>{teachers.find(t => t.id === p.teacher_id)?.name || 'Guru'}</span><strong>{money(p.total_amount)}</strong></div>)}</div><button type="button" className="secondary-action payment-receipt-button" onClick={() => printMukafaahPaymentReceipt(g)}>Cetak bukti pembayaran</button></div>) : <p className="muted">Belum ada riwayat pembayaran.</p>}
+                {teacherPayments.length ? Object.values(teacherPayments.reduce((groups,p) => { const key = p.transaction_id || p.id; if (!groups[key]) groups[key] = {key, transaction_id:p.transaction_id, period_month:p.period_month, payment_date:p.payment_date, payment_method:p.payment_method, status:p.status, total:0, count:0, payments:[]}; groups[key].total += Number(p.total_amount || 0); groups[key].count += 1; groups[key].payments.push(p); return groups; },{})).sort((a,b) => String(b.payment_date || '').localeCompare(String(a.payment_date || ''))).map(g => <div className="teacher-summary payment-history-card" key={g.key}><div className="teacher-summary-head"><strong>Pembayaran Mukafaah {g.count > 1 ? 'Kolektif' : 'Guru'}</strong><strong>{money(g.total)}</strong></div><div className="payment-history-meta"><span>Periode mengajar: {formatPeriodMonth(g.period_month)}</span><span>Tanggal dibayar: {g.payment_date || '-'}</span><span>{g.count} guru</span><span>{g.payment_date || '-'}</span><span>{g.payment_method || '-'}</span><span className={g.status === 'paid' ? 'recurring-paid' : 'recurring-pending'}>{g.status === 'paid' ? 'Lunas' : 'Belum dibayar'}</span></div><p className="payment-period-note">Pembayaran ini adalah mukafaah atas kegiatan mengajar selama {formatPeriodMonth(g.period_month)}. Tanggal pembayaran menunjukkan kapan uang diserahkan, bukan periode mengajarnya.</p><div className="payment-history-teachers">{g.payments.map(p => <div key={p.id}><span>{teachers.find(t => t.id === p.teacher_id)?.name || 'Guru'}</span><strong>{money(p.total_amount)}</strong></div>)}</div><button type="button" className="secondary-action payment-receipt-button" onClick={() => printMukafaahPaymentReceipt(g)}>Cetak bukti pembayaran</button></div>) : <p className="muted">Belum ada riwayat pembayaran.</p>}
                 <p className="muted">Pembayaran yang dicatat akan otomatis masuk sebagai transaksi pengeluaran kategori Mukafaah Guru.</p>
               </section>
             )}
