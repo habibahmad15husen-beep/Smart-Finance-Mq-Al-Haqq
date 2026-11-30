@@ -1048,3 +1048,111 @@ body:has(.login-page){position:fixed;inset:0}
   .page-tabs{gap:4px;}
   .page-tabs button{font-size:10px;}
 }
+
+
+/* Perapian formulir transaksi dan Mukafaah pada layar kecil */
+.transaction-form{
+  padding:17px;
+  margin:14px 0 22px;
+  border:1px solid #dfe9e2;
+  border-radius:16px;
+  background:linear-gradient(180deg,#fbfdfb 0%,#f5f9f6 100%);
+  box-shadow:0 5px 18px rgba(24,64,43,.055);
+}
+.transaction-form .form-heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding-bottom:12px;
+  margin-bottom:5px;
+  border-bottom:1px solid #e4ece6;
+}
+.transaction-form .form-heading h3{margin:0;color:#194d36;font-size:17px}
+.transaction-form .form-heading button{
+  width:36px;height:36px;display:grid;place-items:center;
+  padding:0;border:1px solid #e0e8e2;border-radius:10px;
+  background:#fff;color:#607268;
+}
+.transaction-form label{margin:15px 0 7px;color:#385746;font-size:13px}
+.transaction-form input,.transaction-form textarea{
+  box-sizing:border-box;width:100%;min-width:0;
+  padding:13px 14px;border:1px solid #d7e2da;border-radius:11px;
+  background:#fff;color:#203f30;font-size:15px;
+}
+.transaction-form input:focus,.transaction-form textarea:focus{
+  outline:2px solid #b8d7c2;outline-offset:1px;border-color:#78ad8b;
+}
+.transaction-form .soft-select{width:100%}
+.transaction-form .soft-select-trigger{
+  min-height:48px;padding:12px 14px;border:1px solid #d7e2da;
+  border-radius:11px;background:#fff;color:#234b38;
+}
+.transaction-form>button[type="submit"]{
+  width:100%;min-height:49px;display:flex;align-items:center;justify-content:center;
+  gap:9px;margin-top:19px;padding:13px;border:0;border-radius:11px;
+  background:linear-gradient(135deg,#1b704d,#14583c);color:#fff;font-weight:800;
+  box-shadow:0 4px 12px rgba(20,88,60,.14);
+}
+.transaction-form>button:disabled{opacity:.65}
+.transaction-item{
+  margin:0 0 9px;padding:13px 12px;border:1px solid #e5ece7;
+  border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(24,64,43,.035);
+}
+.transaction-item>strong{max-width:42%;line-height:1.4}
+.mukafaah-panel>h3{margin:0 0 5px;color:#194d36}
+.mukafaah-panel>h4{
+  margin:23px 0 10px;padding-bottom:8px;border-bottom:1px solid #e7eee9;
+  color:#24543b;font-size:15px;line-height:1.35;
+}
+.mukafaah-panel>.report-range{padding:13px;border:1px solid #e4ece6;border-radius:12px;background:#f8fbf9}
+.mukafaah-panel .analysis-grid{gap:9px}
+.mukafaah-panel .analysis-grid article{
+  min-width:0;padding:13px;border:1px solid #e5ece7;border-radius:12px;background:#fff;
+}
+.mukafaah-panel .analysis-grid article span{font-size:11px;line-height:1.35}
+.mukafaah-panel .analysis-grid article strong{display:block;margin-top:6px;font-size:17px;overflow-wrap:anywhere}
+.mukafaah-panel .category-form{
+  gap:13px;padding:14px;border-color:#e1eae3;border-radius:14px;background:#f8fbf9;
+}
+.mukafaah-panel .category-form label{min-width:0;line-height:1.35}
+.mukafaah-panel .category-form input{box-sizing:border-box;min-width:0;min-height:46px;padding:12px}
+.mukafaah-panel .category-form .soft-select{width:100%;min-width:0}
+.mukafaah-panel .category-form .soft-select-trigger{
+  min-height:46px;padding:11px 12px;border:1px solid #d5e2d8;
+  border-radius:11px;background:#fff;color:#234b38;
+}
+.mukafaah-panel .teacher-admin-row{
+  align-items:center;gap:9px;padding:12px 10px;border:1px solid #e6ede8;
+  border-radius:11px;background:#fff;margin:8px 0;
+}
+.mukafaah-panel .teacher-admin-row>div:first-child{flex:1 1 130px}
+.mukafaah-panel .teacher-admin-actions{flex:0 1 auto;gap:6px}
+.mukafaah-panel .teacher-admin-actions button{min-height:36px;padding:8px 10px}
+.mukafaah-panel .assignment-teacher-group{box-shadow:0 2px 8px rgba(24,64,43,.035)}
+.mukafaah-panel .assignment-teacher-details{padding:8px 10px}
+.mukafaah-panel .date-entry-list{padding:13px;border-color:#e1eae3;border-radius:12px;background:#fff}
+.mukafaah-panel .date-entry-row input{box-sizing:border-box;min-width:0;flex:1 1 150px}
+.mukafaah-panel .date-entry-row button{flex:0 0 auto}
+@media(max-width:619px){
+  .transaction-form{padding:14px;border-radius:14px}
+  .transaction-form label{margin-top:13px}
+  .transaction-form input,.transaction-form textarea{padding:12px;font-size:16px}
+  .transaction-item{align-items:flex-start;gap:8px;padding:12px 10px}
+  .transaction-item>div{flex:1 1 auto}
+  .transaction-item>strong{flex:0 1 42%;font-size:12px}
+  .mukafaah-panel{padding:15px!important}
+  .mukafaah-panel .analysis-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mukafaah-panel .analysis-grid article:last-child{grid-column:1/-1}
+  .mukafaah-panel .analysis-grid article strong{font-size:15px}
+  .mukafaah-panel .teacher-admin-row{align-items:flex-start;flex-direction:column}
+  .mukafaah-panel .teacher-admin-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mukafaah-panel .teacher-admin-actions button{width:100%;white-space:normal}
+  .mukafaah-panel .assignment-teacher-details .teacher-admin-row{padding:10px 2px;border:0;border-bottom:1px solid #edf2ee;border-radius:0}
+  .mukafaah-panel .assignment-teacher-details .teacher-admin-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:360px){
+  .transaction-item>strong{font-size:11px}
+  .mukafaah-panel .category-form{padding:11px}
+  .mukafaah-panel .teacher-admin-actions{grid-template-columns:1fr}
+}
