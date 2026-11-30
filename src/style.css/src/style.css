@@ -929,7 +929,7 @@ body:has(.login-page){position:fixed;inset:0}
 }
 .institution-identity-main img{
   display:block;width:54px;height:54px;flex:0 0 54px;
-  object-fit:contain;padding:3px;border-radius:12px;
+  object-fit:cover;padding:0;border-radius:50%;overflow:hidden;
   background:#fff;border:1px solid #e1e9e3;
   box-shadow:0 2px 7px rgba(24,64,43,.07);
 }
@@ -940,7 +940,7 @@ body:has(.login-page){position:fixed;inset:0}
   .workspace-choice-logo{width:52px;height:52px;flex-basis:52px}
   .workspace-choice{gap:10px;padding:13px}
   .institution-identity-main{gap:9px}
-  .institution-identity-main img{width:48px;height:48px;flex-basis:48px}
+  .institution-identity-main img{width:48px;height:48px;flex-basis:48px;border-radius:50%;object-fit:cover;padding:0}
   .institution-identity-main h3{font-size:15px!important}
 }
 
