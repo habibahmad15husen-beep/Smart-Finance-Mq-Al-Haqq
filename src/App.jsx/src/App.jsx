@@ -1005,7 +1005,7 @@ export default function App() {
                   <button type="button" className={'workspace-choice ' + (haq ? 'workspace-haq' : 'workspace-mqku')} key={item.id} onClick={() => chooseWorkspace(item.id)}>
                     <span className="workspace-choice-logo"><img src={haq ? "/logo-alhaqq.jpg" : "/logo-mqku.jpg"} alt={haq ? "Logo LTTQ Al Haqq Berau" : "Logo Markaz Quran Khairu Ummah"} /></span>
                     <span className="workspace-choice-copy">
-                      <strong>{haq ? 'LTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong>
+                      <strong>{haq ? 'LTTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong>
                       <small>{haq ? 'AL-HAQQ' : 'MQKU'} · Ruang kerja terpisah</small>
                     </span>
                     <span className="workspace-choice-arrow">›</span>
