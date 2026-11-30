@@ -1212,3 +1212,8 @@ body:has(.login-page){position:fixed;inset:0}
 @media(max-width:619px){
   .payment-period-note{font-size:11px;padding:9px 10px}
 }
+
+
+.teacher-recap-date{
+  display:block;margin:5px 0 10px;color:#6b7d71;font-size:11px;line-height:1.5;
+}
