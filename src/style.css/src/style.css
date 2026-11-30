@@ -984,3 +984,26 @@ body:has(.login-page){position:fixed;inset:0}
 .workspace-switch-choice{min-width:0}
 .workspace-switch-choice span{min-width:0;flex:1}
 .workspace-switch-choice strong{overflow-wrap:anywhere;line-height:1.35}
+
+
+/* Penyelarasan akhir identitas lembaga */
+.workspace-choice-logo,
+.institution-identity-main img,
+.workspace-switch-logo{
+  box-sizing:border-box;
+  border-radius:50%;
+  overflow:hidden;
+  background:#fff;
+}
+.workspace-choice-logo{display:grid;place-items:center;}
+.workspace-choice-logo img,
+.institution-identity-main img{
+  width:100%;height:100%;
+  display:block;
+  object-fit:cover;
+  border-radius:50%;
+}
+.workspace-switch-logo{object-fit:cover;padding:0;border:1px solid #e1e9e3;}
+@media(max-width:520px){
+  .workspace-choice-logo{width:54px;height:54px;flex-basis:54px;}
+}
