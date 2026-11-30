@@ -1099,7 +1099,7 @@ export default function App() {
         {institution && (
           <>
             <section className="finance-heading institution-identity">
-              <div className="institution-identity-main"><img src={institution.code === "L002" ? "/logo-alhaqq.jpg" : /logo-mqku.jpg} alt={institution.code === "L002" ? "Logo LTTQ Al Haqq Berau" : "Logo Markaz Quran Khairu Ummah"} /><h3>{institution.name}</h3></div>
+              <div className="institution-identity-main"><img src={institution.code === "L002" ? "/logo-alhaqq.jpg" : "/logo-mqku.jpg"} alt={institution.code === "L002" ? "Logo LTTQ Al Haqq Berau" : "Logo Markaz Quran Khairu Ummah"} /><h3>{institution.name}</h3></div>
               <button type="button" onClick={refreshAll} disabled={refreshing}>
                 <RefreshCw size={17} className={refreshing ? 'spin' : ''} /> {refreshing ? 'Memuat...' : 'Muat ulang'}
               </button>
@@ -1537,7 +1537,7 @@ export default function App() {
               {institutions.filter(item => item.id !== selected).map(item => {
                 const haq = item.code === 'L002';
                 return <button type="button" key={item.id} className={'workspace-switch-choice ' + (switchTarget === item.id ? 'selected' : '')} onClick={() => setSwitchTarget(item.id)}>
-                  <img className="workspace-switch-logo" src={haq ? "/logo-alhaqq.jpg" : /logo-mqku.jpg} alt={haq ? "Logo LTTQ Al Haqq Berau" : "Logo MQKU"} />
+                  <img className="workspace-switch-logo" src={haq ? "/logo-alhaqq.jpg" : "/logo-mqku.jpg"} alt={haq ? "Logo LTTQ Al Haqq Berau" : "Logo MQKU"} />
                   <span><strong>{haq ? 'LTTQ AL-HAQQ BERAU' : 'MARKAZ QURAN KHAIRU UMMAH'}</strong><small>{haq ? 'AL-HAQQ' : 'MQKU'}</small></span>
                 </button>;
               })}
