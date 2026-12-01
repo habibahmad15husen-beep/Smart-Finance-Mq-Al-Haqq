@@ -1100,6 +1100,15 @@ export default function App() {
     setTimeout(cleanup, 1500);
   }
 
+  function printFinanceReport() {
+    const rows = reportRows.map(x => '<tr><td>' + escapeReceiptText(new Date(x.transaction_date+'T00:00:00').toLocaleDateString('id-ID')) + '</td><td>' + (x.transaction_type==='income'?'Pemasukan':'Pengeluaran') + '</td><td>' + escapeReceiptText(x.category_name||'-') + '</td><td class="income">' + (x.transaction_type==='income'?money(x.amount):'—') + '</td><td class="expense">' + (x.transaction_type==='expense'?money(x.amount):'—') + '</td><td>' + escapeReceiptText(x.payment_method||'-') + '</td><td>' + escapeReceiptText(x.source_or_recipient||'-') + '</td><td>' + escapeReceiptText(x.note||'-') + '</td></tr>').join('');
+    const logo = institutionLogoUrl();
+    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Laporan Keuangan</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#20392d;margin:0;font-size:10px}.head{text-align:center;border-bottom:3px solid #26724e;padding-bottom:12px;margin-bottom:14px}.head img{max-width:76px;max-height:62px;object-fit:contain;margin-bottom:6px}.head h1{font-size:18px;margin:2px 0}.head h2{font-size:13px;letter-spacing:1px;color:#9a7939;margin:4px 0}.period{font-size:11px;color:#52675b}.summary{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}.summary div{border:1px solid #d5e2d8;border-radius:6px;padding:9px;background:#f6faf6}.summary small{display:block;color:#66766b;margin-bottom:5px}.summary strong{font-size:12px}.income{color:#187247}.expense{color:#b34a3c}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #cbd8cf;padding:6px;text-align:left;vertical-align:top;overflow-wrap:anywhere;font-size:9px}th{background:#eaf3ec;color:#244d37}th:nth-child(1){width:8%}th:nth-child(2){width:8%}th:nth-child(3){width:12%}th:nth-child(4),th:nth-child(5){width:12%}th:nth-child(6){width:8%}th:nth-child(7){width:15%}th:nth-child(8){width:25%}.foot{display:flex;justify-content:space-between;border-top:1px solid #d8e2da;margin-top:12px;padding-top:8px;color:#69776d;font-size:9px}@media print{tr{break-inside:avoid}}</style></head><body><header class="head"><img src="' + logo + '" onerror="this.style.display=\\'none\\'"><h1>' + escapeReceiptText(institution?.name||'') + '</h1><h2>LAPORAN KEUANGAN</h2><div class="period">Periode ' + escapeReceiptText(reportStart||'Awal') + ' s.d. ' + escapeReceiptText(reportEnd||'Akhir') + '</div></header><section class="summary"><div><small>Saldo awal periode</small><strong>' + money(reportOpeningBalance) + '</strong></div><div><small>Total pemasukan</small><strong class="income">' + money(reportIncome) + '</strong></div><div><small>Total pengeluaran</small><strong class="expense">' + money(reportExpense) + '</strong></div><div><small>Selisih periode</small><strong>' + money(reportIncome-reportExpense) + '</strong></div><div><small>Saldo akhir</small><strong>' + money(reportClosingBalance) + '</strong></div></section><p>Jumlah transaksi: ' + reportRows.length + '</p><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Pemasukan</th><th>Pengeluaran</th><th>Metode</th><th>Sumber / Penerima</th><th>Catatan</th></tr></thead><tbody>' + (rows || '<tr><td colspan="8" style="text-align:center">Tidak ada transaksi pada periode ini</td></tr>') + '</tbody></table><footer class="foot"><span>Dokumen ' + escapeReceiptText(institution?.code||'') + ' · Laporan keuangan</span><span>Dicetak: ' + formatDateId(today()) + '</span></footer><script>window.onload=()=>window.print()<\\/script></body></html>';
+    const w = window.open('', '_blank');
+    if (!w) { setError('Izinkan pop-up browser untuk mencetak laporan.'); return; }
+    w.document.write(html); w.document.close();
+  }
+
   function exportCsv() {
     const columns = ['Tanggal', 'Jenis', 'Kategori', 'Nominal Pemasukan', 'Nominal Pengeluaran', 'Metode', 'Sumber/Penerima', 'Catatan'];
     const rows = [
@@ -1684,6 +1693,7 @@ export default function App() {
                   <label>Sampai tanggal<input type="date" value={reportEnd} min={reportStart || undefined} onChange={e => setReportEnd(e.target.value)} /></label>
                 </div>
                 <div className="report-print-heading">
+                  <img className="report-institution-logo" src={institutionLogoUrl()} alt="Logo lembaga" />
                   <h2>{institution.name}</h2>
                   <h3>LAPORAN KEUANGAN</h3>
                   <p>Periode {reportStart || '-'} s.d. {reportEnd || '-'}</p>
@@ -1696,7 +1706,7 @@ export default function App() {
                   <article><span>Saldo akhir</span><strong>{money(reportClosingBalance)}</strong></article>
                 </div>
                 <p className="muted">Jumlah transaksi dalam rentang: {reportRows.length}. Saldo awal periode sudah memperhitungkan seluruh transaksi sebelum tanggal mulai.</p>
-                <div className="report-actions"><button className="primary-action" onClick={exportCsv}>Unduh laporan Excel (CSV)</button><button className="secondary-action" onClick={() => window.print()}>Cetak / Simpan PDF</button></div>
+                <div className="report-actions"><button className="primary-action" onClick={exportCsv}>Unduh laporan Excel (CSV)</button><button className="secondary-action" onClick={printFinanceReport}>Cetak / Simpan PDF</button></div>
                 <h4 className="report-detail-title">Rincian Transaksi</h4>
                 {reportRows.length ? <div className="comparison-table-wrap report-detail-wrap">
                   <table className="comparison-table report-detail-table">
