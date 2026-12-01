@@ -669,8 +669,8 @@ export default function App() {
       return [teacher?.name || 'Guru', teacher?.phone || '', formatPeriodMonth(group.period_month), group.payment_date || '', group.payment_method || '', p.total_amount || 0, p.status || '', p.transaction_id || group.transaction_id || ''];
     });
     const header = ['Nama Guru','Nomor HP','Periode Mengajar','Tanggal Pembayaran','Metode','Jumlah Mukafaah','Status','ID Transaksi'];
-    const csv = [header,...rows].map(row => row.map(v => '"' + String(v ?? '').replace(/"/g,'""') + '"').join(';')).join('\\n');
-    const blob = new Blob(['\\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
+    const csv = [header,...rows].map(row => row.map(v => '"' + String(v ?? '').replace(/"/g,'""') + '"').join(';')).join('\n');
+    const blob = new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -976,7 +976,7 @@ export default function App() {
     const headers = ['Kategori Pengeluaran', ...expenseCompareTrend.map(x=>x.label), 'Total Periode'];
     const rows = displayedExpenseCategoryTrend.map(cat => [cat.name, ...cat.values, cat.values.reduce((a,b)=>a+b,0)]);
     const csv = [headers, ...rows].map(row => row.map(value => `"${String(value ?? '').replace(/"/g,'""')}"`).join(';')).join('\n');
-    const blob = new Blob(['\\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
+    const blob = new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -1017,7 +1017,7 @@ export default function App() {
       ])
     ];
     const csv = rows.map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
-    const blob = new Blob(['\\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
