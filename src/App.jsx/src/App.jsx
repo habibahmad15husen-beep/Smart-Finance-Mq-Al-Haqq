@@ -695,9 +695,9 @@ export default function App() {
 
   function sendMukafaahWhatsApp(payment) {
     const teacher = teachers.find(t => t.id === payment.teacher_id);
-    const phone = String(teacher?.phone || '').replace(/\\D/g,'').replace(/^0/,'62');
+    const phone = String(teacher?.phone || '').replace(/\D/g,'').replace(/^0/,'62');
     if (!phone) { setError('Nomor WhatsApp ' + (teacher?.name || 'guru') + ' belum diisi. Silakan lengkapi nomor HP pada data guru.'); return; }
-    const message = 'Assalaamu’alaykum ' + (teacher?.name || '') + ', berikut informasi mukafaah Anda.\\nLembaga: ' + (institution?.name || '') + '\\nPeriode mengajar: ' + formatPeriodMonth(payment.period_month) + '\\nTanggal pembayaran: ' + (payment.payment_date || '-') + '\\nJumlah: ' + money(payment.total_amount) + '\\nStatus: ' + (payment.status === 'paid' ? 'Lunas' : 'Belum dibayar') + '\\n\\nBukti rincian dapat dilampirkan bersama pesan ini.';
+    const message = 'Assalaamu’alaykum ' + (teacher?.name || '') + ', berikut informasi mukafaah Anda.\nLembaga: ' + (institution?.name || '') + '\nPeriode mengajar: ' + formatPeriodMonth(payment.period_month) + '\nTanggal pembayaran: ' + (payment.payment_date || '-') + '\nJumlah: ' + money(payment.total_amount) + '\nStatus: ' + (payment.status === 'paid' ? 'Lunas' : 'Belum dibayar') + '\n\nSilakan lampirkan file bukti Mukafaah PDF A5 yang sudah diunduh sebelumnya.';
     window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(message), '_blank');
   }
 
