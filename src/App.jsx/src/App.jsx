@@ -1388,10 +1388,11 @@ export default function App() {
     ...cat,
     values:expenseCompareTrend.map(m=>m.rows.filter(x=>(x.category_name||'Tanpa kategori')===cat.name).reduce((sum,x)=>sum+Number(x.amount||0),0))
   }));
-  const optionalExpenseCategoryNames = ['internet','iuran taman','taman','iuran sampah','sampah','keamanan','transportasi'];
-  const isOptionalExpenseCategory = name => optionalExpenseCategoryNames.includes(String(name||'').trim().toLocaleLowerCase('id'));
-  const primaryExpenseCategoryTrend = expenseCategoryTrend.filter(cat=>!isOptionalExpenseCategory(cat.name));
-  const optionalExpenseCategoryTrend = expenseCategoryTrend.filter(cat=>isOptionalExpenseCategory(cat.name));
+  // Grafik perbandingan pengeluaran difokuskan hanya pada Mukafaah Guru.
+  const primaryExpenseCategoryTrend = expenseCategoryTrend.filter(cat =>
+    String(cat.name || '').trim().toLocaleLowerCase('id') === 'mukafaah guru'
+  );
+  const optionalExpenseCategoryTrend = [];
   const displayedExpenseCategoryTrend = showOtherExpenseCategories
     ? [...primaryExpenseCategoryTrend,...optionalExpenseCategoryTrend]
     : primaryExpenseCategoryTrend;
