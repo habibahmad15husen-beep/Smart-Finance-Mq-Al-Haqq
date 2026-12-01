@@ -1115,33 +1115,41 @@ export default function App() {
       // Muat logo asli lembaga. Ukuran dihitung dari rasio gambar agar tidak gepeng.
       let logo = institution?.code === 'L002' ? null : mqkuLogoData;
       if (institution?.code === 'L002') {
+        // Gunakan URL absolut dan konversi gambar ke PNG agar kompatibel dengan jsPDF di Android.
+        const logoUrl = new URL('/logo-alhaqq.jpg', window.location.origin).toString();
+        const response = await fetch(logoUrl, { cache: 'no-store' });
+        if (!response.ok) throw new Error('Logo LTTQ Al Haqq tidak berhasil dimuat (HTTP ' + response.status + ').');
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
         try {
-          const response = await fetch('/logo-alhaqq.jpg', { cache: 'no-cache' });
-          if (response.ok) {
-            const blob = await response.blob();
-            logo = await new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(reader.result);
-              reader.onerror = reject;
-              reader.readAsDataURL(blob);
-            });
-          }
-        } catch (_) {}
+          const image = await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('File logo LTTQ Al Haqq tidak dapat dibaca.'));
+            img.src = objectUrl;
+          });
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth || image.width;
+          canvas.height = image.naturalHeight || image.height;
+          const context = canvas.getContext('2d');
+          if (!context || !canvas.width || !canvas.height) throw new Error('Dimensi logo LTTQ Al Haqq tidak valid.');
+          context.fillStyle = '#ffffff';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0);
+          logo = canvas.toDataURL('image/png');
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
       }
 
       // Header identitas
       if (logo) {
-        try {
-          const props = pdf.getImageProperties(logo);
-          const maxW = 25, maxH = 25;
-          const scale = Math.min(maxW / props.width, maxH / props.height);
-          const logoW = props.width * scale, logoH = props.height * scale;
-          pdf.addImage(logo, props.fileType || (String(logo).startsWith('data:image/png') ? 'PNG' : 'JPEG'),
-            (pageW - logoW) / 2, y, logoW, logoH);
-          y += logoH + 4;
-        } catch (_) {
-          y += 4;
-        }
+        const props = pdf.getImageProperties(logo);
+        const maxW = 25, maxH = 25;
+        const scale = Math.min(maxW / props.width, maxH / props.height);
+        const logoW = props.width * scale, logoH = props.height * scale;
+        pdf.addImage(logo, 'PNG', (pageW - logoW) / 2, y, logoW, logoH);
+        y += logoH + 4;
       } else {
         y += 4;
       }
