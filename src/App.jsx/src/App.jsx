@@ -728,106 +728,55 @@ export default function App() {
     w.document.write(html); w.document.close();
   }
 
-  async function shareMukafaahPdfToWhatsApp(payment, action = 'share') {
+  async function shareMukafaahJpgToWhatsApp(payment) {
     const teacher = teachers.find(t => t.id === payment.teacher_id);
     if (!teacher) { setError('Data guru tidak ditemukan.'); return; }
     try {
       setError(''); setSuccess('');
       const {data:items,error} = await supabase.from('finance_teacher_payment_items').select('*').eq('payment_id',payment.id);
       if (error) throw error;
-      const { jsPDF } = await import('jspdf');
-      const pdf = new jsPDF({orientation:'portrait',unit:'mm',format:'a5'});
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      let y = 12;
-      let logo = mqkuLogoData;
-      if (institution?.code === 'L002') {
-        const response = await fetch('/logo-alhaqq.jpg');
-        if (response.ok) {
-          const blob = await response.blob();
-          logo = await new Promise((resolve,reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          });
-        }
-      }
-      if (logo) {
-        try { pdf.addImage(logo, logo.startsWith('data:image/png') ? 'PNG' : 'JPEG', (pageWidth-24)/2, y, 24, 18, undefined, 'FAST'); y += 22; } catch (_) {}
-      }
-      pdf.setFont('helvetica','bold'); pdf.setFontSize(13);
-      pdf.text(institution?.name || '',pageWidth/2,y,{align:'center'}); y += 7;
-      pdf.setFontSize(11); pdf.text('BUKTI MUKAFAAH GURU',pageWidth/2,y,{align:'center'}); y += 10;
-      pdf.setFont('helvetica','normal'); pdf.setFontSize(9);
-      const meta = [
-        ['Nama guru',teacher.name || '-'],
-        ['Periode mengajar',formatPeriodMonth(payment.period_month)],
-        ['Tanggal pembayaran',payment.payment_date || '-'],
-        ['Metode pembayaran',payment.payment_method || '-'],
-        ['Status',payment.status === 'paid' ? 'Lunas' : 'Belum dibayar']
-      ];
-      meta.forEach(([label,value]) => {
-        pdf.setFont('helvetica','bold'); pdf.text(label + ':',14,y);
-        pdf.setFont('helvetica','normal'); pdf.text(String(value),48,y);
-        y += 6;
-      });
-      y += 3;
-      pdf.setFont('helvetica','bold'); pdf.setFontSize(8);
-      pdf.text('RINCIAN MUKAFAAH',14,y); y += 6;
-      pdf.setDrawColor(170,190,176);
-      pdf.line(14,y-4,pageWidth-14,y-4);
-      pdf.text('Kelas / Durasi',14,y); pdf.text('Pert.',pageWidth-55,y); pdf.text('Jumlah',pageWidth-14,y,{align:'right'}); y += 5;
-      pdf.setFont('helvetica','normal');
-      (items || []).forEach(item => {
-        const label = String(item.class_level || 'Kelas') + ' / ' + String(item.duration_minutes || '-') + ' mnt × ' + String(item.sessions_count || 0);
-        const lines = pdf.splitTextToSize(label, pageWidth-105);
-        const amount = money(item.subtotal);
-        if (y + Math.max(6,lines.length*4.2) > 175) { pdf.addPage('a5','portrait'); y = 15; }
-        pdf.text(lines,14,y);
-        pdf.text(String(item.sessions_count || 0),pageWidth-55,y);
-        pdf.text(amount,pageWidth-14,y,{align:'right'});
-        y += Math.max(6,lines.length*4.2);
-      });
-      y += 5; pdf.line(14,y-3,pageWidth-14,y-3);
-      pdf.setFont('helvetica','bold'); pdf.setFontSize(11);
-      pdf.text('TOTAL MUKAFAAH',14,y+4);
-      pdf.text(money(payment.total_amount),pageWidth-14,y+4,{align:'right'});
-      y += 15; pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
-      pdf.text('No. transaksi: ' + String(payment.transaction_id || '-'),14,y);
-      pdf.text('Dicetak: ' + formatDateId(today()),14,y+5);
-      const blob = pdf.output('blob');
-      const file = new File([blob],'Bukti-Mukafaah-' + String(teacher.name || 'Guru').replace(/[^a-z0-9]+/gi,'-') + '-' + payment.period_month + '.pdf',{type:'application/pdf'});
-      const message = 'Assalaamu’alaykum ' + (teacher.name || '') + ', berikut bukti Mukafaah Anda dari ' + (institution?.name || '') + '. Periode mengajar: ' + formatPeriodMonth(payment.period_month) + '. Tanggal pembayaran: ' + (payment.payment_date || '-') + '. Jumlah: ' + money(payment.total_amount) + '.';
-      if (action === 'download') {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a'); link.href = url; link.download = file.name;
-        document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url),30000);
-        setSuccess('Bukti PDF A5 berhasil diunduh.');
-        return;
-      }
-      if (action === 'print') {
-        const url = URL.createObjectURL(blob);
-        const w = window.open(url, '_blank');
-        if (!w) { setError('Izinkan pop-up browser untuk mencetak PDF.'); return; }
-        setSuccess('Bukti PDF A5 dibuka untuk dicetak.');
-        return;
-      }
-      if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
+      const W=1240,H=1754,canvas=document.createElement('canvas');
+      canvas.width=W;canvas.height=H;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#fffdf8';ctx.fillRect(0,0,W,H);
+      ctx.strokeStyle='#1d6848';ctx.lineWidth=8;ctx.strokeRect(42,42,W-84,H-84);
+      ctx.strokeStyle='#c5a45a';ctx.lineWidth=2;ctx.strokeRect(57,57,W-114,H-114);
+      const loadImage=(src)=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=src;});
+      let logo=mqkuLogoData;
+      if(institution?.code==='L002'){const response=await fetch('/logo-alhaqq.jpg');if(response.ok){const blob=await response.blob();logo=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});}}
+      if(logo){try{const img=await loadImage(logo);const ratio=Math.min(180/img.width,150/img.height);const iw=img.width*ratio,ih=img.height*ratio;ctx.drawImage(img,(W-iw)/2,95,iw,ih);}catch(_){}}
+      const center=(txt,y,font,color='#183d2d')=>{ctx.textAlign='center';ctx.fillStyle=color;ctx.font=font;ctx.fillText(txt,W/2,y);};
+      center(institution?.name||'',290,'bold 38px Georgia');
+      center('BUKTI MUKAFAAH GURU',350,'bold 30px Georgia','#9b7837');
+      ctx.strokeStyle='#c5a45a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(250,390);ctx.lineTo(W-250,390);ctx.stroke();
+      ctx.textAlign='left';ctx.fillStyle='#173e2d';
+      ctx.font='bold 34px Georgia';ctx.fillText(teacher.name||'Nama Guru',110,475);
+      ctx.fillStyle='#52675b';ctx.font='24px Arial';ctx.fillText('RINCIAN PEMBAYARAN MUKAFAAH',110,525);
+      const info=[['PERIODE MENGAJAR',formatPeriodMonth(payment.period_month)],['TANGGAL PEMBAYARAN',payment.payment_date||'-'],['METODE PEMBAYARAN',payment.payment_method||'-'],['STATUS',payment.status==='paid'?'LUNAS':'BELUM DIBAYAR']];
+      const boxY=565,boxH=112,gap=18,boxW=(W-220-gap)/2;
+      info.forEach(([label,value],i)=>{const col=i%2,row=Math.floor(i/2),x=110+col*(boxW+gap),y=boxY+row*(boxH+gap);ctx.fillStyle='#f0f5ef';ctx.fillRect(x,y,boxW,boxH);ctx.strokeStyle='#d3e0d5';ctx.lineWidth=2;ctx.strokeRect(x,y,boxW,boxH);ctx.fillStyle='#6b796f';ctx.font='bold 19px Arial';ctx.fillText(label,x+24,y+38);ctx.fillStyle='#183d2d';ctx.font='bold 27px Arial';ctx.fillText(String(value),x+24,y+82);});
+      let y=865;
+      ctx.fillStyle='#1d6848';ctx.fillRect(110,y,W-220,62);
+      ctx.fillStyle='#fff';ctx.font='bold 23px Arial';ctx.fillText('KELAS / DURASI',135,y+40);ctx.textAlign='center';ctx.fillText('PERT.',875,y+40);ctx.textAlign='right';ctx.fillText('JUMLAH',1105,y+40);
+      y+=62;ctx.textAlign='left';
+      (items||[]).forEach((item,index)=>{const rowH=88;ctx.fillStyle=index%2?'#fffdf8':'#f7faf6';ctx.fillRect(110,y,W-220,rowH);ctx.strokeStyle='#dce5dc';ctx.lineWidth=1;ctx.strokeRect(110,y,W-220,rowH);ctx.fillStyle='#233f32';ctx.font='25px Arial';const label=String(item.class_level||'Kelas')+' · '+String(item.duration_minutes||'-')+' menit × '+String(item.sessions_count||0);ctx.fillText(label,135,y+54);ctx.textAlign='center';ctx.fillText(String(item.sessions_count||0),875,y+54);ctx.textAlign='right';ctx.font='bold 24px Arial';ctx.fillText(money(item.subtotal),1105,y+54);ctx.textAlign='left';y+=rowH;});
+      y+=42;ctx.fillStyle='#edf4ed';ctx.fillRect(110,y,W-220,125);ctx.strokeStyle='#1d6848';ctx.lineWidth=3;ctx.strokeRect(110,y,W-220,125);
+      ctx.fillStyle='#183d2d';ctx.font='bold 30px Georgia';ctx.fillText('TOTAL MUKAFAAH',145,y+77);ctx.textAlign='right';ctx.font='bold 38px Georgia';ctx.fillText(money(payment.total_amount),W-145,y+77);ctx.textAlign='left';
+      const footerY=H-185;ctx.strokeStyle='#c5a45a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(180,footerY);ctx.lineTo(W-180,footerY);ctx.stroke();
+      ctx.textAlign='center';ctx.fillStyle='#6b796f';ctx.font='20px Arial';ctx.fillText('No. transaksi: '+String(payment.transaction_id||'-'),W/2,footerY+48);ctx.fillText('Dicetak: '+formatDateId(today()),W/2,footerY+82);
+      const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Gagal membuat gambar JPG.')),'image/jpeg',0.94));
+      const file=new File([blob],'Bukti-Mukafaah-'+String(teacher.name||'Guru').replace(/[^a-z0-9]+/gi,'-')+'-'+payment.period_month+'.jpg',{type:'image/jpeg'});
+      const message='Assalaamu’alaykum '+(teacher.name||'')+', berikut bukti Mukafaah Anda dari '+(institution?.name||'')+'. Periode mengajar: '+formatPeriodMonth(payment.period_month)+'. Jumlah: '+money(payment.total_amount)+'.';
+      if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
         await navigator.share({files:[file],title:'Bukti Mukafaah Guru',text:message});
-        setSuccess('File PDF A5 siap dibagikan. Pilih WhatsApp dan pilih chat guru yang dituju.');
-      } else {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a'); link.href = url; link.download = file.name;
-        document.body.appendChild(link); link.click(); link.remove();
-        setSuccess('PDF A5 sudah diunduh. Perangkat ini belum mendukung berbagi file langsung; lampirkan PDF dari folder Unduhan di WhatsApp.');
-        window.open('https://wa.me/?text=' + encodeURIComponent(message),'_blank');
-        setTimeout(() => URL.revokeObjectURL(url),30000);
+        setSuccess('Gambar bukti Mukafaah JPG siap dibagikan. Pilih WhatsApp dan pilih chat guru.');
+      }else{
+        const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=file.name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        setSuccess('Gambar JPG berhasil diunduh. Silakan lampirkan gambar tersebut di WhatsApp guru.');
       }
-    } catch (error) {
-      if (error?.name === 'AbortError') return;
-      setError('Gagal menyiapkan PDF untuk WhatsApp: ' + (error?.message || 'Silakan coba lagi.'));
-    }
+    }catch(error){if(error?.name==='AbortError')return;setError('Gagal menyiapkan gambar Mukafaah: '+(error?.message||'Silakan coba lagi.'));}
   }
+
 
   function sendMukafaahWhatsApp(payment) {
     const teacher = teachers.find(t => t.id === payment.teacher_id);
@@ -1722,7 +1671,7 @@ export default function App() {
                   </div>
                 )) : <p className="muted">Belum ada data guru pada lembaga ini.</p>}
                 <h4>Riwayat pembayaran mukafaah</h4>
-                {teacherPayments.length ? Object.values(teacherPayments.reduce((groups,p) => { const key = p.transaction_id || p.id; if (!groups[key]) groups[key] = {key, transaction_id:p.transaction_id, period_month:p.period_month, payment_date:p.payment_date, payment_method:p.payment_method, status:p.status, total:0, count:0, payments:[]}; groups[key].total += Number(p.total_amount || 0); groups[key].count += 1; groups[key].payments.push(p); return groups; },{})).sort((a,b) => String(b.payment_date || '').localeCompare(String(a.payment_date || ''))).map(g => <div className="teacher-summary payment-history-card" key={g.key}><div className="teacher-summary-head"><strong>Pembayaran Mukafaah {g.count > 1 ? 'Kolektif' : 'Guru'}</strong><strong>{money(g.total)}</strong></div><div className="payment-history-meta"><span>Periode mengajar: {formatPeriodMonth(g.period_month)}</span><span>Tanggal dibayar: {g.payment_date || '-'}</span><span>{g.count} guru</span><span>{g.payment_method || '-'}</span><span className={g.status === 'paid' ? 'recurring-paid' : 'recurring-pending'}>{g.status === 'paid' ? 'Lunas' : 'Belum dibayar'}</span></div><div className="payment-history-teachers">{g.payments.map(p => <div className="payment-teacher-row" key={p.id}><span><strong>{teachers.find(t => t.id === p.teacher_id)?.name || 'Guru'}</strong><small>{money(p.total_amount)}</small></span><div className="payment-teacher-actions"><button type="button" onClick={() => printIndividualMukafaah(p)}>Cetak</button><button type="button" onClick={() => shareMukafaahPdfToWhatsApp(p,'download')}>Unduh PDF</button><button type="button" onClick={() => downloadTeacherMukafaahExcel(p)}>Unduh Excel</button><button type="button" onClick={() => shareMukafaahPdfToWhatsApp(p)}>Kirim via WA</button></div></div>)}</div><div className="payment-history-actions"><button type="button" className="secondary-action" onClick={() => printHistoricalMukafaahSummary(g)}>Cetak rekap</button><button type="button" className="secondary-action" onClick={() => downloadMukafaahArchive(g)}>Unduh Excel</button><button type="button" className="secondary-action" onClick={() => downloadMukafaahSummaryPdf(g)}>Unduh PDF</button></div></div>) : <p className="muted">Belum ada riwayat pembayaran.</p>}
+                {teacherPayments.length ? Object.values(teacherPayments.reduce((groups,p) => { const key = p.transaction_id || p.id; if (!groups[key]) groups[key] = {key, transaction_id:p.transaction_id, period_month:p.period_month, payment_date:p.payment_date, payment_method:p.payment_method, status:p.status, total:0, count:0, payments:[]}; groups[key].total += Number(p.total_amount || 0); groups[key].count += 1; groups[key].payments.push(p); return groups; },{})).sort((a,b) => String(b.payment_date || '').localeCompare(String(a.payment_date || ''))).map(g => <div className="teacher-summary payment-history-card" key={g.key}><div className="teacher-summary-head"><strong>Pembayaran Mukafaah {g.count > 1 ? 'Kolektif' : 'Guru'}</strong><strong>{money(g.total)}</strong></div><div className="payment-history-meta"><span>Periode mengajar: {formatPeriodMonth(g.period_month)}</span><span>Tanggal dibayar: {g.payment_date || '-'}</span><span>{g.count} guru</span><span>{g.payment_method || '-'}</span><span className={g.status === 'paid' ? 'recurring-paid' : 'recurring-pending'}>{g.status === 'paid' ? 'Lunas' : 'Belum dibayar'}</span></div><div className="payment-history-teachers">{g.payments.map(p => <div className="payment-teacher-row" key={p.id}><span><strong>{teachers.find(t => t.id === p.teacher_id)?.name || 'Guru'}</strong><small>{money(p.total_amount)}</small></span><div className="payment-teacher-actions"><button type="button" onClick={() => printIndividualMukafaah(p)}>Cetak</button><button type="button" onClick={() => shareMukafaahPdfToWhatsApp(p,'download')}>Unduh PDF</button><button type="button" onClick={() => downloadTeacherMukafaahExcel(p)}>Unduh Excel</button><button type="button" onClick={() => shareMukafaahJpgToWhatsApp(p)}>Kirim JPG via WA</button></div></div>)}</div><div className="payment-history-actions"><button type="button" className="secondary-action" onClick={() => printHistoricalMukafaahSummary(g)}>Cetak rekap</button><button type="button" className="secondary-action" onClick={() => downloadMukafaahArchive(g)}>Unduh Excel</button><button type="button" className="secondary-action" onClick={() => downloadMukafaahSummaryPdf(g)}>Unduh PDF</button></div></div>) : <p className="muted">Belum ada riwayat pembayaran.</p>}
                 
               </section>
             )}
