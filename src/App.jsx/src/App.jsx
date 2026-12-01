@@ -505,6 +505,14 @@ export default function App() {
     setMukafaahBusy(false);
   }
 
+  async function editTeacherPhone(teacher) {
+    const phone = window.prompt('Nomor WhatsApp guru (gunakan 08...):', teacher.phone || '');
+    if (phone === null) return;
+    const { error } = await supabase.from('finance_teachers').update({ phone: phone.trim() || null }).eq('id', teacher.id).eq('institution_id', selected);
+    if (error) setError('Gagal menyimpan nomor WhatsApp: ' + error.message);
+    else { setSuccess('Nomor WhatsApp guru berhasil diperbarui.'); await loadMukafaah(); }
+  }
+
   async function setTeacherStatus(teacher, active) {
     const note = window.prompt(active ? 'Keterangan guru (opsional, kosongkan untuk menghapus status cuti):' : 'Keterangan nonaktif, misalnya Cuti atau Off:', active ? '' : 'Cuti');
     if (note === null) return;
@@ -1482,7 +1490,7 @@ export default function App() {
                 <h4>Daftar dan pengaturan guru</h4>
                 {teachers.length ? teachers.map(t => <div className="teacher-admin-row" key={t.id}>
                   <div><strong>{t.name}</strong><small className={t.active ? 'teacher-status-active' : 'teacher-status-inactive'}>{t.active ? (t.note && !['Cuti','Off'].includes(t.note.trim()) ? 'Aktif · ' + t.note : 'Aktif') : (t.note || 'Nonaktif')}</small></div>
-                  <div className="teacher-admin-actions"><button type="button" onClick={() => editTeacherName(t)} disabled={mukafaahBusy}>Edit nama</button><button type="button" onClick={() => setTeacherStatus(t,!t.active)} disabled={mukafaahBusy}>{t.active ? 'Off / Cuti' : 'Aktifkan'}</button></div>
+                  <div className="teacher-admin-actions"><button type="button" onClick={() => editTeacherName(t)} disabled={mukafaahBusy}>Edit nama</button><button type="button" onClick={() => editTeacherPhone(t)} disabled={mukafaahBusy}>Nomor WA</button><button type="button" onClick={() => setTeacherStatus(t,!t.active)} disabled={mukafaahBusy}>{t.active ? 'Off / Cuti' : 'Aktifkan'}</button></div>
                 </div>) : <p className="muted">Belum ada guru.</p>}
                 <h4>Tambah penugasan kelas</h4>
                 <form className="category-form" onSubmit={saveAssignment}>
