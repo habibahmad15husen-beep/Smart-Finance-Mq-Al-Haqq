@@ -1250,3 +1250,10 @@ body:has(.login-page){position:fixed;inset:0}
 .payment-history-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .payment-history-actions button{display:flex;align-items:center;justify-content:center;gap:4px;min-height:48px;padding:8px 5px;font-size:12px;line-height:1.25;white-space:normal}
 @media(max-width:480px){.payment-action-section{padding:9px}.payment-teacher-actions button,.payment-history-actions button{font-size:11px;min-height:46px}.payment-action-heading{font-size:9px}}
+
+.report-print-heading{text-align:center;padding:14px 10px 12px;border-bottom:2px solid #2c7954;margin:16px 0}
+.report-institution-logo{display:block;width:auto;height:auto;max-width:82px;max-height:68px;object-fit:contain;margin:0 auto 8px}
+.report-print-heading h2{margin:4px 0;font-size:18px;color:#204b36}
+.report-print-heading h3{margin:4px 0;color:#98783b;letter-spacing:1px}
+.report-print-heading p{margin:5px 0;color:#68776d}
+@media print{.report-institution-logo{max-width:65px;max-height:52px}.report-print-heading{break-inside:avoid}}
