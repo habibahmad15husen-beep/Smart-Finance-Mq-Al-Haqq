@@ -1222,3 +1222,15 @@ body:has(.login-page){position:fixed;inset:0}
 .teacher-recap-date{
   display:block;margin:5px 0 10px;color:#6b7d71;font-size:11px;line-height:1.5;
 }
+
+
+.payment-history-teachers{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.payment-teacher-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid #e5ece7;border-radius:9px;background:#fbfdfb}
+.payment-teacher-row>span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.payment-teacher-row>span strong{font-size:13px;overflow-wrap:anywhere}
+.payment-teacher-row>span small{font-size:12px;color:#64756a}
+.payment-teacher-actions,.payment-history-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.payment-teacher-actions button{border:1px solid #d7e3da;background:#fff;color:#24543b;border-radius:7px;padding:7px 9px;font-size:11px;font-weight:600}
+.payment-history-actions{justify-content:flex-start;margin-top:10px}
+.payment-history-actions button{font-size:12px}
+@media(max-width:480px){.payment-teacher-row{align-items:flex-start;flex-direction:column}.payment-teacher-actions{width:100%;justify-content:flex-start}.payment-teacher-actions button{flex:1}.payment-history-actions button{flex:1}}
