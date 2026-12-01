@@ -663,12 +663,16 @@ export default function App() {
     return institution?.code === 'L002' ? window.location.origin + '/logo-alhaqq.jpg' : mqkuLogoData;
   }
 
-  function downloadMukafaahArchive(group) {
-    const rows = group.payments.map(p => {
+  async function downloadMukafaahArchive(group) {
+    const paymentIds = group.payments.map(p => p.id);
+    const {data:items,error} = await supabase.from('finance_teacher_payment_items').select('*').in('payment_id',paymentIds);
+    if (error) { setError('Rincian arsip mukafaah gagal dimuat: ' + error.message); return; }
+    const rows = group.payments.flatMap(p => {
       const teacher = teachers.find(t => t.id === p.teacher_id);
-      return [teacher?.name || 'Guru', teacher?.phone || '', formatPeriodMonth(group.period_month), group.payment_date || '', group.payment_method || '', p.total_amount || 0, p.status || '', p.transaction_id || group.transaction_id || ''];
+      const details = (items || []).filter(item => item.payment_id === p.id);
+      return details.length ? details.map(item => [teacher?.name || 'Guru', teacher?.phone || '', formatPeriodMonth(group.period_month), group.payment_date || '', group.payment_method || '', item.class_level || '', item.duration_minutes || '', item.sessions_count || 0, item.rate_amount || 0, item.subtotal || 0, p.status || '', p.transaction_id || group.transaction_id || '']) : [[teacher?.name || 'Guru', teacher?.phone || '', formatPeriodMonth(group.period_month), group.payment_date || '', group.payment_method || '', '', '', '', '', p.total_amount || 0, p.status || '', p.transaction_id || group.transaction_id || '']];
     });
-    const header = ['Nama Guru','Nomor HP','Periode Mengajar','Tanggal Pembayaran','Metode','Jumlah Mukafaah','Status','ID Transaksi'];
+    const header = ['Nama Guru','Nomor HP','Periode Mengajar','Tanggal Pembayaran','Metode','Kelas','Durasi Menit','Jumlah Pertemuan','Tarif','Jumlah Mukafaah','Status','ID Transaksi'];
     const csv = [header,...rows].map(row => row.map(v => '"' + String(v ?? '').replace(/"/g,'""') + '"').join(';')).join('\n');
     const blob = new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob);
