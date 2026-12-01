@@ -693,6 +693,93 @@ export default function App() {
     w.document.write(html); w.document.close();
   }
 
+  async function shareMukafaahPdfToWhatsApp(payment) {
+    const teacher = teachers.find(t => t.id === payment.teacher_id);
+    if (!teacher) { setError('Data guru tidak ditemukan.'); return; }
+    try {
+      setError(''); setSuccess('');
+      const {data:items,error} = await supabase.from('finance_teacher_payment_items').select('*').eq('payment_id',payment.id);
+      if (error) throw error;
+      const { jsPDF } = await import('jspdf');
+      const pdf = new jsPDF({orientation:'portrait',unit:'mm',format:'a5'});
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      let y = 12;
+      let logo = mqkuLogoData;
+      if (institution?.code === 'L002') {
+        const response = await fetch('/logo-alhaqq.jpg');
+        if (response.ok) {
+          const blob = await response.blob();
+          logo = await new Promise((resolve,reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        }
+      }
+      if (logo) {
+        try { pdf.addImage(logo, logo.startsWith('data:image/png') ? 'PNG' : 'JPEG', (pageWidth-24)/2, y, 24, 18, undefined, 'FAST'); y += 22; } catch (_) {}
+      }
+      pdf.setFont('helvetica','bold'); pdf.setFontSize(13);
+      pdf.text(institution?.name || '',pageWidth/2,y,{align:'center'}); y += 7;
+      pdf.setFontSize(11); pdf.text('BUKTI MUKAFAAH GURU',pageWidth/2,y,{align:'center'}); y += 10;
+      pdf.setFont('helvetica','normal'); pdf.setFontSize(9);
+      const meta = [
+        ['Nama guru',teacher.name || '-'],
+        ['Periode mengajar',formatPeriodMonth(payment.period_month)],
+        ['Tanggal pembayaran',payment.payment_date || '-'],
+        ['Metode pembayaran',payment.payment_method || '-'],
+        ['Status',payment.status === 'paid' ? 'Lunas' : 'Belum dibayar']
+      ];
+      meta.forEach(([label,value]) => {
+        pdf.setFont('helvetica','bold'); pdf.text(label + ':',14,y);
+        pdf.setFont('helvetica','normal'); pdf.text(String(value),48,y);
+        y += 6;
+      });
+      y += 3;
+      pdf.setFont('helvetica','bold'); pdf.setFontSize(8);
+      pdf.text('RINCIAN MUKAFAAH',14,y); y += 6;
+      pdf.setDrawColor(170,190,176);
+      pdf.line(14,y-4,pageWidth-14,y-4);
+      pdf.text('Kelas / Durasi',14,y); pdf.text('Pert.',pageWidth-55,y); pdf.text('Jumlah',pageWidth-14,y,{align:'right'}); y += 5;
+      pdf.setFont('helvetica','normal');
+      (items || []).forEach(item => {
+        const label = String(item.class_level || 'Kelas') + ' / ' + String(item.duration_minutes || '-') + ' mnt × ' + String(item.sessions_count || 0);
+        const lines = pdf.splitTextToSize(label, pageWidth-105);
+        const amount = money(item.subtotal);
+        if (y + Math.max(6,lines.length*4.2) > 175) { pdf.addPage('a5','portrait'); y = 15; }
+        pdf.text(lines,14,y);
+        pdf.text(String(item.sessions_count || 0),pageWidth-55,y);
+        pdf.text(amount,pageWidth-14,y,{align:'right'});
+        y += Math.max(6,lines.length*4.2);
+      });
+      y += 5; pdf.line(14,y-3,pageWidth-14,y-3);
+      pdf.setFont('helvetica','bold'); pdf.setFontSize(11);
+      pdf.text('TOTAL MUKAFAAH',14,y+4);
+      pdf.text(money(payment.total_amount),pageWidth-14,y+4,{align:'right'});
+      y += 15; pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
+      pdf.text('No. transaksi: ' + String(payment.transaction_id || '-'),14,y);
+      pdf.text('Dicetak: ' + formatDateId(today()),14,y+5);
+      const blob = pdf.output('blob');
+      const file = new File([blob],'Bukti-Mukafaah-' + String(teacher.name || 'Guru').replace(/[^a-z0-9]+/gi,'-') + '-' + payment.period_month + '.pdf',{type:'application/pdf'});
+      const message = 'Assalaamu’alaykum ' + (teacher.name || '') + ', berikut bukti Mukafaah Anda dari ' + (institution?.name || '') + '. Periode mengajar: ' + formatPeriodMonth(payment.period_month) + '. Tanggal pembayaran: ' + (payment.payment_date || '-') + '. Jumlah: ' + money(payment.total_amount) + '.';
+      if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
+        await navigator.share({files:[file],title:'Bukti Mukafaah Guru',text:message});
+        setSuccess('File PDF A5 siap dibagikan. Pilih WhatsApp dan pilih chat guru yang dituju.');
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a'); link.href = url; link.download = file.name;
+        document.body.appendChild(link); link.click(); link.remove();
+        setSuccess('PDF A5 sudah diunduh. Perangkat ini belum mendukung berbagi file langsung; lampirkan PDF dari folder Unduhan di WhatsApp.');
+        window.open('https://wa.me/?text=' + encodeURIComponent(message),'_blank');
+        setTimeout(() => URL.revokeObjectURL(url),30000);
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      setError('Gagal menyiapkan PDF untuk WhatsApp: ' + (error?.message || 'Silakan coba lagi.'));
+    }
+  }
+
   function sendMukafaahWhatsApp(payment) {
     const teacher = teachers.find(t => t.id === payment.teacher_id);
     const phone = String(teacher?.phone || '').replace(/\D/g,'').replace(/^0/,'62');
@@ -1586,7 +1673,7 @@ export default function App() {
                   </div>
                 )) : <p className="muted">Belum ada data guru pada lembaga ini.</p>}
                 <h4>Riwayat pembayaran mukafaah</h4>
-                {teacherPayments.length ? Object.values(teacherPayments.reduce((groups,p) => { const key = p.transaction_id || p.id; if (!groups[key]) groups[key] = {key, transaction_id:p.transaction_id, period_month:p.period_month, payment_date:p.payment_date, payment_method:p.payment_method, status:p.status, total:0, count:0, payments:[]}; groups[key].total += Number(p.total_amount || 0); groups[key].count += 1; groups[key].payments.push(p); return groups; },{})).sort((a,b) => String(b.payment_date || '').localeCompare(String(a.payment_date || ''))).map(g => <div className="teacher-summary payment-history-card" key={g.key}><div className="teacher-summary-head"><strong>Pembayaran Mukafaah {g.count > 1 ? 'Kolektif' : 'Guru'}</strong><strong>{money(g.total)}</strong></div><div className="payment-history-meta"><span>Periode mengajar: {formatPeriodMonth(g.period_month)}</span><span>Tanggal dibayar: {g.payment_date || '-'}</span><span>{g.count} guru</span><span>{g.payment_method || '-'}</span><span className={g.status === 'paid' ? 'recurring-paid' : 'recurring-pending'}>{g.status === 'paid' ? 'Lunas' : 'Belum dibayar'}</span></div><p className="payment-period-note">Pembayaran ini adalah mukafaah atas kegiatan mengajar selama {formatPeriodMonth(g.period_month)}. </p><div className="payment-history-teachers">{g.payments.map(p => <div className="payment-teacher-row" key={p.id}><span><strong>{teachers.find(t => t.id === p.teacher_id)?.name || 'Guru'}</strong><small>{money(p.total_amount)}</small></span><div className="payment-teacher-actions"><button type="button" onClick={() => printIndividualMukafaah(p)}>Lihat / cetak bukti A5</button><button type="button" onClick={() => sendMukafaahWhatsApp(p)}>WhatsApp</button></div></div>)}</div><div className="payment-history-actions"><button type="button" className="secondary-action" onClick={() => printHistoricalMukafaahSummary(g)}>Buka / unduh lembar rekap</button><button type="button" className="secondary-action" onClick={() => downloadMukafaahArchive(g)}>Unduh data rinci (CSV)</button><button type="button" className="secondary-action payment-receipt-button" onClick={() => printMukafaahPaymentReceipt(g)}>Cetak bukti pembayaran</button></div></div>) : <p className="muted">Belum ada riwayat pembayaran.</p>}
+                {teacherPayments.length ? Object.values(teacherPayments.reduce((groups,p) => { const key = p.transaction_id || p.id; if (!groups[key]) groups[key] = {key, transaction_id:p.transaction_id, period_month:p.period_month, payment_date:p.payment_date, payment_method:p.payment_method, status:p.status, total:0, count:0, payments:[]}; groups[key].total += Number(p.total_amount || 0); groups[key].count += 1; groups[key].payments.push(p); return groups; },{})).sort((a,b) => String(b.payment_date || '').localeCompare(String(a.payment_date || ''))).map(g => <div className="teacher-summary payment-history-card" key={g.key}><div className="teacher-summary-head"><strong>Pembayaran Mukafaah {g.count > 1 ? 'Kolektif' : 'Guru'}</strong><strong>{money(g.total)}</strong></div><div className="payment-history-meta"><span>Periode mengajar: {formatPeriodMonth(g.period_month)}</span><span>Tanggal dibayar: {g.payment_date || '-'}</span><span>{g.count} guru</span><span>{g.payment_method || '-'}</span><span className={g.status === 'paid' ? 'recurring-paid' : 'recurring-pending'}>{g.status === 'paid' ? 'Lunas' : 'Belum dibayar'}</span></div><p className="payment-period-note">Pembayaran ini adalah mukafaah atas kegiatan mengajar selama {formatPeriodMonth(g.period_month)}. </p><div className="payment-history-teachers">{g.payments.map(p => <div className="payment-teacher-row" key={p.id}><span><strong>{teachers.find(t => t.id === p.teacher_id)?.name || 'Guru'}</strong><small>{money(p.total_amount)}</small></span><div className="payment-teacher-actions"><button type="button" onClick={() => printIndividualMukafaah(p)}>Lihat / cetak bukti A5</button><button type="button" onClick={() => shareMukafaahPdfToWhatsApp(p)}>Kirim PDF via WhatsApp</button></div></div>)}</div><div className="payment-history-actions"><button type="button" className="secondary-action" onClick={() => printHistoricalMukafaahSummary(g)}>Buka / unduh lembar rekap</button><button type="button" className="secondary-action" onClick={() => downloadMukafaahArchive(g)}>Unduh data rinci (CSV)</button><button type="button" className="secondary-action payment-receipt-button" onClick={() => printMukafaahPaymentReceipt(g)}>Cetak bukti pembayaran</button></div></div>) : <p className="muted">Belum ada riwayat pembayaran.</p>}
                 <p className="muted">Pembayaran yang dicatat akan otomatis masuk sebagai transaksi pengeluaran kategori Mukafaah Guru.</p>
               </section>
             )}
