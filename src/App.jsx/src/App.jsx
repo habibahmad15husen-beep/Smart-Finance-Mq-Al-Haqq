@@ -1133,10 +1133,25 @@ export default function App() {
           canvas.height = image.naturalHeight || image.height;
           const context = canvas.getContext('2d');
           if (!context || !canvas.width || !canvas.height) throw new Error('Dimensi logo LTTQ Al Haqq tidak valid.');
-          context.fillStyle = '#ffffff';
-          context.fillRect(0, 0, canvas.width, canvas.height);
+          // Bersihkan sudut hitam di luar emblem bulat tanpa mengubah isi logo.
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.save();
+          const centerX = canvas.width / 2, centerY = canvas.height / 2;
+          const radius = Math.min(canvas.width, canvas.height) * 0.49;
+          context.beginPath();
+          context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+          context.closePath();
+          context.clip();
           context.drawImage(image, 0, 0);
-          logo = canvas.toDataURL('image/png');
+          context.restore();
+          // Latar putih di belakang emblem agar hasil PDF bersih saat dicetak.
+          const cleaned = document.createElement('canvas');
+          cleaned.width = canvas.width; cleaned.height = canvas.height;
+          const cleanContext = cleaned.getContext('2d');
+          cleanContext.fillStyle = '#ffffff';
+          cleanContext.fillRect(0, 0, cleaned.width, cleaned.height);
+          cleanContext.drawImage(canvas, 0, 0);
+          logo = cleaned.toDataURL('image/png');
         } finally {
           URL.revokeObjectURL(objectUrl);
         }
@@ -1243,11 +1258,19 @@ export default function App() {
         }
         let x = margin.left;
         wrapped.forEach((lines, i) => {
-          pdf.setFillColor(index % 2 === 0 ? 255 : 248, index % 2 === 0 ? 255 : 251, index % 2 === 0 ? 255 : 248);
+          const isIncome = item.transaction_type === 'income';
+          const isTypeCell = i === 1;
+          if (isTypeCell) {
+            pdf.setFillColor(...(isIncome ? [230, 245, 235] : [250, 235, 233]));
+          } else {
+            pdf.setFillColor(index % 2 === 0 ? 255 : 248, index % 2 === 0 ? 255 : 251, index % 2 === 0 ? 255 : 248);
+          }
           pdf.setDrawColor(211, 220, 213); pdf.setLineWidth(0.2);
           pdf.rect(x, y, widths[i], rowH, 'FD');
-          pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.1);
-          if (i === 3) pdf.setTextColor(24, 115, 69);
+          pdf.setFont(isTypeCell ? 'helvetica' : 'helvetica', isTypeCell ? 'bold' : 'normal');
+          pdf.setFontSize(7.1);
+          if (isTypeCell) pdf.setTextColor(...(isIncome ? [25, 116, 67] : [177, 61, 52]));
+          else if (i === 3) pdf.setTextColor(24, 115, 69);
           else if (i === 4) pdf.setTextColor(176, 66, 55);
           else pdf.setTextColor(48, 62, 52);
           pdf.text(lines, x + 1.5, y + 4.2);
