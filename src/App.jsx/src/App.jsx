@@ -342,7 +342,7 @@ export default function App() {
     else {
       let loadedCategories = cat.data || [];
       const defaultCategories = [
-        ...['SPP','Pendaftaran','Penjualan Buku','Donasi','Pemasukan Lainnya'].map(name => ({name, transaction_type:'income'})),
+        ...['SPP','Pendaftaran','Penjualan Buku','Donasi/ Infaq','Pemasukan Lainnya'].map(name => ({name, transaction_type:'income'})),
         ...['Mukafaah Guru','Listrik','Air','Internet','Operasional','Transportasi','Perlengkapan','Pengeluaran Lainnya','Iuran Sampah','Keamanan','Iuran Taman'].map(name => ({name, transaction_type:'expense'}))
       ];
       const missingDefaults = defaultCategories.filter(item => !loadedCategories.some(x =>
