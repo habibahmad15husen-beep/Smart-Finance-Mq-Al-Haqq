@@ -1234,3 +1234,9 @@ body:has(.login-page){position:fixed;inset:0}
 .payment-history-actions{justify-content:flex-start;margin-top:10px}
 .payment-history-actions button{font-size:12px}
 @media(max-width:480px){.payment-teacher-row{align-items:flex-start;flex-direction:column}.payment-teacher-actions{width:100%;justify-content:flex-start}.payment-teacher-actions button{flex:1}.payment-history-actions button{flex:1}}
+
+.payment-teacher-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
+.payment-teacher-actions button{min-height:38px;padding:7px 8px;font-size:12px;white-space:normal}
+.payment-history-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.payment-history-actions button{min-height:54px;padding:8px 6px;white-space:normal}
+@media(max-width:480px){.payment-teacher-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.payment-history-actions{grid-template-columns:repeat(3,minmax(0,1fr))}.payment-history-actions button{font-size:11px}}
