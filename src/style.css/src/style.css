@@ -1240,3 +1240,13 @@ body:has(.login-page){position:fixed;inset:0}
 .payment-history-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .payment-history-actions button{min-height:54px;padding:8px 6px;white-space:normal}
 @media(max-width:480px){.payment-teacher-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.payment-history-actions{grid-template-columns:repeat(3,minmax(0,1fr))}.payment-history-actions button{font-size:11px}}
+
+.payment-action-section{margin-top:14px;padding:12px;border:1px solid #e0e9e2;border-radius:13px;background:#fcfefc}
+.payment-action-heading{font-size:10px;letter-spacing:.7px;font-weight:800;color:#668071;margin:0 0 10px}
+.payment-teacher-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%}
+.payment-teacher-actions button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:46px;padding:8px 5px;font-size:12px;line-height:1.25;white-space:normal;border:1px solid #cbdccf;background:#fff;color:#20543b;border-radius:9px;font-weight:700}
+.payment-teacher-actions button span{font-size:14px}
+.payment-archive-section{background:#f2f7f2;border-color:#d3e2d6}
+.payment-history-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.payment-history-actions button{display:flex;align-items:center;justify-content:center;gap:4px;min-height:48px;padding:8px 5px;font-size:12px;line-height:1.25;white-space:normal}
+@media(max-width:480px){.payment-action-section{padding:9px}.payment-teacher-actions button,.payment-history-actions button{font-size:11px;min-height:46px}.payment-action-heading{font-size:9px}}
