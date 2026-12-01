@@ -341,16 +341,21 @@ export default function App() {
     if (cat.error) setError('Kategori: ' + cat.error.message);
     else {
       let loadedCategories = cat.data || [];
-      const defaultExpenseNames = ['Iuran Sampah','Keamanan','Iuran Taman','Listrik','Air','Internet'];
-      const missingDefaults = defaultExpenseNames.filter(name => !loadedCategories.some(x => x.transaction_type === 'expense' && x.name.trim().toLocaleLowerCase('id') === name.toLocaleLowerCase('id')));
+      const defaultCategories = [
+        ...['SPP','Pendaftaran','Penjualan Buku','Donasi','Pemasukan Lainnya'].map(name => ({name, transaction_type:'income'})),
+        ...['Mukafaah Guru','Listrik','Air','Internet','Operasional','Transportasi','Perlengkapan','Pengeluaran Lainnya','Iuran Sampah','Keamanan','Iuran Taman'].map(name => ({name, transaction_type:'expense'}))
+      ];
+      const missingDefaults = defaultCategories.filter(item => !loadedCategories.some(x =>
+        x.transaction_type === item.transaction_type && x.name.trim().toLocaleLowerCase('id') === item.name.toLocaleLowerCase('id')
+      ));
       if (missingDefaults.length) {
-        const { error: seedError } = await supabase.from('finance_categories').insert(missingDefaults.map(name => ({
-          institution_id: selected, name, transaction_type: 'expense', is_recurring: false, active: true
+        const { error: seedError } = await supabase.from('finance_categories').insert(missingDefaults.map(item => ({
+          institution_id: selected, name: item.name, transaction_type: item.transaction_type, is_recurring: false, active: true
         })));
         if (!seedError) {
           const refreshed = await supabase.from('finance_categories').select('id, name, transaction_type, is_recurring').eq('institution_id', selected).eq('active', true).order('name');
           if (!refreshed.error) loadedCategories = refreshed.data || loadedCategories;
-        } else setError('Kategori pengeluaran: ' + seedError.message);
+        } else setError('Kategori transaksi: ' + seedError.message);
       }
       setCategories(loadedCategories);
     }
@@ -1762,7 +1767,7 @@ export default function App() {
                     <button type="button" className="primary-action" onClick={exportExpenseComparisonCsv}>Unduh Excel / CSV</button>
                     <button type="button" className="secondary-action" onClick={printExpenseComparison}>Cetak / Simpan PDF</button>
                   </div>
-                  <div className="report-title"><div><h4>Perbandingan Pengeluaran per Kategori</h4><p className="muted">Pantau listrik, air, mukafaah guru, dan kategori pengeluaran lainnya.</p></div>
+                  <div className="report-title"><div><h4>Perbandingan Pengeluaran per Kategori</h4><p className="muted">Perbandingan total Mukafaah Guru setiap bulan.</p></div>
                     <SoftSelect value={expenseCompareRange} onChange={setExpenseCompareRange} options={[{value:'6',label:'6 bulan'},{value:'12',label:'1 tahun'}]} />
                   </div>
                   {primaryExpenseCategoryTrend.length ? <div className="expense-history-list">
