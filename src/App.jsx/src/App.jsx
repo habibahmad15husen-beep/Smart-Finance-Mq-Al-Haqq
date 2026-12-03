@@ -142,6 +142,8 @@ export default function App() {
   const [teacherPayments, setTeacherPayments] = useState([]);
   const [mukafaahPaymentMethod, setMukafaahPaymentMethod] = useState('Tunai');
 
+  const [salesCategoryGroup, setSalesCategoryGroup] = useState('');
+
   const [form, setForm] = useState({
     transaction_date: today(),
     transaction_type: 'income',
@@ -172,11 +174,18 @@ export default function App() {
   const availableCategories = categories.filter(
     x => x.transaction_type === form.transaction_type
   );
-  const availableCategoryGroups = form.transaction_type === 'income' && isAlHaqq ? [
-    {label:'Penjualan Modul', options:availableCategories.filter(x=>x.name.startsWith('Modul - ')).map(x=>({value:x.id,label:x.name.replace('Modul - ','')}))},
-    {label:'Penjualan Mushaf', options:availableCategories.filter(x=>x.name.startsWith('Mushaf - ')).map(x=>({value:x.id,label:x.name.replace('Mushaf - ','')}))},
-    {label:'Pemasukan Lainnya', options:availableCategories.filter(x=>!x.name.startsWith('Modul - ') && !x.name.startsWith('Mushaf - ')).map(x=>({value:x.id,label:x.name}))}
-  ].filter(group=>group.options.length) : [];
+  const isAlHaqqSalesForm = form.transaction_type === 'income' && isAlHaqq;
+  const ordinaryIncomeCategories = availableCategories.filter(x => !x.name.startsWith('Modul - ') && !x.name.startsWith('Mushaf - '));
+  const salesDetailCategories = salesCategoryGroup === 'module'
+    ? availableCategories.filter(x => x.name.startsWith('Modul - '))
+    : salesCategoryGroup === 'mushaf'
+      ? availableCategories.filter(x => x.name.startsWith('Mushaf - '))
+      : [];
+  const salesGroupOptions = [
+    ...ordinaryIncomeCategories.map(x => ({value:x.id,label:x.name})),
+    {value:'sales-group:module',label:'Penjualan Modul'},
+    {value:'sales-group:mushaf',label:'Penjualan Mushaf'}
+  ];
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data, error }) => {
@@ -968,6 +977,7 @@ export default function App() {
   }
 
   function changeForm(field, value) {
+    if (field === 'transaction_type') setSalesCategoryGroup('');
     setForm(old => ({
       ...old,
       [field]: value,
@@ -1644,7 +1654,25 @@ export default function App() {
                   />
 
                   <label>Kategori</label>
-                  <SoftSelect value={form.category_id} onChange={v => changeForm('category_id',v)} placeholder="Pilih kategori" required groups={availableCategoryGroups} options={availableCategories.map(x => ({value:x.id,label:x.name}))} />
+                  {isAlHaqqSalesForm ? <>
+                    <SoftSelect
+                      value={salesCategoryGroup === 'module' ? 'sales-group:module' : salesCategoryGroup === 'mushaf' ? 'sales-group:mushaf' : form.category_id}
+                      onChange={v => {
+                        if (v === 'sales-group:module') { setSalesCategoryGroup('module'); changeForm('category_id',''); }
+                        else if (v === 'sales-group:mushaf') { setSalesCategoryGroup('mushaf'); changeForm('category_id',''); }
+                        else { setSalesCategoryGroup(''); changeForm('category_id',v); }
+                      }}
+                      placeholder="Pilih kategori pemasukan" required
+                      options={salesGroupOptions}
+                    />
+                    {salesCategoryGroup && <SoftSelect
+                      value={form.category_id}
+                      onChange={v => changeForm('category_id',v)}
+                      placeholder={salesCategoryGroup === 'module' ? 'Pilih jenis modul' : 'Pilih jenis mushaf'}
+                      required
+                      options={salesDetailCategories.map(x=>({value:x.id,label:x.name.replace(salesCategoryGroup === 'module' ? 'Modul - ' : 'Mushaf - ','')}))}
+                    />}
+                  </> : <SoftSelect value={form.category_id} onChange={v => changeForm('category_id',v)} placeholder="Pilih kategori" required options={availableCategories.map(x => ({value:x.id,label:x.name}))} />}
 
                   <label>Nominal (Rp)</label>
                   <input
