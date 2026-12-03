@@ -172,6 +172,11 @@ export default function App() {
   const availableCategories = categories.filter(
     x => x.transaction_type === form.transaction_type
   );
+  const availableCategoryGroups = form.transaction_type === 'income' && isAlHaqq ? [
+    {label:'Penjualan Modul', options:availableCategories.filter(x=>x.name.startsWith('Modul - ')).map(x=>({value:x.id,label:x.name.replace('Modul - ','')}))},
+    {label:'Penjualan Mushaf', options:availableCategories.filter(x=>x.name.startsWith('Mushaf - ')).map(x=>({value:x.id,label:x.name.replace('Mushaf - ','')}))},
+    {label:'Pemasukan Lainnya', options:availableCategories.filter(x=>!x.name.startsWith('Modul - ') && !x.name.startsWith('Mushaf - ')).map(x=>({value:x.id,label:x.name}))}
+  ].filter(group=>group.options.length) : [];
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data, error }) => {
@@ -341,8 +346,13 @@ export default function App() {
     if (cat.error) setError('Kategori: ' + cat.error.message);
     else {
       let loadedCategories = cat.data || [];
+      const alHaqqSalesCategories = isAlHaqq ? [
+        ...['Asasi 1','Asasi 2','Tilawah Asasi','Tamhidi','Tawasuthi','Idadi','Makhroj','Tahsini','Buku Prestasi'].map(name => ({name:'Modul - ' + name, transaction_type:'income'})),
+        ...['A5 Non Terjemah','A4 Non Terjemah','A5 Ash Shahib','A4 Ash Shahib'].map(name => ({name:'Mushaf - ' + name, transaction_type:'income'}))
+      ] : [];
       const defaultCategories = [
         ...['SPP','Pendaftaran','Penjualan Buku','Donasi/ Infaq','Pemasukan Lainnya'].map(name => ({name, transaction_type:'income'})),
+        ...alHaqqSalesCategories,
         ...['Mukafaah Guru','Mukafaah Pengurus','Listrik','Air','Internet','Operasional','Transportasi','Perlengkapan','Pengeluaran Lainnya','Iuran Sampah','Keamanan','Iuran Taman'].map(name => ({name, transaction_type:'expense'}))
       ];
       const missingDefaults = defaultCategories.filter(item => !loadedCategories.some(x =>
@@ -1634,7 +1644,7 @@ export default function App() {
                   />
 
                   <label>Kategori</label>
-                  <SoftSelect value={form.category_id} onChange={v => changeForm('category_id',v)} placeholder="Pilih kategori" required options={availableCategories.map(x => ({value:x.id,label:x.name}))} />
+                  <SoftSelect value={form.category_id} onChange={v => changeForm('category_id',v)} placeholder="Pilih kategori" required groups={availableCategoryGroups} options={availableCategories.map(x => ({value:x.id,label:x.name}))} />
 
                   <label>Nominal (Rp)</label>
                   <input
