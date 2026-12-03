@@ -97,6 +97,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [editingTransactionId, setEditingTransactionId] = useState('');
   const [activePage, setActivePage] = useState('dashboard');
   const [dashboardRange, setDashboardRange] = useState('6');
   const [expenseCompareRange, setExpenseCompareRange] = useState('6');
@@ -985,6 +986,33 @@ export default function App() {
     }));
   }
 
+  function startEditTransaction(item) {
+    setError(''); setSuccess('');
+    setEditingTransactionId(item.id);
+    setForm({
+      transaction_date: item.transaction_date || today(),
+      transaction_type: item.transaction_type || 'income',
+      category_id: item.category_id || '',
+      amount: String(item.amount ?? ''),
+      payment_method: item.payment_method || 'Tunai',
+      source_or_recipient: item.source_or_recipient || '',
+      note: item.note || ''
+    });
+    setSalesCategoryGroup(item.category_name?.startsWith('Modul - ') ? 'module' : item.category_name?.startsWith('Mushaf - ') ? 'mushaf' : '');
+    setShowForm(true);
+    document.querySelector('.transaction-form')?.scrollIntoView({behavior:'smooth',block:'start'});
+  }
+
+  function cancelTransactionEdit() {
+    setEditingTransactionId('');
+    setSalesCategoryGroup('');
+    setForm({
+      transaction_date: today(), transaction_type: 'income', category_id: '',
+      amount: '', payment_method: 'Tunai', source_or_recipient: '', note: ''
+    });
+    setShowForm(false);
+  }
+
   async function saveTransaction(e) {
     e.preventDefault();
     setBusy(true);
@@ -1018,14 +1046,24 @@ export default function App() {
       created_by: session.user.id
     };
 
-    const { error } = await supabase
-      .from('finance_transactions')
-      .insert(payload);
+    const result = editingTransactionId
+      ? await supabase.from('finance_transactions').update({
+          transaction_date: payload.transaction_date,
+          transaction_type: payload.transaction_type,
+          category_id: payload.category_id,
+          category_name: payload.category_name,
+          amount: payload.amount,
+          payment_method: payload.payment_method,
+          source_or_recipient: payload.source_or_recipient,
+          note: payload.note
+        }).eq('id', editingTransactionId).eq('institution_id', selected)
+      : await supabase.from('finance_transactions').insert(payload);
 
-    if (error) {
-      setError('Gagal menyimpan transaksi: ' + error.message);
+    if (result.error) {
+      setError((editingTransactionId ? 'Gagal memperbarui transaksi: ' : 'Gagal menyimpan transaksi: ') + result.error.message);
     } else {
-      setSuccess('Transaksi berhasil disimpan.');
+      setSuccess(editingTransactionId ? 'Transaksi berhasil diperbarui.' : 'Transaksi berhasil disimpan.');
+      setEditingTransactionId('');
       setForm({
         transaction_date: today(),
         transaction_type: 'income',
@@ -1627,6 +1665,9 @@ export default function App() {
                 <button onClick={() => {
                   setError('');
                   setSuccess('');
+                  setEditingTransactionId('');
+                  setSalesCategoryGroup('');
+                  setForm({transaction_date:today(),transaction_type:'income',category_id:'',amount:'',payment_method:'Tunai',source_or_recipient:'',note:''});
                   setShowForm(true);
                 }}>
                   <PlusCircle size={18} /> Tambah
@@ -1636,8 +1677,8 @@ export default function App() {
               {showForm && (
                 <form className="transaction-form" onSubmit={saveTransaction}>
                   <div className="form-heading">
-                    <h3>Tambah Transaksi</h3>
-                    <button type="button" onClick={() => setShowForm(false)}>
+                    <h3>{editingTransactionId ? 'Edit Transaksi' : 'Tambah Transaksi'}</h3>
+                    <button type="button" onClick={cancelTransactionEdit}>
                       <X size={20} />
                     </button>
                   </div>
@@ -1704,7 +1745,7 @@ export default function App() {
 
                   <button type="submit" disabled={busy}>
                     <Save size={18} />
-                    {busy ? 'Menyimpan...' : 'Simpan Transaksi'}
+                    {busy ? (editingTransactionId ? 'Menyimpan perubahan...' : 'Menyimpan...') : (editingTransactionId ? 'Simpan Perubahan' : 'Simpan Transaksi')}
                   </button>
                 </form>
               )}
@@ -1736,6 +1777,9 @@ export default function App() {
                         {x.transaction_type === 'income' ? '+' : '-'}
                         {money(x.amount)}
                       </strong>
+                      <div className="transaction-item-actions">
+                        <button type="button" className="secondary-action" onClick={() => startEditTransaction(x)} disabled={busy}>Edit</button>
+                      </div>
                     </article>
                   ))
                   ) : <p>Belum ada transaksi pada bulan {new Date(transactionListMonth+'-01T00:00:00').toLocaleDateString('id-ID',{month:'long',year:'numeric'})}. Pilih bulan lain untuk melihat riwayat sebelumnya.</p>;
