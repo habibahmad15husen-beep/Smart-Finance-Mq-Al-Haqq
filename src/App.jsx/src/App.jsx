@@ -175,30 +175,16 @@ export default function App() {
     x => x.transaction_type === form.transaction_type
   );
   const isAlHaqqSalesForm = form.transaction_type === 'income' && isAlHaqq;
-  const isMqkuSalesForm = form.transaction_type === 'income' && !isAlHaqq;
-  const ordinaryIncomeCategories = availableCategories.filter(x =>
-    !x.name.startsWith('Modul - ') && !x.name.startsWith('Mushaf - ') &&
-    !x.name.startsWith('Pendaftaran Santri - ') && !x.name.startsWith('Penjualan Buku - ') &&
-    x.name !== 'Pendaftaran' && x.name !== 'Penjualan Buku'
-  );
+  const ordinaryIncomeCategories = availableCategories.filter(x => !x.name.startsWith('Modul - ') && !x.name.startsWith('Mushaf - '));
   const salesDetailCategories = salesCategoryGroup === 'module'
     ? availableCategories.filter(x => x.name.startsWith('Modul - '))
     : salesCategoryGroup === 'mushaf'
       ? availableCategories.filter(x => x.name.startsWith('Mushaf - '))
-      : salesCategoryGroup === 'mq-registration'
-        ? availableCategories.filter(x => x.name.startsWith('Pendaftaran Santri - '))
-        : salesCategoryGroup === 'mq-books'
-          ? availableCategories.filter(x => x.name.startsWith('Penjualan Buku - '))
-          : [];
+      : [];
   const salesGroupOptions = [
     ...ordinaryIncomeCategories.map(x => ({value:x.id,label:x.name})),
-    ...(isMqkuSalesForm ? [
-      {value:'sales-group:mq-registration',label:'Pendaftaran Santri'},
-      {value:'sales-group:mq-books',label:'Penjualan Buku'}
-    ] : [
-      {value:'sales-group:module',label:'Penjualan Modul'},
-      {value:'sales-group:mushaf',label:'Penjualan Mushaf'}
-    ])
+    {value:'sales-group:module',label:'Penjualan Modul'},
+    {value:'sales-group:mushaf',label:'Penjualan Mushaf'}
   ];
 
   useEffect(() => {
@@ -1040,7 +1026,6 @@ export default function App() {
       setError('Gagal menyimpan transaksi: ' + error.message);
     } else {
       setSuccess('Transaksi berhasil disimpan.');
-      setSalesCategoryGroup('');
       setForm({
         transaction_date: today(),
         transaction_type: 'income',
@@ -1669,15 +1654,13 @@ export default function App() {
                   />
 
                   <label>Kategori</label>
-                  {isAlHaqqSalesForm || isMqkuSalesForm ? <>
+                  {isAlHaqqSalesForm ? <>
                     <SoftSelect
-                      value={salesCategoryGroup ? 'sales-group:' + salesCategoryGroup : form.category_id}
+                      value={salesCategoryGroup === 'module' ? 'sales-group:module' : salesCategoryGroup === 'mushaf' ? 'sales-group:mushaf' : form.category_id}
                       onChange={v => {
-                        const groups = ['module','mushaf','mq-registration','mq-books'];
-                        if (v.startsWith('sales-group:') && groups.includes(v.slice('sales-group:'.length))) {
-                          setSalesCategoryGroup(v.slice('sales-group:'.length));
-                          changeForm('category_id','');
-                        } else { setSalesCategoryGroup(''); changeForm('category_id',v); }
+                        if (v === 'sales-group:module') { setSalesCategoryGroup('module'); changeForm('category_id',''); }
+                        else if (v === 'sales-group:mushaf') { setSalesCategoryGroup('mushaf'); changeForm('category_id',''); }
+                        else { setSalesCategoryGroup(''); changeForm('category_id',v); }
                       }}
                       placeholder="Pilih kategori pemasukan" required
                       options={salesGroupOptions}
@@ -1685,18 +1668,9 @@ export default function App() {
                     {salesCategoryGroup && <SoftSelect
                       value={form.category_id}
                       onChange={v => changeForm('category_id',v)}
-                      placeholder={
-                        salesCategoryGroup === 'module' ? 'Pilih jenis modul' :
-                        salesCategoryGroup === 'mushaf' ? 'Pilih jenis mushaf' :
-                        salesCategoryGroup === 'mq-registration' ? 'Pilih rincian pendaftaran santri' :
-                        'Pilih rincian penjualan buku'
-                      }
+                      placeholder={salesCategoryGroup === 'module' ? 'Pilih jenis modul' : 'Pilih jenis mushaf'}
                       required
-                      options={salesDetailCategories.map(x=>({value:x.id,label:x.name.replace(
-                        salesCategoryGroup === 'module' ? 'Modul - ' :
-                        salesCategoryGroup === 'mushaf' ? 'Mushaf - ' :
-                        salesCategoryGroup === 'mq-registration' ? 'Pendaftaran Santri - ' : 'Penjualan Buku - ',''
-                      )}))}
+                      options={salesDetailCategories.map(x=>({value:x.id,label:x.name.replace(salesCategoryGroup === 'module' ? 'Modul - ' : 'Mushaf - ','')}))}
                     />}
                   </> : <SoftSelect value={form.category_id} onChange={v => changeForm('category_id',v)} placeholder="Pilih kategori" required options={availableCategories.map(x => ({value:x.id,label:x.name}))} />}
 
