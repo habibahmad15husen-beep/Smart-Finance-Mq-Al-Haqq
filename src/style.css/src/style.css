@@ -1309,3 +1309,66 @@ body:has(.login-page){position:fixed;inset:0}
   .transaction-item>strong{font-size:12px}
   .transaction-item .transaction-edit-button{min-width:56px;min-height:34px;padding:7px 10px;font-size:12px}
 }
+
+
+/* Penyempurnaan ukuran kartu dan tombol Edit transaksi */
+.transaction-item{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:start;
+  column-gap:10px;
+  row-gap:5px;
+  padding:11px 12px;
+  margin-bottom:8px;
+}
+.transaction-item>div:first-child{
+  grid-column:1;
+  grid-row:1 / span 2;
+  gap:4px;
+  min-width:0;
+}
+.transaction-item>div:first-child strong{font-size:14px;line-height:1.3}
+.transaction-item>div:first-child small{font-size:11px;line-height:1.35}
+.transaction-item>strong{
+  grid-column:2;
+  grid-row:1;
+  max-width:none;
+  width:auto;
+  text-align:right;
+  white-space:nowrap;
+  font-size:12px;
+  line-height:1.3;
+}
+.transaction-item-actions{
+  grid-column:2;
+  grid-row:2;
+  justify-self:end;
+  align-self:start;
+}
+.transaction-item-actions .secondary-action{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:auto!important;
+  min-width:48px;
+  min-height:29px!important;
+  height:29px;
+  margin:0;
+  padding:4px 9px!important;
+  border:1px solid #cbdcd0;
+  border-radius:8px;
+  background:#f4f8f5;
+  color:#176443;
+  font-size:11px;
+  line-height:1;
+  box-shadow:none;
+}
+@media(max-width:420px){
+  .transaction-item{column-gap:8px;padding:10px}
+  .transaction-item>div:first-child strong{font-size:13px}
+  .transaction-item>div:first-child small{font-size:10.5px}
+  .transaction-item>strong{font-size:11px}
+  .transaction-item-actions .secondary-action{
+    min-width:44px;min-height:27px!important;height:27px;padding:4px 8px!important;font-size:10px
+  }
+}
