@@ -1257,3 +1257,55 @@ body:has(.login-page){position:fixed;inset:0}
 .report-print-heading h3{margin:4px 0;color:#98783b;letter-spacing:1px}
 .report-print-heading p{margin:5px 0;color:#68776d}
 @media print{.report-institution-logo{max-width:65px;max-height:52px}.report-print-heading{break-inside:avoid}}
+
+
+/* Perapian tombol edit pada riwayat transaksi */
+.transaction-item{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  column-gap:12px;
+  row-gap:8px;
+}
+.transaction-item>div:first-child{
+  grid-column:1;
+  grid-row:1 / span 2;
+  min-width:0;
+}
+.transaction-item>strong{
+  grid-column:2;
+  grid-row:1;
+  max-width:none;
+  width:auto;
+  text-align:right;
+  white-space:nowrap;
+  font-size:13px;
+}
+.transaction-item-actions{
+  grid-column:2;
+  grid-row:2;
+  justify-self:end;
+  align-self:end;
+}
+.transaction-item .transaction-edit-button{
+  width:auto;
+  min-width:62px;
+  min-height:36px;
+  padding:7px 13px;
+  border:1px solid #c9ddd0;
+  border-radius:10px;
+  background:#f3f8f4;
+  color:#176443;
+  font-size:13px;
+  font-weight:700;
+  line-height:1;
+  box-shadow:none;
+}
+.transaction-item .transaction-edit-button:active{
+  background:#e6f1e9;
+}
+@media(max-width:420px){
+  .transaction-item{column-gap:8px;padding:12px 11px}
+  .transaction-item>strong{font-size:12px}
+  .transaction-item .transaction-edit-button{min-width:56px;min-height:34px;padding:7px 10px;font-size:12px}
+}
