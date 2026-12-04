@@ -2032,11 +2032,11 @@ export default function App() {
                     <label>Jumlah pertemuan dalam bulan tersebut<input type="number" min="1" max="100" step="1" value={sessionCount} onChange={e => setSessionCount(e.target.value)} placeholder="Contoh: 10 atau 15" required /></label>
                     <p className="muted">Untuk MQKU, cukup masukkan total pertemuan dalam satu bulan. Tidak perlu mengisi tanggal satu per satu. Jika direkap ulang untuk kelas dan bulan yang sama, jumlah lama akan diganti.</p>
                   </>}
-                  <button className="primary-action" disabled={mukafaahBusy}>{isAlHaqq ? 'Simpan semua tanggal' : 'Simpan rekap bulanan'}</button>
                   <div className="mukafaah-session-settings">
                     <label>Metode pembayaran mukafaah<SoftSelect value={mukafaahPaymentMethod} onChange={setMukafaahPaymentMethod} options={[{value:'Tunai',label:'Tunai'},{value:'Transfer',label:'Transfer'}]} /></label>
                     <label>Pilih periode mengajar<SoftMonthPicker value={mukafaahMonth} onChange={setMukafaahMonth} /></label>
                   </div>
+                  <button className="primary-action" disabled={mukafaahBusy}>{isAlHaqq ? 'Simpan semua tanggal' : 'Simpan rekap bulanan'}</button>
                 </form>
                 <h4>Rekap mukafaah · Periode mengajar {formatPeriodMonth(mukafaahMonth)}</h4>
                 <div className="teacher-summary collective-payment-panel">
