@@ -1201,6 +1201,9 @@ export default function App() {
   const reportRows = transactions.filter(x =>
     (!reportStart || x.transaction_date >= reportStart) &&
     (!reportEnd || x.transaction_date <= reportEnd)
+  ).sort((a, b) =>
+    String(a.transaction_date || '').localeCompare(String(b.transaction_date || '')) ||
+    String(a.created_at || '').localeCompare(String(b.created_at || ''))
   );
   const reportIncome = sumType(reportRows, 'income');
   const reportExpense = sumType(reportRows, 'expense');
