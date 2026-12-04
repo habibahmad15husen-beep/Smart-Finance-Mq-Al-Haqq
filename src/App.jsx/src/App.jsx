@@ -124,6 +124,13 @@ export default function App() {
   const [teachers, setTeachers] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [teacherSessions, setTeacherSessions] = useState([]);
+  const [teacherSubstitutions, setTeacherSubstitutions] = useState([]);
+  const [subOriginalAssignment, setSubOriginalAssignment] = useState('');
+  const [subTeacher, setSubTeacher] = useState('');
+  const [subMonth, setSubMonth] = useState(today().slice(0,7));
+  const [subCount, setSubCount] = useState('1');
+  const [subDates, setSubDates] = useState([today()]);
+  const [subReason, setSubReason] = useState('Sakit');
   const [teacherName, setTeacherName] = useState('');
   const [teacherPhone, setTeacherPhone] = useState('');
   const [assignmentTeacher, setAssignmentTeacher] = useState('');
@@ -492,16 +499,18 @@ export default function App() {
 
   async function loadMukafaah() {
     if (!selected) return;
-    const [t, a, ss] = await Promise.all([
+    const [t, a, ss, subs] = await Promise.all([
       supabase.from('finance_teachers').select('*').eq('institution_id', selected).order('name'),
       supabase.from('finance_teacher_assignments').select('*').eq('institution_id', selected).order('created_at'),
-      supabase.from('finance_teacher_sessions').select('*').eq('institution_id', selected).order('session_date', { ascending: false })
+      supabase.from('finance_teacher_sessions').select('*').eq('institution_id', selected).order('session_date', { ascending: false }),
+      supabase.from('finance_teacher_substitutions').select('*').eq('institution_id', selected).order('created_at', { ascending: false })
     ]);
-    const err = t.error || a.error || ss.error;
+    const err = t.error || a.error || ss.error || subs.error;
     if (err) { setError('Data mukafaah: ' + err.message); return; }
     setTeachers(t.data || []);
     setAssignments(a.data || []);
     setTeacherSessions(ss.data || []);
+    setTeacherSubstitutions(subs.data || []);
     const p = await supabase.from('finance_teacher_payments').select('*').eq('institution_id', selected).order('period_month', { ascending: false });
     if (p.error) { setError('Riwayat pembayaran: ' + p.error.message); return; }
     setTeacherPayments(p.data || []);
@@ -646,6 +655,66 @@ export default function App() {
       else { setSuccess(dates.length + ' tanggal pertemuan berhasil dicatat.'); setSessionDates([today()]); await loadMukafaah(); }
     }
     setMukafaahBusy(false);
+  }
+
+  async function saveTeacherSubstitution(e) {
+    e.preventDefault();
+    const original = assignments.find(a => a.id === subOriginalAssignment);
+    const substitute = teachers.find(t => t.id === subTeacher && t.active);
+    if (!original || !substitute) { setError('Pilih kelas asal dan guru pengganti yang aktif.'); return; }
+    if (original.teacher_id === substitute.id) { setError('Guru pengganti harus berbeda dari guru utama.'); return; }
+    if (!subReason.trim()) { setError('Masukkan alasan pergantian.'); return; }
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const period = (isAlHaqq ? (subDates.filter(Boolean).sort()[0] || today()).slice(0,7) : subMonth);
+    const start = period + '-01';
+    const [yy, mm] = period.split('-').map(Number);
+    const end = new Date(yy, mm, 0).toISOString().slice(0,10);
+    let sessions = [];
+    const query = supabase.from('finance_teacher_sessions').select('*').eq('institution_id',selected).eq('assignment_id',original.id).eq('status','completed').gte('session_date',start).lte('session_date',end).order('session_date');
+    const found = await query;
+    if (found.error) { setError('Gagal memeriksa pertemuan: '+found.error.message); setMukafaahBusy(false); return; }
+    if (isAlHaqq) {
+      const dates = [...new Set(subDates.filter(Boolean))].sort();
+      if (!dates.length) { setError('Pilih minimal satu tanggal pengganti.'); setMukafaahBusy(false); return; }
+      for (const date of dates) {
+        const row = (found.data || []).find(x => x.session_date === date && !sessions.some(y => y.id === x.id));
+        if (!row) { setError('Tidak ditemukan pertemuan guru utama pada tanggal '+date+'. Catat dahulu pertemuan regulernya, lalu alihkan.'); setMukafaahBusy(false); return; }
+        sessions.push(row);
+      }
+    } else {
+      const count = Number(subCount);
+      if (!Number.isInteger(count) || count < 1 || count > 100) { setError('Jumlah pertemuan harus antara 1 sampai 100.'); setMukafaahBusy(false); return; }
+      sessions = (found.data || []).slice(0,count);
+      if (sessions.length !== count) { setError('Pertemuan tercatat untuk kelas ini pada '+period+' hanya '+sessions.length+'. Jumlah pengalihan tidak boleh melebihi pertemuan yang tercatat.'); setMukafaahBusy(false); return; }
+    }
+    let replacement = assignments.find(a => a.teacher_id === substitute.id && a.class_level === original.class_level && a.class_type === original.class_type && Number(a.duration_minutes) === Number(original.duration_minutes) && Number(a.rate_amount) === Number(original.rate_amount));
+    let createdAssignment = false;
+    if (!replacement) {
+      const {data,error} = await supabase.from('finance_teacher_assignments').insert({
+        institution_id:selected, teacher_id:substitute.id, class_level:original.class_level,
+        class_type:original.class_type, duration_minutes:original.duration_minutes,
+        rate_amount:original.rate_amount, active:true
+      }).select().single();
+      if (error) { setError('Gagal menyiapkan penugasan guru pengganti: '+error.message); setMukafaahBusy(false); return; }
+      replacement=data; createdAssignment=true;
+    }
+    const dates = sessions.map(x=>x.session_date);
+    const {data:subRow,error:subError} = await supabase.from('finance_teacher_substitutions').insert({
+      institution_id:selected, original_assignment_id:original.id, substitute_assignment_id:replacement.id,
+      period_month:start, sessions_count:sessions.length, session_dates:dates, reason:subReason.trim()
+    }).select().single();
+    if (subError) {
+      if (createdAssignment) await supabase.from('finance_teacher_assignments').delete().eq('id',replacement.id).eq('institution_id',selected);
+      setError('Gagal menyimpan riwayat penggantian: '+subError.message); setMukafaahBusy(false); return;
+    }
+    const {error:updateError} = await supabase.from('finance_teacher_sessions').update({assignment_id:replacement.id}).in('id',sessions.map(x=>x.id)).eq('institution_id',selected);
+    if (updateError) {
+      await supabase.from('finance_teacher_substitutions').delete().eq('id',subRow.id).eq('institution_id',selected);
+      setError('Riwayat tersimpan tetapi pemindahan pertemuan gagal: '+updateError.message+'. Silakan ulangi setelah memeriksa data.'); setMukafaahBusy(false); return;
+    }
+    setSuccess('Berhasil mengalihkan '+sessions.length+' pertemuan. Honor 100% masuk ke '+substitute.name+'; guru utama tidak menerima honor untuk pertemuan tersebut.');
+    setSubTeacher(''); setSubReason('Sakit'); setSubCount('1'); setSubDates([today()]);
+    await loadMukafaah(); setMukafaahBusy(false);
   }
 
   async function updateTeacherSessionDate(id, date) {
@@ -1939,6 +2008,17 @@ export default function App() {
                     </section>;
                   })}
                 </div>
+                <h4>Guru pengganti · Alihkan honor 100%</h4>
+                <p className="muted">Pertemuan yang dialihkan akan dikeluarkan dari rekap guru utama dan dihitung penuh untuk guru pengganti. Guru pengganti otomatis mendapat penugasan dengan tarif dan durasi kelas asal.</p>
+                <form className="category-form" onSubmit={saveTeacherSubstitution}>
+                  <label>Kelas / guru utama<SoftSelect value={subOriginalAssignment} onChange={setSubOriginalAssignment} placeholder="Pilih kelas dan guru utama" required groups={assignments.filter(a => a.active).map(a => ({label:teachers.find(t=>t.id===a.teacher_id)?.name || 'Guru',options:[{value:a.id,label:classVisual(a.class_level,a.class_type).icon+' '+a.class_level+' · '+(a.duration_minutes||'-')+' menit'}]}))} /></label>
+                  <label>Guru pengganti<SoftSelect value={subTeacher} onChange={setSubTeacher} placeholder="Pilih guru pengganti" required options={teachers.filter(t=>t.active && t.id !== assignments.find(a=>a.id===subOriginalAssignment)?.teacher_id).map(t=>({value:t.id,label:t.name}))} /></label>
+                  {isAlHaqq ? <div className="date-entry-list"><strong>Tanggal pertemuan yang digantikan</strong>{subDates.map((date,index)=><div className="date-entry-row" key={index}><input type="date" aria-label={'Tanggal penggantian '+(index+1)} value={date} onChange={e=>setSubDates(old=>old.map((v,i)=>i===index?e.target.value:v))} required/><button type="button" onClick={()=>setSubDates(old=>old.length>1?old.filter((_,i)=>i!==index):[''])} disabled={subDates.length===1}>Hapus</button></div>)}<button type="button" className="secondary-action" onClick={()=>setSubDates(old=>[...old,today()])}>+ Tambah tanggal</button></div> : <><label>Bulan pertemuan<SoftMonthPicker value={subMonth} onChange={setSubMonth}/></label><label>Jumlah pertemuan dialihkan<input type="number" min="1" max="100" value={subCount} onChange={e=>setSubCount(e.target.value)} required/></label></>}
+                  <label>Alasan pergantian<SoftSelect value={subReason} onChange={setSubReason} options={['Sakit','Cuti / izin','Urusan keluarga','Tugas lain','Lainnya'].map(x=>({value:x,label:x}))}/></label>
+                  <button className="primary-action" disabled={mukafaahBusy}>{mukafaahBusy?'Memproses...':'Simpan penggantian & alihkan honor'}</button>
+                </form>
+                <h4>Riwayat guru pengganti · {formatPeriodMonth(mukafaahMonth)}</h4>
+                {teacherSubstitutions.filter(x=>x.period_month===mukafaahMonth+'-01').length ? teacherSubstitutions.filter(x=>x.period_month===mukafaahMonth+'-01').map(x=>{const oa=assignments.find(a=>a.id===x.original_assignment_id);const ra=assignments.find(a=>a.id===x.substitute_assignment_id);return <div className="teacher-summary" key={x.id}><div className="teacher-summary-head"><strong>{teachers.find(t=>t.id===oa?.teacher_id)?.name||'Guru utama'} → {teachers.find(t=>t.id===ra?.teacher_id)?.name||'Guru pengganti'}</strong><strong>{x.sessions_count} pertemuan</strong></div><small>{oa?.class_level||'Kelas'} · {x.reason} · Honor dialihkan 100%</small><small>{(x.session_dates||[]).map(formatDateId).join(', ')}</small></div>}) : <p className="muted">Belum ada pergantian pada periode ini.</p>}
                 <h4>Catat pertemuan terlaksana</h4>
                 <form className="category-form" onSubmit={saveTeacherSession}>
                   <label>Penugasan guru<SoftSelect value={sessionAssignment} onChange={setSessionAssignment} placeholder="Pilih nama guru, lalu kelas" required groups={teachers.filter(t => t.active && activeAssignments.some(a => a.teacher_id === t.id)).map(t => ({label:t.name,options:activeAssignments.filter(a => a.teacher_id === t.id).map(a => ({value:a.id,label:classVisual(a.class_level,a.class_type).icon + ' ' + a.class_level + ' (' + (a.duration_minutes || '-') + ' menit)'}))}))} /></label>
