@@ -1232,8 +1232,10 @@ export default function App() {
     setTimeout(cleanup, 1500);
   }
 
-  async function printFinanceReport() {
+  async function printFinanceReport(previewOnly = false) {
     setError(''); setSuccess('');
+    const previewWindow = previewOnly ? window.open('', '_blank') : null;
+    if (previewOnly && !previewWindow) { setError('Izinkan pop-up browser untuk melihat laporan PDF.'); return; }
     try {
       const { jsPDF } = await import('jspdf');
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -1445,9 +1447,16 @@ export default function App() {
       }
 
       const filename = 'Laporan-Keuangan-' + (institution?.code || 'lembaga') + '-' + (reportStart || 'awal') + '-sd-' + (reportEnd || 'akhir') + '.pdf';
-      pdf.save(filename);
-      setSuccess('File PDF laporan keuangan berhasil dibuat dan diunduh.');
+      if (previewOnly) {
+        const pdfUrl = pdf.output('bloburl');
+        previewWindow.location.href = pdfUrl;
+        setSuccess('Laporan PDF berhasil dibuka.');
+      } else {
+        pdf.save(filename);
+        setSuccess('File PDF laporan keuangan berhasil dibuat dan diunduh.');
+      }
     } catch (e) {
+      if (previewWindow && !previewWindow.closed) previewWindow.close();
       setError('Gagal membuat PDF: ' + (e?.message || 'Silakan coba kembali.'));
     }
   }
@@ -2084,7 +2093,7 @@ export default function App() {
                   <article><span>Saldo akhir</span><strong>{money(reportClosingBalance)}</strong></article>
                 </div>
                 <p className="muted">Jumlah transaksi dalam rentang: {reportRows.length}. Saldo awal periode sudah memperhitungkan seluruh transaksi sebelum tanggal mulai.</p>
-                <div className="report-actions"><button className="primary-action" onClick={exportCsv}>Unduh laporan Excel (CSV)</button><button type="button" className="secondary-action" onClick={printFinanceReport}>Unduh PDF</button></div>
+                <div className="report-actions"><button className="primary-action" onClick={exportCsv}>Unduh laporan Excel (CSV)</button><button type="button" className="secondary-action" onClick={() => printFinanceReport(true)}>Lihat laporan PDF</button><button type="button" className="secondary-action" onClick={() => printFinanceReport(false)}>Unduh PDF</button></div>
                 <h4 className="report-detail-title">Rincian Transaksi</h4>
                 {reportRows.length ? <div className="comparison-table-wrap report-detail-wrap">
                   <table className="comparison-table report-detail-table">
