@@ -138,6 +138,7 @@ export default function App() {
   const [assignmentType, setAssignmentType] = useState('regular');
   const [assignmentDuration, setAssignmentDuration] = useState('60');
   const [assignmentRate, setAssignmentRate] = useState('');
+  const [assignmentScheduleType, setAssignmentScheduleType] = useState('');
   const [editingAssignmentId, setEditingAssignmentId] = useState('');
   const [expandedAssignmentTeacher, setExpandedAssignmentTeacher] = useState('');
   const [sessionAssignment, setSessionAssignment] = useState('');
@@ -586,7 +587,18 @@ export default function App() {
     setAssignmentLevel(assignment.class_level);
     setAssignmentDuration(String(assignment.duration_minutes || 60));
     setAssignmentRate(String(assignment.rate_amount));
+    setAssignmentScheduleType(assignment.schedule_type || '');
     document.querySelectorAll('.category-form')[1]?.scrollIntoView({behavior:'smooth'});
+  }
+
+  async function saveAssignmentSchedule(assignment, scheduleType) {
+    setMukafaahBusy(true); setError(''); setSuccess('');
+    const {error} = await supabase.from('finance_teacher_assignments')
+      .update({schedule_type:scheduleType || null})
+      .eq('id',assignment.id).eq('institution_id',selected);
+    if (error) setError('Gagal memperbarui waktu kelas: '+error.message);
+    else { setSuccess('Waktu kelas '+assignment.class_level+' berhasil diperbarui.'); await loadMukafaah(); }
+    setMukafaahBusy(false);
   }
 
   async function removeAssignment(assignment) {
@@ -604,8 +616,8 @@ export default function App() {
   async function saveAssignment(e) {
     e.preventDefault();
     const rate = Number(assignmentRate);
-    if (!assignmentTeacher || !assignmentLevel || !rate || rate <= 0) {
-      setError('Lengkapi guru, level kelas, dan nominal mukafaah.'); return;
+    if (!assignmentTeacher || !assignmentLevel || !rate || rate <= 0 || (!isAlHaqq && !assignmentScheduleType)) {
+      setError(isAlHaqq ? 'Lengkapi guru, level kelas, dan nominal mukafaah.' : 'Lengkapi guru, level kelas, waktu Weekday/Weekend, dan nominal mukafaah.'); return;
     }
     if (assignmentType !== 'regular' && (rate < 50000 || rate > 150000)) {
       setError('Tarif nonreguler/semi privat harus Rp50.000–Rp150.000 per pertemuan.'); return;
@@ -615,7 +627,8 @@ export default function App() {
     const payload = {
       institution_id: selected, teacher_id: assignmentTeacher,
       class_level: assignmentLevel, class_type: assignmentType,
-      duration_minutes: duration, rate_amount: rate, active: true
+      duration_minutes: duration, rate_amount: rate, active: true,
+      schedule_type: isAlHaqq ? null : (assignmentScheduleType || null)
     };
     const result = editingAssignmentId
       ? await supabase.from('finance_teacher_assignments').update(payload).eq('id',editingAssignmentId).eq('institution_id',selected)
@@ -693,7 +706,7 @@ export default function App() {
       const {data,error} = await supabase.from('finance_teacher_assignments').insert({
         institution_id:selected, teacher_id:substitute.id, class_level:original.class_level,
         class_type:original.class_type, duration_minutes:original.duration_minutes,
-        rate_amount:original.rate_amount, active:true
+        rate_amount:original.rate_amount, schedule_type:original.schedule_type || null, active:true
       }).select().single();
       if (error) { setError('Gagal menyiapkan penugasan guru pengganti: '+error.message); setMukafaahBusy(false); return; }
       replacement=data; createdAssignment=true;
@@ -1994,10 +2007,11 @@ export default function App() {
                   <label>Jenis kelas<SoftSelect value={assignmentType} onChange={type => { setAssignmentType(type); const level = type === 'regular' ? '' : (type === 'semi_private' ? 'Semi Privat' : 'Nonreguler'); setAssignmentLevel(level); setAssignmentRate(''); }} options={[{value:'regular',label:'📚 Reguler'},{value:'non_regular',label:'✨ Nonreguler'},{value:'semi_private',label:'👥 Semi privat'}]} /></label>
                   <label>Level kelas<SoftSelect value={assignmentLevel} onChange={v => { setAssignmentLevel(v); updateAssignmentRate(v, assignmentType, assignmentDuration); }} placeholder="Pilih level" required options={(assignmentType === 'regular' ? levelOptions : [assignmentLevel]).map(x => ({value:x,label:x}))} /></label>
                   <label>Durasi<SoftSelect value={assignmentDuration} onChange={v => { setAssignmentDuration(v); updateAssignmentRate(assignmentLevel, assignmentType, v); }} options={[{value:'30',label:'30 menit'},{value:'60',label:'60 menit'},{value:'90',label:'90 menit'},{value:'120',label:'120 menit'}]} /></label>
+                   {!isAlHaqq && <label>Waktu kelas<SoftSelect value={assignmentScheduleType} onChange={setAssignmentScheduleType} placeholder="Pilih Weekday atau Weekend" required options={[{value:'Weekday',label:'Weekday (Senin–Jumat)'},{value:'Weekend',label:'Weekend (Sabtu–Ahad)'}]} /></label>}
                   <label>Nominal per pertemuan (Rp)<input type="text" inputMode="numeric" value={formatRupiahInput(assignmentRate)} onChange={e => setAssignmentRate(rupiahDigits(e.target.value))} placeholder={assignmentType === 'regular' ? 'Otomatis sesuai level dan durasi' : 'Masukkan nominal kesepakatan'} required /></label>
                   <p className="muted">{isAlHaqq ? 'Al Haqq reguler: 30 menit Rp25.000; 60 menit Rp50.000; 90 menit Rp75.000; 120 menit Rp100.000.' : 'MQKU: Iqro/Pra Quran/Qiroatul Quran/Pra Tahfizh Rp50.000; Tahfizh 90 menit Rp70.000; 120 menit Rp93.000.'} Nonreguler/semi privat: Rp50.000–Rp150.000.</p>
                   <button className="primary-action" disabled={mukafaahBusy}>{editingAssignmentId ? 'Simpan perubahan penugasan' : 'Simpan penugasan'}</button>
-                  {editingAssignmentId && <button type="button" className="secondary-action" onClick={() => { setEditingAssignmentId(''); setAssignmentRate(''); setAssignmentLevel(''); }}>Batal edit</button>}
+                  {editingAssignmentId && <button type="button" className="secondary-action" onClick={() => { setEditingAssignmentId(''); setAssignmentRate(''); setAssignmentLevel(''); setAssignmentScheduleType(''); }}>Batal edit</button>}
                 </form>
                 <h4>Daftar penugasan kelas</h4>
                 <p className="muted">Pilih nama guru untuk melihat seluruh level kelas yang diajar.</p>
@@ -2013,8 +2027,8 @@ export default function App() {
                       </button>
                       {expanded && <div className="assignment-teacher-details">
                         {ownAssignments.map(a => <div className="teacher-admin-row" key={a.id}>
-                          <div><strong><span className="class-type-icon">{classVisual(a.class_level,a.class_type).icon}</span> {a.class_level}</strong><small>{classVisual(a.class_level,a.class_type).label} · {a.duration_minutes || '-'} menit · {money(a.rate_amount)} / pertemuan · {a.active ? 'Aktif' : 'Nonaktif'}</small></div>
-                          <div className="teacher-admin-actions">{!teacherSessions.some(x => x.assignment_id === a.id) && a.active && <button type="button" onClick={() => startEditAssignment(a)} disabled={mukafaahBusy}>Edit</button>}<button type="button" onClick={() => removeAssignment(a)} disabled={mukafaahBusy}>{a.active ? 'Hapus / Off' : 'Hapus'}</button></div>
+                          <div><strong><span className="class-type-icon">{classVisual(a.class_level,a.class_type).icon}</span> {a.class_level}</strong><small>{classVisual(a.class_level,a.class_type).label} · {a.duration_minutes || '-'} menit{!isAlHaqq ? ' · ' + (a.schedule_type || 'Waktu belum diatur') : ''} · {money(a.rate_amount)} / pertemuan · {a.active ? 'Aktif' : 'Nonaktif'}</small></div>
+                          <div className="teacher-admin-actions">{!isAlHaqq && <SoftSelect value={a.schedule_type || ''} onChange={v => saveAssignmentSchedule(a,v)} placeholder="Weekday / Weekend" options={[{value:'Weekday',label:'Weekday'},{value:'Weekend',label:'Weekend'}]} />} {!teacherSessions.some(x => x.assignment_id === a.id) && a.active && <button type="button" onClick={() => startEditAssignment(a)} disabled={mukafaahBusy}>Edit</button>}<button type="button" onClick={() => removeAssignment(a)} disabled={mukafaahBusy}>{a.active ? 'Hapus / Off' : 'Hapus'}</button></div>
                         </div>)}
                       </div>}
                     </section>;
