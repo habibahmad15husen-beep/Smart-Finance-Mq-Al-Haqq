@@ -1372,3 +1372,30 @@ body:has(.login-page){position:fixed;inset:0}
     min-width:44px;min-height:27px!important;height:27px;padding:4px 8px!important;font-size:10px
   }
 }
+
+
+/* Pengaturan catatan pertemuan dalam satu kartu */
+.mukafaah-session-settings{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:12px;
+  margin-top:4px;
+  padding:14px;
+  border:1px solid #e2ebe4;
+  border-radius:12px;
+  background:#f0f6f1;
+}
+.mukafaah-session-settings label{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  min-width:0;
+  color:#52675a;
+  font-size:13px;
+  font-weight:700;
+}
+.mukafaah-session-settings .soft-month-picker,
+.mukafaah-session-settings .soft-select{width:100%;min-width:0}
+@media(min-width:520px){
+  .mukafaah-session-settings{grid-template-columns:1fr 1fr;align-items:start}
+}
