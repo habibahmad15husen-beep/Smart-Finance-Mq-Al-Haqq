@@ -1374,16 +1374,17 @@ body:has(.login-page){position:fixed;inset:0}
 }
 
 
-/* Pengaturan catatan pertemuan dalam satu kartu */
+/* Pengaturan pembayaran dan periode menyatu dengan kartu catatan pertemuan */
 .mukafaah-session-settings{
   display:grid;
   grid-template-columns:1fr;
-  gap:12px;
-  margin-top:4px;
-  padding:14px;
-  border:1px solid #e2ebe4;
-  border-radius:12px;
-  background:#f0f6f1;
+  gap:16px;
+  margin-top:2px;
+  padding:16px 0 2px;
+  border:0;
+  border-top:1px solid #e2ebe4;
+  border-radius:0;
+  background:transparent;
 }
 .mukafaah-session-settings label{
   display:flex;
