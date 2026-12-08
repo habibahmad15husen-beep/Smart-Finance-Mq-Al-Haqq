@@ -56,8 +56,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const requiredSubjects=levelKey.includes('iqra')?subjectMap.iqra:levelKey.includes('praalquran')?subjectMap.praalquran:levelKey.includes('qiraatulquran')?subjectMap.qiraatulquran:levelKey.includes('pratahfizh')?subjectMap.pratahfizh:levelKey.includes('tahfizh')?subjectMap.tahfizh:[];
   const allowedRubrics=rubrics.filter(r=>requiredSubjects.includes(r.title));
   const levelName=selectedClass?.level||'';
-  const curriculumForForm=curriculumItems.filter(x=>x.period_id===evalForm.period_id && x.level===levelName && x.subject===selectedRubric?.title);
   const selectedRubric = rubrics.find(x => x.id === evalForm.rubric_id);
+  const curriculumForForm=curriculumItems.filter(x=>x.period_id===evalForm.period_id && x.level===levelName && x.subject===selectedRubric?.title);
   const activeCriteria = useMemo(() => criteria.filter(x => x.rubric_id === evalForm.rubric_id).sort((a,b) => a.sort_order-b.sort_order), [criteria, evalForm.rubric_id]);
   const academicScore = activeCriteria.length ? activeCriteria.reduce((sum,c) => sum + Number(scores[c.id] ?? 0) * Number(c.weight) / 100, 0) : 0;
   const attendance = pct(evalForm.meetings_present, evalForm.meetings_total);
