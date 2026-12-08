@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { supabase } from '../supabase.js/src/supabase.js';
+import { supabase } from './supabase.js/src/supabase.js';
 import AcademicModule from './AcademicModule.jsx';
 
 const MQKU_ID = '3f70fd18-b970-4812-8e3a-6a0962504522';
