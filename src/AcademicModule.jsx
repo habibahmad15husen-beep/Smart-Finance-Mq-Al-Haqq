@@ -160,7 +160,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     </div>
     {error && <div role="alert" style={{ ...panel, marginTop: 12, borderColor: '#edc9c5', color: '#a33b32' }}>{error}</div>}
     {notice && <div role="status" style={{ ...panel, marginTop: 12, borderColor: '#cfe2d2', color: '#276443' }}>{notice}</div>}
-    <div style={{ display: 'flex', gap: 7, overflowX: 'auto', padding: '12px 0' }}>{tabs.map(([key,title]) => <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn), whiteSpace:'nowrap', fontSize:12 }}>{title}</button>)}</div>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, padding: '12px 0', alignItems: 'stretch' }}>{tabs.map(([key,title]) => <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn), flex: '1 1 auto', minWidth: 0, whiteSpace:'normal', fontSize:12, lineHeight:1.3 }}>{title}</button>)}</div>
 
     {tab==='students' && <div style={panel}>
       <h3 style={{ marginTop:0 }}>Tambah data santri</h3>
