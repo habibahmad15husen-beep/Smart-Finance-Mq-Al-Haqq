@@ -1682,10 +1682,10 @@ export default function App() {
               <button className={activePage === 'analysis' ? 'active' : ''} onClick={() => setActivePage('analysis')}><BarChart3 size={19} strokeWidth={2.2} /><span>Analisis</span></button>
               <button className={activePage === 'reports' ? 'active' : ''} onClick={() => setActivePage('reports')}><FileText size={19} strokeWidth={2.2} /><span>Laporan</span></button>
               <button className={activePage === 'mukafaah' ? 'active' : ''} onClick={() => { setActivePage('mukafaah'); loadMukafaah(); }}><GraduationCap size={19} strokeWidth={2.2} /><span>Mukafaah</span></button>
-              {!isAlHaqq && <button className={activePage === 'academic' ? 'active' : ''} onClick={() => setActivePage('academic')}><GraduationCap size={19} strokeWidth={2.2} /><span>Akademik MQKU</span></button>}
+              {institution?.id === '3f70fd18-b970-4812-8e3a-6a0962504522' && <button className={activePage === 'academic' ? 'active' : ''} onClick={() => setActivePage('academic')}><GraduationCap size={19} strokeWidth={2.2} /><span>Akademik MQKU</span></button>}
             </nav>
 
-            {activePage === 'academic' && !isAlHaqq && <AcademicModule supabase={supabase} institutionId={selected} institutionName={institution?.name || 'Markaz Quran Khairu Ummah'} />}
+            {activePage === 'academic' && institution?.id === '3f70fd18-b970-4812-8e3a-6a0962504522' && <AcademicModule supabase={supabase} institutionId={selected} institutionName={institution?.name || 'Markaz Quran Khairu Ummah'} />}
             {activePage === 'dashboard' && <>
             <section className="opening-balance-card">
               <div>
