@@ -146,7 +146,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function editEvaluation(item) {
     const { data: scoreRows, error: scoreError } = await supabase.from('academic_scores').select('*').eq('evaluation_id', item.id);
     if (scoreError) { setError(scoreError.message); return; }
-    const rubricId = scoreRows?.[0]?.rubric_id || '';
+    const rubricId = item.rubric_id || scoreRows?.[0]?.rubric_id || '';
     setEditingEvaluation(item);
     setEvalForm({ student_id: item.student_id, period_id: item.period_id, rubric_id: rubricId, iqra_jilid:item.iqra_jilid||'', iqra_page_start:item.iqra_page_start||'', iqra_page_end:item.iqra_page_end||'', memorization_target:item.memorization_target||'', memorization_progress:item.memorization_progress||'', assessment_date: item.assessment_date });
     setScores(Object.fromEntries((scoreRows || []).map(x => [x.criterion_id, x.score])));
@@ -246,7 +246,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <h3 style={{marginTop:0}}>Input nilai materi santri</h3>
       {editingEvaluation && <p style={{color:'#9a6e26',fontSize:12}}>Mode edit evaluasi. Simpan akan memperbarui nilai yang ada.</p>}
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
-        <label><span style={labelStyle}>Santri *</span><select style={fieldStyle} required value={evalForm.student_id} onChange={e=>setEvalForm({...evalForm,student_id:e.target.value})}><option value="">Pilih santri</option>{students.map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
+        <label><span style={labelStyle}>Santri *</span><select style={fieldStyle} required value={evalForm.student_id} onChange={e=>{setEvalForm({...evalForm,student_id:e.target.value,rubric_id:''});setScores({});setEditingEvaluation(null);}}><option value="">Pilih santri</option>{students.map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
         <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} required value={evalForm.period_id} onChange={e=>setEvalForm({...evalForm,period_id:e.target.value})}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label><span style={labelStyle}>Materi wajib *</span><select style={fieldStyle} required value={evalForm.rubric_id} onChange={e=>{const rubricId=e.target.value;setEvalForm({...evalForm,rubric_id:rubricId});setScores(Object.fromEntries(criteria.filter(c=>c.rubric_id===rubricId).map(c=>[c.id,80])));setEditingEvaluation(null);}}><option value="">Pilih materi</option>{allowedRubrics.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
         <label><span style={labelStyle}>Tanggal evaluasi</span><input style={fieldStyle} type="date" value={evalForm.assessment_date} onChange={e=>setEvalForm({...evalForm,assessment_date:e.target.value})}/></label>
