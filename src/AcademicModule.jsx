@@ -25,6 +25,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [rubrics, setRubrics] = useState([]);
   const [criteria, setCriteria] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [teacherUserId, setTeacherUserId] = useState('');
+  const [assignmentClassId, setAssignmentClassId] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -49,7 +52,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_periods').select('*').eq('institution_id', institutionId).order('start_date', { ascending: false }),
       supabase.from('academic_rubrics').select('*').eq('institution_id', institutionId).eq('active', true).order('title'),
       supabase.from('academic_rubric_criteria').select('*').eq('institution_id', institutionId).order('sort_order'),
-      supabase.from('academic_evaluations').select('*, academic_students(full_name), academic_periods(name)').eq('institution_id', institutionId).order('assessment_date', { ascending: false })
+      supabase.from('academic_evaluations').select('*, academic_students(full_name), academic_periods(name)').eq('institution_id', institutionId).order('assessment_date', { ascending: false }),
+      supabase.from('academic_class_assignments').select('*').eq('institution_id', institutionId).order('created_at', { ascending: false })
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -59,6 +63,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setRubrics(tasks[3].data || []);
     setCriteria(tasks[4].data || []);
     setEvaluations(tasks[5].data || []);
+    setAssignments(tasks[6].data || []);
   }
 
   useEffect(() => { loadAll(); }, [institutionId]);
@@ -152,7 +157,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   const tabs = isTeacher
     ? [['students','Santri Binaan'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor']]
-    : [['students','Data Santri'],['classes','Kelas'],['periods','Periode'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor']];
+    : [['students','Data Santri'],['classes','Kelas'],['periods','Periode'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor'],['assignments','Akun & Penugasan']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     <div style={{ ...panel, background: 'linear-gradient(120deg,#f4faf4,#fff)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -179,6 +184,17 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr><th style={{textAlign:'left',padding:9}}>Nama</th><th style={{textAlign:'left',padding:9}}>Kelas</th><th style={{textAlign:'left',padding:9}}>Wali</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.full_name}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{classes.find(c=>c.id===s.class_id)?.name || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.guardian_name || '-'}</td></tr>)}</tbody></table></div>
     </div>}
 
+    {tab==='assignments' && !isTeacher && <div style={panel}>
+      <h3 style={{marginTop:0}}>Akun guru & penugasan kelas</h3>
+      <p style={{fontSize:13,color:'#68796d'}}>Buat akun guru terlebih dahulu di Supabase Authentication. Salin User UID guru, lalu daftarkan dan pilih kelas yang diampu. Guru hanya dapat melihat kelas yang ditugaskan.</p>
+      <form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');setNotice('');const uid=teacherUserId.trim();const {error:memberError}=await supabase.from('academic_members').upsert({institution_id:institutionId,user_id:uid,role:'teacher'},{onConflict:'institution_id,user_id'});if(memberError){setError('Gagal mendaftarkan guru: '+memberError.message);setBusy(false);return;}const {error:assignError}=await supabase.from('academic_class_assignments').upsert({institution_id:institutionId,teacher_user_id:uid,class_id:assignmentClassId},{onConflict:'class_id,teacher_user_id'});if(assignError)setError('Akun terdaftar, tetapi penugasan gagal: '+assignError.message);else{setNotice('Akun guru berhasil didaftarkan dan ditugaskan.');setTeacherUserId('');setAssignmentClassId('');await loadAll();}setBusy(false);}} style={{display:'grid',gap:10}}>
+        <label><span style={labelStyle}>User UID guru dari Supabase Auth *</span><input style={fieldStyle} required value={teacherUserId} onChange={e=>setTeacherUserId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"/></label>
+        <label><span style={labelStyle}>Kelas yang ditugaskan *</span><select style={fieldStyle} required value={assignmentClassId} onChange={e=>setAssignmentClassId(e.target.value)}><option value="">Pilih kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <button style={btn} disabled={busy}>Daftarkan & tugaskan guru</button>
+      </form>
+      <h3>Daftar penugasan</h3>
+      {assignments.map(a=><div key={a.id} style={{padding:'10px 0',borderBottom:'1px solid #e8eee9',fontSize:13}}><b>{classes.find(c=>c.id===a.class_id)?.name || 'Kelas tidak ditemukan'}</b><div style={{color:'#68796d',overflowWrap:'anywhere'}}>User UID: {a.teacher_user_id}</div></div>)}
+    </div>}
     {tab==='classes' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Kelola kelas MQKU</h3>
       <form onSubmit={e=>{e.preventDefault();submitRow('academic_classes',classForm,'Kelas berhasil ditambahkan.',()=>setClassForm({name:'',level:'Iqra',teacher_name:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
