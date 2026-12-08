@@ -64,7 +64,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   async function submitRow(table, values, successText, reset) {
     setBusy(true); setError(''); setNotice('');
-    const payload = { ...values, institution_id: institutionId };\n    if (table === 'academic_students') { payload.student_code = payload.student_code?.trim() || null; payload.class_id = payload.class_id || null; }\n    const { error: saveError } = await supabase.from(table).insert(payload);
+    const payload = { ...values, institution_id: institutionId };
+    if (table === 'academic_students') { payload.student_code = payload.student_code?.trim() || null; payload.class_id = payload.class_id || null; }
+    const { error: saveError } = await supabase.from(table).insert(payload);
     if (saveError) setError(saveError.message);
     else { setNotice(successText); reset?.(); await loadAll(); }
     setBusy(false);
