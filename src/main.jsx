@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx/src/App.jsx';
+import AcademicPortal from './AcademicPortal.jsx';
 import './style.css/src/style.css';
 
 // Diagnostic global handlers: catch failures outside React rendering.
@@ -51,7 +52,7 @@ class AppErrorBoundary extends React.Component {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AppErrorBoundary>
-      <App />
+      {window.location.pathname.startsWith('/akademik') ? <AcademicPortal /> : <App />}
     </AppErrorBoundary>
   </React.StrictMode>
 );
