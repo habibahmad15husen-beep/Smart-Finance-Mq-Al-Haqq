@@ -52,7 +52,7 @@ class AppErrorBoundary extends React.Component {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AppErrorBoundary>
-      {window.location.pathname.startsWith('/akademik') ? <AcademicPortal /> : <App />}
+      {(window.location.pathname.startsWith('/akademik') || window.location.pathname.startsWith('/portal-akademik')) ? <AcademicPortal /> : <App />}
     </AppErrorBoundary>
   </React.StrictMode>
 );
