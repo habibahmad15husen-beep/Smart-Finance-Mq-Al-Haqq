@@ -27,6 +27,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [criteria, setCriteria] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
   const [assignments, setAssignments] = useState([]);
+  const [curriculumItems,setCurriculumItems]=useState([]);
+  const [selectedCurriculumItems,setSelectedCurriculumItems]=useState([]);
+  const [curriculumForm,setCurriculumForm]=useState({period_id:'',level:'Iqra',subject:'Doa & Adab',item_title:'',description:''});
   const [teacherUserId, setTeacherUserId] = useState('');
   const [assignmentClassId, setAssignmentClassId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -52,6 +55,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   };
   const requiredSubjects=levelKey.includes('iqra')?subjectMap.iqra:levelKey.includes('praalquran')?subjectMap.praalquran:levelKey.includes('qiraatulquran')?subjectMap.qiraatulquran:levelKey.includes('pratahfizh')?subjectMap.pratahfizh:levelKey.includes('tahfizh')?subjectMap.tahfizh:[];
   const allowedRubrics=rubrics.filter(r=>requiredSubjects.includes(r.title));
+  const levelName=selectedClass?.level||'';
+  const curriculumForForm=curriculumItems.filter(x=>x.period_id===evalForm.period_id && x.level===levelName && x.subject===selectedRubric?.title);
   const selectedRubric = rubrics.find(x => x.id === evalForm.rubric_id);
   const activeCriteria = useMemo(() => criteria.filter(x => x.rubric_id === evalForm.rubric_id).sort((a,b) => a.sort_order-b.sort_order), [criteria, evalForm.rubric_id]);
   const academicScore = activeCriteria.length ? activeCriteria.reduce((sum,c) => sum + Number(scores[c.id] ?? 0) * Number(c.weight) / 100, 0) : 0;
@@ -66,7 +71,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_rubrics').select('*').eq('institution_id', institutionId).eq('active', true).order('title'),
       supabase.from('academic_rubric_criteria').select('*').eq('institution_id', institutionId).order('sort_order'),
       supabase.from('academic_evaluations').select('*, academic_students(full_name), academic_periods(name)').eq('institution_id', institutionId).order('assessment_date', { ascending: false }),
-      supabase.from('academic_class_assignments').select('*').eq('institution_id', institutionId).order('created_at', { ascending: false })
+      supabase.from('academic_class_assignments').select('*').eq('institution_id', institutionId).order('created_at', { ascending: false }),
+      supabase.from('academic_curriculum_items').select('*').eq('institution_id',institutionId).eq('active',true).order('sort_order').order('item_title')
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -77,6 +83,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setCriteria(tasks[4].data || []);
     setEvaluations(tasks[5].data || []);
     setAssignments(tasks[6].data || []);
+    setCurriculumItems(tasks[7].data || []);
   }
 
   useEffect(() => { loadAll(); }, [institutionId]);
@@ -107,12 +114,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       improvement_note: notes.improvement_note || null, next_target: notes.next_target || null,
       updated_at: new Date().toISOString()
     };
-    if (!evaluationId) {
-      const { data: existing, error: lookupError } = await supabase.from('academic_evaluations')
-        .select('id').eq('student_id', evalForm.student_id).eq('period_id', evalForm.period_id).eq('rubric_id',evalForm.rubric_id).maybeSingle();
-      if (lookupError) { setError(lookupError.message); setBusy(false); return; }
-      evaluationId = existing?.id || null;
-    }
     if (evaluationId) {
       const { error: updateError } = await supabase.from('academic_evaluations').update(evaluationPayload)
         .eq('id', evaluationId).eq('institution_id', institutionId);
@@ -135,10 +136,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const { error: scoreError } = await supabase.from('academic_scores').insert(scoreRows);
     if (scoreError) setError(scoreError.message);
     else {
+      const {error:itemDeleteError}=await supabase.from('academic_evaluation_items').delete().eq('evaluation_id',evaluationId);
+      if(itemDeleteError){setError(itemDeleteError.message);setBusy(false);return;}
+      if(selectedCurriculumItems.length){const itemRows=selectedCurriculumItems.map(id=>({institution_id:institutionId,evaluation_id:evaluationId,curriculum_item_id:id,completion_status:'taught'}));const {error:itemInsertError}=await supabase.from('academic_evaluation_items').insert(itemRows);if(itemInsertError){setError(itemInsertError.message);setBusy(false);return;}}
       setNotice('Evaluasi berhasil disimpan. Nilai akhir ' + academicScore.toFixed(2) + ' (' + gradeFor(academicScore) + ').');
       setEditingEvaluation(null);
       setEvalForm({ student_id: '', period_id: periods.find(p => p.active)?.id || '', rubric_id: '', iqra_jilid:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
-      setScores({}); setNotes({}); setTab('evaluations'); await loadAll();
+      setScores({}); setNotes({}); setSelectedCurriculumItems([]); setTab('evaluations'); await loadAll();
     }
     setBusy(false);
   }
@@ -150,6 +154,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setEditingEvaluation(item);
     setEvalForm({ student_id: item.student_id, period_id: item.period_id, rubric_id: rubricId, iqra_jilid:item.iqra_jilid||'', iqra_page_start:item.iqra_page_start||'', iqra_page_end:item.iqra_page_end||'', memorization_target:item.memorization_target||'', memorization_progress:item.memorization_progress||'', assessment_date: item.assessment_date });
     setScores(Object.fromEntries((scoreRows || []).map(x => [x.criterion_id, x.score])));
+    const {data:chosenItems}=await supabase.from('academic_evaluation_items').select('curriculum_item_id').eq('evaluation_id',item.id);
+    setSelectedCurriculumItems((chosenItems||[]).map(x=>x.curriculum_item_id));
     setNotes({ teacher_note: item.teacher_note || '', strengths: item.strengths || '', improvement_note: item.improvement_note || '', next_target: item.next_target || '' });
     setTab('assessment');
   }
@@ -171,7 +177,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   const tabs = isTeacher
     ? [['students','Santri Binaan'],['attendance','Absensi'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor']]
-    : [['students','Data Santri'],['classes','Kelas'],['periods','Periode'],['attendance','Absensi'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor'],['assignments','Akun & Penugasan']];
+    : [['students','Data Santri'],['classes','Kelas'],['periods','Periode'],['attendance','Absensi'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor'],['assignments','Akun & Penugasan'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     <div style={{ ...panel, background: 'linear-gradient(120deg,#f4faf4,#fff)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -231,6 +237,18 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {periods.map(p=><div key={p.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9'}}><b>{p.name}</b><div style={{fontSize:12,color:'#68796d'}}>{p.start_date} s.d. {p.end_date} {p.active?'· Aktif':''}</div></div>)}
     </div>}
 
+    {tab==='curriculum' && !isTeacher && <div style={panel}>
+      <h3 style={{marginTop:0}}>Bank materi semester</h3><p style={{fontSize:13,color:'#718075'}}>Admin mengatur daftar materi per periode dan jenjang. Guru hanya memilih materi yang sudah diajarkan.</p>
+      <form onSubmit={e=>{e.preventDefault();submitRow('academic_curriculum_items',{...curriculumForm,sort_order:curriculumItems.filter(x=>x.period_id===curriculumForm.period_id&&x.level===curriculumForm.level&&x.subject===curriculumForm.subject).length+1},'Materi berhasil ditambahkan.',()=>setCurriculumForm({...curriculumForm,item_title:'',description:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+        <label><span style={labelStyle}>Periode *</span><select required style={fieldStyle} value={curriculumForm.period_id} onChange={e=>setCurriculumForm({...curriculumForm,period_id:e.target.value})}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label><span style={labelStyle}>Jenjang *</span><select style={fieldStyle} value={curriculumForm.level} onChange={e=>setCurriculumForm({...curriculumForm,level:e.target.value})}>{['Iqra','Pra Al-Qur’an','Qira’atul Qur’an','Pra Tahfizh','Tahfizh'].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span style={labelStyle}>Mata pelajaran *</span><select style={fieldStyle} value={curriculumForm.subject} onChange={e=>setCurriculumForm({...curriculumForm,subject:e.target.value})}>{['Bacaan Iqra',"Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab','Tahfizh','Teori Ilmu Tajwid'].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span style={labelStyle}>Nama materi / doa *</span><input required style={fieldStyle} value={curriculumForm.item_title} onChange={e=>setCurriculumForm({...curriculumForm,item_title:e.target.value})} placeholder="Contoh: Doa sebelum belajar"/></label>
+        <label><span style={labelStyle}>Keterangan (opsional)</span><input style={fieldStyle} value={curriculumForm.description} onChange={e=>setCurriculumForm({...curriculumForm,description:e.target.value})}/></label>
+        <button style={{...btn,alignSelf:'end'}} disabled={busy}>Tambah ke bank materi</button>
+      </form>
+      <h4>Daftar materi tersimpan</h4>{curriculumItems.map(x=><div key={x.id} style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',padding:'10px 0',borderBottom:'1px solid #e8eee9'}}><div><b>{x.item_title}</b><div style={{fontSize:12,color:'#718075'}}>{x.level} · {x.subject} · {periods.find(p=>p.id===x.period_id)?.name||''}</div></div><button type="button" style={softBtn} onClick={async()=>{const {error:delError}=await supabase.from('academic_curriculum_items').update({active:false}).eq('id',x.id);if(delError)setError(delError.message);else{setNotice('Materi dinonaktifkan.');await loadAll();}}}>Nonaktifkan</button></div>)}
+    </div>}
     {tab==='attendance' && <form style={panel} onSubmit={async e=>{e.preventDefault();const total=Number(attendanceForm.meetings_total),sum=Number(attendanceForm.meetings_present)+Number(attendanceForm.meetings_excused)+Number(attendanceForm.meetings_sick)+Number(attendanceForm.meetings_absent);if(sum>total){setError('Jumlah hadir, izin, sakit, dan alfa tidak boleh melebihi total pertemuan.');return;}setBusy(true);setError('');const st=students.find(x=>x.id===attendanceForm.student_id);const {error:err}=await supabase.from('academic_attendance_summaries').upsert({...attendanceForm,meetings_total:total,meetings_present:Number(attendanceForm.meetings_present),meetings_excused:Number(attendanceForm.meetings_excused),meetings_sick:Number(attendanceForm.meetings_sick),meetings_absent:Number(attendanceForm.meetings_absent),class_id:st?.class_id||null,institution_id:institutionId,updated_at:new Date().toISOString()},{onConflict:'student_id,period_id'});if(err)setError(err.message);else setNotice('Rekap absensi berhasil disimpan.');setBusy(false);}}>
       <h3 style={{marginTop:0}}>Rekap absensi santri</h3>
       <p style={{fontSize:13,color:'#718075'}}>Absensi dicatat terpisah dari penilaian materi dan akan menjadi bagian pendukung rapor.</p>
@@ -255,7 +273,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {selectedRubric?.title==='Bacaan Iqra' && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:10,marginTop:12}}><label><span style={labelStyle}>Jilid Iqra (1–6) *</span><select required style={fieldStyle} value={evalForm.iqra_jilid||''} onChange={e=>setEvalForm({...evalForm,iqra_jilid:e.target.value})}><option value="">Pilih jilid</option>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label><label><span style={labelStyle}>Halaman mulai *</span><input required type="number" min="1" style={fieldStyle} value={evalForm.iqra_page_start||''} onChange={e=>setEvalForm({...evalForm,iqra_page_start:e.target.value})}/></label><label><span style={labelStyle}>Halaman akhir *</span><input required type="number" min="1" style={fieldStyle} value={evalForm.iqra_page_end||''} onChange={e=>setEvalForm({...evalForm,iqra_page_end:e.target.value})}/></label></div>}
       {(selectedRubric?.title==="Bacaan Al-Qur'an" || selectedRubric?.title==='Hafalan Surah Pendek') && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:10,marginTop:12}}><label><span style={labelStyle}>Surah / Juz / Ayat yang dipelajari atau dihafal</span><input style={fieldStyle} value={evalForm.memorization_target||''} onChange={e=>setEvalForm({...evalForm,memorization_target:e.target.value})} placeholder="Contoh: Al-Baqarah, Juz 1, ayat 1–5"/></label><label><span style={labelStyle}>Capaian bacaan / hafalan</span><input style={fieldStyle} value={evalForm.memorization_progress||''} onChange={e=>setEvalForm({...evalForm,memorization_progress:e.target.value})} placeholder="Contoh: Lancar sampai ayat 5"/></label></div>}
       {selectedRubric?.title==='Tahfizh' && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:10,marginTop:12}}><label><span style={labelStyle}>Target hafalan</span><input style={fieldStyle} value={evalForm.memorization_target||''} onChange={e=>setEvalForm({...evalForm,memorization_target:e.target.value})} placeholder="Surah / juz target"/></label><label><span style={labelStyle}>Capaian hafalan</span><input style={fieldStyle} value={evalForm.memorization_progress||''} onChange={e=>setEvalForm({...evalForm,memorization_progress:e.target.value})} placeholder="Capaian ziyadah / murojaah"/></label></div>}
-      {selectedRubric && <div style={{marginTop:14}}><h4>{selectedRubric.title} · Komponen dan bobot</h4>{activeCriteria.map(c=><div key={c.id} style={{padding:'12px 0',borderBottom:'1px solid #e7eee8'}}>
+      {selectedRubric && <div style={{marginTop:14}}><h4>Daftar materi semester yang sudah diajarkan</h4>{curriculumForForm.length?curriculumForForm.map(x=><label key={x.id} style={{display:'flex',gap:9,alignItems:'center',padding:'8px 0',borderBottom:'1px solid #edf1ed',fontSize:13}}><input type="checkbox" checked={selectedCurriculumItems.includes(x.id)} onChange={e=>setSelectedCurriculumItems(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/><span><b>{x.item_title}</b>{x.description&&<small style={{display:'block',color:'#718075'}}>{x.description}</small>}</span></label>):<p style={{fontSize:13,color:'#a16a31'}}>Admin belum menambahkan daftar materi untuk {levelName} · {selectedRubric.title} pada periode ini.</p>}<h4>{selectedRubric.title} · Komponen dan bobot</h4>{activeCriteria.map(c=><div key={c.id} style={{padding:'12px 0',borderBottom:'1px solid #e7eee8'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:13}}><b>{c.name}</b><b>{c.weight}%</b></div>
         <input aria-label={'Nilai '+c.name} type="range" min="0" max="100" step="1" value={scores[c.id] ?? 80} onChange={e=>setScores({...scores,[c.id]:Number(e.target.value)})} style={{width:'100%',accentColor:'#28734c'}}/>
         <div style={{display:'flex',justifyContent:'space-between',fontSize:12,color:'#66786b'}}><span>Nilai: {scores[c.id] ?? 80}</span><span>{gradeFor(scores[c.id] ?? 80)}</span></div>
