@@ -16,7 +16,8 @@ const softBtn = { ...btn, background: '#edf4ee', color: '#28583d', border: '1px 
 const panel = { background: '#fff', border: '1px solid #e1e9e2', borderRadius: 14, padding: 16, boxShadow: '0 3px 14px rgba(30,70,42,.04)' };
 const labelStyle = { display: 'block', fontSize: 12, color: '#64766a', fontWeight: 700, marginBottom: 6 };
 
-export default function AcademicModule({ supabase, institutionId, institutionName }) {
+export default function AcademicModule({ supabase, institutionId, institutionName, role = 'admin' }) {
+  const isTeacher = role === 'teacher';
   const [tab, setTab] = useState('students');
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
@@ -149,9 +150,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     w.document.write(html); w.document.close();
   }
 
-  const tabs = [
-    ['students','Data Santri'],['classes','Kelas'],['periods','Periode'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor']
-  ];
+  const tabs = isTeacher
+    ? [['students','Santri Binaan'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor']]
+    : [['students','Data Santri'],['classes','Kelas'],['periods','Periode'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     <div style={{ ...panel, background: 'linear-gradient(120deg,#f4faf4,#fff)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -163,7 +164,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, padding: '12px 0', alignItems: 'stretch' }}>{tabs.map(([key,title]) => <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn), flex: '1 1 auto', minWidth: 0, whiteSpace:'normal', fontSize:12, lineHeight:1.3 }}>{title}</button>)}</div>
 
     {tab==='students' && <div style={panel}>
-      <h3 style={{ marginTop:0 }}>Tambah data santri</h3>
+      {!isTeacher && <><h3 style={{ marginTop:0 }}>Tambah data santri</h3>
       <form onSubmit={e=>{e.preventDefault();submitRow('academic_students',studentForm,'Data santri berhasil ditambahkan.',()=>setStudentForm({full_name:'',student_code:'',class_id:'',guardian_name:'',guardian_phone:'',address:''}));}} style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10 }}>
         <label><span style={labelStyle}>Nama lengkap *</span><input style={fieldStyle} required value={studentForm.full_name} onChange={e=>setStudentForm({...studentForm,full_name:e.target.value})}/></label>
         <label><span style={labelStyle}>Kode santri (opsional)</span><input style={fieldStyle} value={studentForm.student_code} onChange={e=>setStudentForm({...studentForm,student_code:e.target.value})}/></label>
@@ -173,11 +174,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <label><span style={labelStyle}>Alamat</span><input style={fieldStyle} value={studentForm.address} onChange={e=>setStudentForm({...studentForm,address:e.target.value})}/></label>
         <button style={{...btn,alignSelf:'end'}} disabled={busy}>Simpan santri</button>
       </form>
-      <h3>Daftar santri · {students.length}</h3>
+      </>}
+      <h3>{isTeacher ? 'Santri binaan' : 'Daftar santri'} · {students.length}</h3>
       <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr><th style={{textAlign:'left',padding:9}}>Nama</th><th style={{textAlign:'left',padding:9}}>Kelas</th><th style={{textAlign:'left',padding:9}}>Wali</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.full_name}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{classes.find(c=>c.id===s.class_id)?.name || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.guardian_name || '-'}</td></tr>)}</tbody></table></div>
     </div>}
 
-    {tab==='classes' && <div style={panel}>
+    {tab==='classes' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Kelola kelas MQKU</h3>
       <form onSubmit={e=>{e.preventDefault();submitRow('academic_classes',classForm,'Kelas berhasil ditambahkan.',()=>setClassForm({name:'',level:'Iqra',teacher_name:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Nama kelas *</span><input style={fieldStyle} required value={classForm.name} onChange={e=>setClassForm({...classForm,name:e.target.value})}/></label>
@@ -188,7 +190,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:10,marginTop:14}}>{classes.map(c=><div key={c.id} style={{...panel,background:'#f9fcf9'}}><b>{c.name}</b><div style={{fontSize:12,color:'#68796d',marginTop:5}}>{c.level} · {c.teacher_name || 'Pengajar belum diatur'}</div></div>)}</div>
     </div>}
 
-    {tab==='periods' && <div style={panel}>
+    {tab==='periods' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Periode penilaian</h3>
       <form onSubmit={e=>{e.preventDefault();submitRow('academic_periods',{...periodForm,active:true},'Periode berhasil dibuat.',()=>{});}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Nama periode</span><input style={fieldStyle} required value={periodForm.name} onChange={e=>setPeriodForm({...periodForm,name:e.target.value})}/></label>
