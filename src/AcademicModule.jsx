@@ -231,6 +231,17 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {periods.map(p=><div key={p.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9'}}><b>{p.name}</b><div style={{fontSize:12,color:'#68796d'}}>{p.start_date} s.d. {p.end_date} {p.active?'· Aktif':''}</div></div>)}
     </div>}
 
+    {tab==='attendance' && <form style={panel} onSubmit={async e=>{e.preventDefault();const total=Number(attendanceForm.meetings_total),sum=Number(attendanceForm.meetings_present)+Number(attendanceForm.meetings_excused)+Number(attendanceForm.meetings_sick)+Number(attendanceForm.meetings_absent);if(sum>total){setError('Jumlah hadir, izin, sakit, dan alfa tidak boleh melebihi total pertemuan.');return;}setBusy(true);setError('');const st=students.find(x=>x.id===attendanceForm.student_id);const {error:err}=await supabase.from('academic_attendance_summaries').upsert({...attendanceForm,meetings_total:total,meetings_present:Number(attendanceForm.meetings_present),meetings_excused:Number(attendanceForm.meetings_excused),meetings_sick:Number(attendanceForm.meetings_sick),meetings_absent:Number(attendanceForm.meetings_absent),class_id:st?.class_id||null,institution_id:institutionId,updated_at:new Date().toISOString()},{onConflict:'student_id,period_id'});if(err)setError(err.message);else setNotice('Rekap absensi berhasil disimpan.');setBusy(false);}}>
+      <h3 style={{marginTop:0}}>Rekap absensi santri</h3>
+      <p style={{fontSize:13,color:'#718075'}}>Absensi dicatat terpisah dari penilaian materi dan akan menjadi bagian pendukung rapor.</p>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+        <label><span style={labelStyle}>Santri *</span><select required style={fieldStyle} value={attendanceForm.student_id} onChange={e=>setAttendanceForm({...attendanceForm,student_id:e.target.value})}><option value="">Pilih santri</option>{students.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+        <label><span style={labelStyle}>Periode *</span><select required style={fieldStyle} value={attendanceForm.period_id} onChange={e=>setAttendanceForm({...attendanceForm,period_id:e.target.value})}><option value="">Pilih periode</option>{periods.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        {['meetings_total','meetings_present','meetings_excused','meetings_sick','meetings_absent'].map((key,i)=><label key={key}><span style={labelStyle}>{['Total pertemuan','Hadir','Izin','Sakit','Alfa'][i]}</span><input type="number" min="0" required style={fieldStyle} value={attendanceForm[key]} onChange={e=>setAttendanceForm({...attendanceForm,[key]:e.target.value})}/></label>)}
+      </div>
+      <div style={{marginTop:12,padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13}}>Persentase hadir: <b>{pct(attendanceForm.meetings_present,attendanceForm.meetings_total)}% · {gradeFor(pct(attendanceForm.meetings_present,attendanceForm.meetings_total))}</b></div>
+      <button style={{...btn,marginTop:12}} disabled={busy}>Simpan absensi</button>
+    </form>}
     {tab==='assessment' && <form style={panel} onSubmit={saveEvaluation}>
       <h3 style={{marginTop:0}}>Input nilai materi santri</h3>
       {editingEvaluation && <p style={{color:'#9a6e26',fontSize:12}}>Mode edit evaluasi. Simpan akan memperbarui nilai yang ada.</p>}
