@@ -34,7 +34,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [studentForm, setStudentForm] = useState({ full_name: '', student_code: '', class_id: '', guardian_name: '', guardian_phone: '', address: '' });
   const [classForm, setClassForm] = useState({ name: '', level: 'Iqra', teacher_name: '' });
   const [periodForm, setPeriodForm] = useState({ name: 'Semester Ganjil 2026/2027', start_date: '2026-07-01', end_date: '2026-12-31' });
-  const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', meetings_total: 0, meetings_present: 0, assessment_date: new Date().toISOString().slice(0,10) });
+  const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', meetings_total: 0, meetings_present: 0, meetings_excused: 0, meetings_sick: 0, meetings_absent: 0, assessment_date: new Date().toISOString().slice(0,10) });
   const [scores, setScores] = useState({});
   const [notes, setNotes] = useState({});
   const [editingEvaluation, setEditingEvaluation] = useState(null);
@@ -81,14 +81,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function saveEvaluation(event) {
     event.preventDefault();
     if (!evalForm.student_id || !evalForm.period_id || !evalForm.rubric_id) { setError('Pilih santri, periode, dan instrumen penilaian.'); return; }
-    if (Number(evalForm.meetings_present) > Number(evalForm.meetings_total)) { setError('Jumlah hadir tidak boleh melebihi total pertemuan.'); return; }
+    if (Number(evalForm.meetings_present) + Number(evalForm.meetings_excused) + Number(evalForm.meetings_sick) + Number(evalForm.meetings_absent) > Number(evalForm.meetings_total)) { setError('Jumlah hadir, izin, sakit, dan alfa tidak boleh melebihi total pertemuan.'); return; }
     if (!activeCriteria.length || activeCriteria.some(c => scores[c.id] === undefined || scores[c.id] === '')) { setError('Isi seluruh komponen penilaian terlebih dahulu.'); return; }
     const student = students.find(x => x.id === evalForm.student_id);
     setBusy(true); setError(''); setNotice('');
     let evaluationId = editingEvaluation?.id;
     const evaluationPayload = {
       class_id: student?.class_id || null, assessment_date: evalForm.assessment_date,
-      meetings_total: Number(evalForm.meetings_total), meetings_present: Number(evalForm.meetings_present),
+      meetings_total: Number(evalForm.meetings_total), meetings_present: Number(evalForm.meetings_present), meetings_excused: Number(evalForm.meetings_excused), meetings_sick: Number(evalForm.meetings_sick), meetings_absent: Number(evalForm.meetings_absent),
       teacher_note: notes.teacher_note || null, strengths: notes.strengths || null,
       improvement_note: notes.improvement_note || null, next_target: notes.next_target || null,
       updated_at: new Date().toISOString()
@@ -123,7 +123,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     else {
       setNotice('Evaluasi berhasil disimpan. Nilai akhir ' + academicScore.toFixed(2) + ' (' + gradeFor(academicScore) + ').');
       setEditingEvaluation(null);
-      setEvalForm({ student_id: '', period_id: periods.find(p => p.active)?.id || '', rubric_id: '', meetings_total: 0, meetings_present: 0, assessment_date: new Date().toISOString().slice(0,10) });
+      setEvalForm({ student_id: '', period_id: periods.find(p => p.active)?.id || '', rubric_id: '', meetings_total: 0, meetings_present: 0, meetings_excused: 0, meetings_sick: 0, meetings_absent: 0, assessment_date: new Date().toISOString().slice(0,10) });
       setScores({}); setNotes({}); setTab('evaluations'); await loadAll();
     }
     setBusy(false);
@@ -134,7 +134,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if (scoreError) { setError(scoreError.message); return; }
     const rubricId = scoreRows?.[0]?.rubric_id || '';
     setEditingEvaluation(item);
-    setEvalForm({ student_id: item.student_id, period_id: item.period_id, rubric_id: rubricId, meetings_total: item.meetings_total, meetings_present: item.meetings_present, assessment_date: item.assessment_date });
+    setEvalForm({ student_id: item.student_id, period_id: item.period_id, rubric_id: rubricId, meetings_total: item.meetings_total, meetings_present: item.meetings_present, meetings_excused: item.meetings_excused || 0, meetings_sick: item.meetings_sick || 0, meetings_absent: item.meetings_absent || 0, assessment_date: item.assessment_date });
     setScores(Object.fromEntries((scoreRows || []).map(x => [x.criterion_id, x.score])));
     setNotes({ teacher_note: item.teacher_note || '', strengths: item.strengths || '', improvement_note: item.improvement_note || '', next_target: item.next_target || '' });
     setTab('assessment');
@@ -146,7 +146,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     body{font-family:Arial,sans-serif;color:#263d30;margin:28px}h1,h2{text-align:center;margin:4px}h1{font-size:19px}h2{font-size:14px;color:#39714d}p{margin:7px 0}table{width:100%;border-collapse:collapse;margin:14px 0}th,td{border:1px solid #ccd9cf;padding:8px;text-align:left;font-size:12px}th{background:#eaf2eb}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:20px 0}.sign{display:flex;justify-content:space-between;margin-top:55px}.sign div{width:28%;text-align:center;border-top:1px solid #aaa;padding-top:8px}@media print{button{display:none}}</style></head><body>
     <h1>MARKAZ QURAN KHAIRU UMMAH</h1><h2>RAPOR EVALUASI SANTRI</h2>
     <div class="meta"><p><b>Nama:</b> ${escapeHtml(student?.full_name)}</p><p><b>Kelas:</b> ${escapeHtml(classes.find(c=>c.id===item.class_id)?.name)}</p><p><b>Periode:</b> ${escapeHtml(periods.find(p=>p.id===item.period_id)?.name)}</p><p><b>Tanggal evaluasi:</b> ${escapeHtml(item.assessment_date)}</p></div>
-    <p><b>Kehadiran:</b> ${item.meetings_present}/${item.meetings_total} TM · ${pct(item.meetings_present,item.meetings_total)}% · Nilai ${gradeFor(pct(item.meetings_present,item.meetings_total))}</p>
+    <p><b>Kehadiran:</b> ${item.meetings_present}/${item.meetings_total} TM · Izin ${item.meetings_excused||0} · Sakit ${item.meetings_sick||0} · Alfa ${item.meetings_absent||0} · ${pct(item.meetings_present,item.meetings_total)}% · Nilai ${gradeFor(pct(item.meetings_present,item.meetings_total))}</p>
     <table><thead><tr><th>Komponen penilaian</th><th>Nilai</th><th>Predikat</th></tr></thead><tbody>${item._scoreRows || '<tr><td colspan="3">Buka kembali evaluasi untuk melihat rincian nilai.</td></tr>'}</tbody></table>
     <p><b>Apresiasi:</b> ${escapeHtml(item.strengths)}</p><p><b>Perlu ditingkatkan:</b> ${escapeHtml(item.improvement_note)}</p><p><b>Catatan pengajar:</b> ${escapeHtml(item.teacher_note)}</p><p><b>Target berikutnya:</b> ${escapeHtml(item.next_target)}</p>
     <div class="sign"><div>Pengajar</div><div>Koordinator</div><div>Orang Tua/Wali</div></div><script>window.onload=()=>window.print()</script></body></html>`;
@@ -227,6 +227,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <label><span style={labelStyle}>Tanggal evaluasi</span><input style={fieldStyle} type="date" value={evalForm.assessment_date} onChange={e=>setEvalForm({...evalForm,assessment_date:e.target.value})}/></label>
         <label><span style={labelStyle}>Total pertemuan</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_total} onChange={e=>setEvalForm({...evalForm,meetings_total:e.target.value})}/></label>
         <label><span style={labelStyle}>Hadir</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_present} onChange={e=>setEvalForm({...evalForm,meetings_present:e.target.value})}/></label>
+        <label><span style={labelStyle}>Izin</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_excused} onChange={e=>setEvalForm({...evalForm,meetings_excused:e.target.value})}/></label>
+        <label><span style={labelStyle}>Sakit</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_sick} onChange={e=>setEvalForm({...evalForm,meetings_sick:e.target.value})}/></label>
+        <label><span style={labelStyle}>Alfa</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_absent} onChange={e=>setEvalForm({...evalForm,meetings_absent:e.target.value})}/></label>
       </div>
       {Number(evalForm.meetings_total)>0 && <div style={{margin:'12px 0',padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13}}>Kehadiran: <b>{attendance}% · {gradeFor(attendance)}</b></div>}
       {selectedRubric && <div style={{marginTop:14}}><h4>{selectedRubric.title} · Komponen dan bobot</h4>{activeCriteria.map(c=><div key={c.id} style={{padding:'12px 0',borderBottom:'1px solid #e7eee8'}}>
@@ -239,7 +242,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10,marginTop:14}}>
         {['strengths','improvement_note','teacher_note','next_target'].map((key,i)=><label key={key}><span style={labelStyle}>{['Apresiasi / keunggulan','Perlu ditingkatkan','Catatan pengajar','Target berikutnya'][i]}</span><textarea style={{...fieldStyle,minHeight:70,resize:'vertical'}} value={notes[key]||''} onChange={e=>setNotes({...notes,[key]:e.target.value})}/></label>)}
       </div>
-      <div style={{display:'flex',gap:8,marginTop:14,flexWrap:'wrap'}}><button style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan evaluasi'}</button><button type="button" style={softBtn} onClick={()=>{setEditingEvaluation(null);setEvalForm({student_id:'',period_id:'',rubric_id:'',meetings_total:0,meetings_present:0,assessment_date:new Date().toISOString().slice(0,10)});setScores({});setNotes({});}}>Kosongkan form</button></div>
+      <div style={{display:'flex',gap:8,marginTop:14,flexWrap:'wrap'}}><button style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan evaluasi'}</button><button type="button" style={softBtn} onClick={()=>{setEditingEvaluation(null);setEvalForm({student_id:'',period_id:'',rubric_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0,assessment_date:new Date().toISOString().slice(0,10)});setScores({});setNotes({});}}>Kosongkan form</button></div>
     </form>}
 
     {tab==='evaluations' && <div style={panel}>
@@ -247,7 +250,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {!evaluations.length && <p style={{color:'#6d7d71'}}>Belum ada evaluasi yang tersimpan.</p>}
       {evaluations.map(item=><div key={item.id} style={{padding:'13px 0',borderBottom:'1px solid #e6ede7'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{item.academic_students?.full_name || students.find(s=>s.id===item.student_id)?.full_name || 'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>{item.academic_periods?.name || periods.find(p=>p.id===item.period_id)?.name || '-'} · {item.assessment_date}</div></div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button style={softBtn} onClick={()=>editEvaluation(item)}>Edit</button><button style={softBtn} onClick={async()=>{const {data}=await supabase.from('academic_scores').select('*, academic_rubric_criteria(name)').eq('evaluation_id',item.id);const rows=(data||[]).map(x=>'<tr><td>'+escapeHtml(x.academic_rubric_criteria?.name)+'</td><td>'+escapeHtml(x.score)+'</td><td>'+gradeFor(x.score)+'</td></tr>').join('');printReport({...item,_scoreRows:rows});}}>Cetak rapor</button></div></div>
-        <div style={{fontSize:13,marginTop:6}}>Kehadiran {item.meetings_present}/{item.meetings_total} TM · {pct(item.meetings_present,item.meetings_total)}% · {gradeFor(pct(item.meetings_present,item.meetings_total))}</div>
+        <div style={{fontSize:13,marginTop:6}}>Kehadiran {item.meetings_present}/{item.meetings_total} TM · Izin {item.meetings_excused||0} · Sakit {item.meetings_sick||0} · Alfa {item.meetings_absent||0} · {pct(item.meetings_present,item.meetings_total)}% · {gradeFor(pct(item.meetings_present,item.meetings_total))}</div>
       </div>)}
     </div>}
   </section>;
