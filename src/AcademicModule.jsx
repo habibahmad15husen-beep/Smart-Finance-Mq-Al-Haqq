@@ -103,6 +103,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function saveEvaluation(event) {
     event.preventDefault();
     if (!evalForm.student_id || !evalForm.period_id || !evalForm.rubric_id) { setError('Pilih santri, periode, dan materi penilaian.'); return; }
+    if (selectedRubric?.title === 'Bacaan Iqra') {
+      if (!evalForm.iqra_start_date || !evalForm.iqra_end_date || !evalForm.iqra_jilid_start || !evalForm.iqra_jilid_end || !evalForm.iqra_page_start || !evalForm.iqra_page_end) { setError('Lengkapi tanggal, jilid, dan halaman awal serta akhir Iqra.'); return; }
+      if (evalForm.iqra_end_date < evalForm.iqra_start_date) { setError('Tanggal pertemuan terakhir tidak boleh lebih awal dari pertemuan perdana.'); return; }
+      const startPos = Number(evalForm.iqra_jilid_start) * 10000 + Number(evalForm.iqra_page_start);
+      const endPos = Number(evalForm.iqra_jilid_end) * 10000 + Number(evalForm.iqra_page_end);
+      if (endPos < startPos) { setError('Jilid dan halaman akhir tidak boleh lebih rendah dari capaian awal.'); return; }
+    }
     if (!activeCriteria.length || activeCriteria.some(c => scores[c.id] === undefined || scores[c.id] === '')) { setError('Isi seluruh komponen penilaian terlebih dahulu.'); return; }
     const student = students.find(x => x.id === evalForm.student_id);
     setBusy(true); setError(''); setNotice('');
@@ -286,7 +293,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10,marginTop:14}}>
         {['strengths','improvement_note','teacher_note','next_target'].map((key,i)=><label key={key}><span style={labelStyle}>{['Apresiasi / keunggulan','Perlu ditingkatkan','Catatan pengajar','Target berikutnya'][i]}</span><textarea style={{...fieldStyle,minHeight:70,resize:'vertical'}} value={notes[key]||''} onChange={e=>setNotes({...notes,[key]:e.target.value})}/></label>)}
       </div>
-      <div style={{display:'flex',gap:8,marginTop:14,flexWrap:'wrap'}}><button style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan evaluasi'}</button><button type="button" style={softBtn} onClick={()=>{setEditingEvaluation(null);setEvalForm({student_id:'',period_id:'',rubric_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0,assessment_date:new Date().toISOString().slice(0,10)});setScores({});setNotes({});}}>Kosongkan form</button></div>
+      <div style={{display:'flex',gap:8,marginTop:14,flexWrap:'wrap'}}><button style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan evaluasi'}</button><button type="button" style={softBtn} onClick={()=>{setEditingEvaluation(null);setEvalForm({student_id:'',period_id:'',rubric_id:'',iqra_jilid_start:'',iqra_jilid_end:'',iqra_start_date:'',iqra_end_date:'',iqra_page_start:'',iqra_page_end:'',memorization_target:'',memorization_progress:'',assessment_date:new Date().toISOString().slice(0,10)});setScores({});setNotes({});}}>Kosongkan form</button></div>
     </form>}
 
     {tab==='evaluations' && <div style={panel}>
