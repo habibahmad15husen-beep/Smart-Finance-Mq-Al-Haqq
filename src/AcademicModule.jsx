@@ -9,7 +9,7 @@ const GRADE = [
 ];
 const gradeFor = value => GRADE.find(x => Number(value) >= x.min)?.grade || 'C';
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
-const escapeHtml = value => String(value ?? '-').replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch]));
+const escapeHtml = value => String(value ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fieldStyle = { width: '100%', padding: '11px 12px', border: '1px solid #d8e2da', borderRadius: 10, background: '#fff', color: '#203c2c', fontSize: 14, boxSizing: 'border-box' };
 const btn = { border: 0, borderRadius: 10, padding: '10px 14px', background: '#246b48', color: '#fff', fontWeight: 700, cursor: 'pointer' };
 const softBtn = { ...btn, background: '#edf4ee', color: '#28583d', border: '1px solid #d5e4d8' };
@@ -134,7 +134,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   function printReport(item) {
     const student = students.find(s => s.id === item.student_id);
-    const { data: ignored } = { data: null };
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Rapor ${student?.full_name || ''}</title><style>
     body{font-family:Arial,sans-serif;color:#263d30;margin:28px}h1,h2{text-align:center;margin:4px}h1{font-size:19px}h2{font-size:14px;color:#39714d}p{margin:7px 0}table{width:100%;border-collapse:collapse;margin:14px 0}th,td{border:1px solid #ccd9cf;padding:8px;text-align:left;font-size:12px}th{background:#eaf2eb}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:20px 0}.sign{display:flex;justify-content:space-between;margin-top:55px}.sign div{width:28%;text-align:center;border-top:1px solid #aaa;padding-top:8px}@media print{button{display:none}}</style></head><body>
     <h1>MARKAZ QURAN KHAIRU UMMAH</h1><h2>RAPOR EVALUASI SANTRI</h2>
