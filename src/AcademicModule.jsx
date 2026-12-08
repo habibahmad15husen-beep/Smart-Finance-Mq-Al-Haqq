@@ -38,7 +38,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [studentForm, setStudentForm] = useState({ full_name: '', student_code: '', class_id: '', guardian_name: '', guardian_phone: '', address: '' });
   const [classForm, setClassForm] = useState({ name: '', level: 'Iqra', teacher_name: '' });
   const [periodForm, setPeriodForm] = useState({ name: 'Semester Ganjil 2026/2027', start_date: '2026-07-01', end_date: '2026-12-31' });
-  const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', meetings_total: 0, meetings_present: 0, meetings_excused: 0, meetings_sick: 0, meetings_absent: 0, assessment_date: new Date().toISOString().slice(0,10) });
+  const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', iqra_jilid:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
   const [scores, setScores] = useState({});
   const [notes, setNotes] = useState({});
   const [editingEvaluation, setEditingEvaluation] = useState(null);
@@ -62,6 +62,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const academicScore = activeCriteria.length ? activeCriteria.reduce((sum,c) => sum + Number(scores[c.id] ?? 0) * Number(c.weight) / 100, 0) : 0;
   const attendance = pct(evalForm.meetings_present, evalForm.meetings_total);
 
+  function iqraJourney(item){const rows=evaluations.filter(x=>x.student_id===item.student_id&&x.period_id===item.period_id&&rubrics.find(r=>r.id===x.rubric_id)?.title==='Bacaan Iqra').sort((a,b)=>String(a.assessment_date).localeCompare(String(b.assessment_date)));const first=rows[0]||null,last=rows[rows.length-1]||null;const position=x=>x?Number(x.iqra_jilid||0)*10000+Number(x.iqra_page_end||0):0;const status=!first||!last?'Belum ada data':position(last)>position(first)?'Meningkat':position(last)===position(first)?'Tetap':'Perlu ditinjau';const score=last?.academic_scores||[];const total=score.reduce((sum,x)=>sum+Number(x.score||0)*Number(x.academic_rubric_criteria?.weight||0)/100,0);return {first,last,status,grade:score.length?gradeFor(total):'-',score:score.length?total:null};}
+
   async function loadAll() {
     setError('');
     const tasks = await Promise.all([
@@ -70,7 +72,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_periods').select('*').eq('institution_id', institutionId).order('start_date', { ascending: false }),
       supabase.from('academic_rubrics').select('*').eq('institution_id', institutionId).eq('active', true).order('title'),
       supabase.from('academic_rubric_criteria').select('*').eq('institution_id', institutionId).order('sort_order'),
-      supabase.from('academic_evaluations').select('*, academic_students(full_name), academic_periods(name)').eq('institution_id', institutionId).order('assessment_date', { ascending: false }),
+      supabase.from('academic_evaluations').select('*, academic_students(full_name), academic_periods(name), academic_scores(score, criterion_id, academic_rubric_criteria(weight))').eq('institution_id', institutionId).order('assessment_date', { ascending: false }),
       supabase.from('academic_class_assignments').select('*').eq('institution_id', institutionId).order('created_at', { ascending: false }),
       supabase.from('academic_curriculum_items').select('*').eq('institution_id',institutionId).eq('active',true).order('sort_order').order('item_title')
     ]);
@@ -292,6 +294,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {evaluations.map(item=><div key={item.id} style={{padding:'13px 0',borderBottom:'1px solid #e6ede7'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{item.academic_students?.full_name || students.find(s=>s.id===item.student_id)?.full_name || 'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>{rubrics.find(r=>r.id===item.rubric_id)?.title || 'Materi'} · {item.academic_periods?.name || periods.find(p=>p.id===item.period_id)?.name || '-'} · {item.assessment_date}</div></div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button style={softBtn} onClick={()=>editEvaluation(item)}>Edit</button><button style={softBtn} onClick={async()=>{const {data}=await supabase.from('academic_scores').select('*, academic_rubric_criteria(name)').eq('evaluation_id',item.id);const rows=(data||[]).map(x=>'<tr><td>'+escapeHtml(x.academic_rubric_criteria?.name)+'</td><td>'+escapeHtml(x.score)+'</td><td>'+gradeFor(x.score)+'</td></tr>').join('');printReport({...item,_scoreRows:rows});}}>Cetak rapor</button></div></div>
         <div style={{fontSize:13,marginTop:6}}>Materi: {rubrics.find(r=>r.id===item.rubric_id)?.title || '-'} {item.iqra_jilid ? `· Iqra jilid ${item.iqra_jilid} halaman ${item.iqra_page_start}-${item.iqra_page_end}` : item.memorization_target ? `· ${item.memorization_target}` : ''}</div>
+        {rubrics.find(r=>r.id===item.rubric_id)?.title==='Bacaan Iqra' && (()=>{const j=iqraJourney(item);return <div style={{marginTop:9,padding:11,background:'#f0f6f1',borderRadius:10,fontSize:12}}><b>Perkembangan Iqra semester</b><div>Pertemuan perdana: {j.first?`${j.first.assessment_date} · Jilid ${j.first.iqra_jilid||'-'} halaman ${j.first.iqra_page_start||'-'}–${j.first.iqra_page_end||'-'}`:'Belum dicatat'}</div><div>Pertemuan terakhir: {j.last?`${j.last.assessment_date} · Jilid ${j.last.iqra_jilid||'-'} halaman ${j.last.iqra_page_start||'-'}–${j.last.iqra_page_end||'-'}`:'Belum dicatat'}</div><div style={{marginTop:4}}><b>Status: {j.status}</b> · Predikat: {j.grade}</div></div>})()}
+        {item.teacher_note&&<div style={{fontSize:12,marginTop:7,color:'#52685a'}}>Catatan pengajar: {item.teacher_note}</div>}
       </div>)}
     </div>}
   </section>;
