@@ -19,6 +19,7 @@ const labelStyle = { display: 'block', fontSize: 12, color: '#64766a', fontWeigh
 export default function AcademicModule({ supabase, institutionId, institutionName, role = 'admin' }) {
   const isTeacher = role === 'teacher';
   const [tab, setTab] = useState('students');
+  const [attendanceForm,setAttendanceForm]=useState({student_id:'',period_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0});
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
   const [periods, setPeriods] = useState([]);
@@ -39,6 +40,18 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [notes, setNotes] = useState({});
   const [editingEvaluation, setEditingEvaluation] = useState(null);
 
+  const selectedStudent=students.find(x=>x.id===evalForm.student_id);
+  const selectedClass=classes.find(x=>x.id===selectedStudent?.class_id);
+  const levelKey=String(selectedClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
+  const subjectMap={
+    iqra:['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek'],
+    praalquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab'],
+    qiraatulquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab'],
+    pratahfizh:['Tahfizh','Teori Ilmu Tajwid'],
+    tahfizh:['Tahfizh']
+  };
+  const requiredSubjects=levelKey.includes('iqra')?subjectMap.iqra:levelKey.includes('praalquran')?subjectMap.praalquran:levelKey.includes('qiraatulquran')?subjectMap.qiraatulquran:levelKey.includes('pratahfizh')?subjectMap.pratahfizh:levelKey.includes('tahfizh')?subjectMap.tahfizh:[];
+  const allowedRubrics=rubrics.filter(r=>requiredSubjects.includes(r.title));
   const selectedRubric = rubrics.find(x => x.id === evalForm.rubric_id);
   const activeCriteria = useMemo(() => criteria.filter(x => x.rubric_id === evalForm.rubric_id).sort((a,b) => a.sort_order-b.sort_order), [criteria, evalForm.rubric_id]);
   const academicScore = activeCriteria.length ? activeCriteria.reduce((sum,c) => sum + Number(scores[c.id] ?? 0) * Number(c.weight) / 100, 0) : 0;
@@ -80,22 +93,23 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   async function saveEvaluation(event) {
     event.preventDefault();
-    if (!evalForm.student_id || !evalForm.period_id || !evalForm.rubric_id) { setError('Pilih santri, periode, dan instrumen penilaian.'); return; }
-    if (Number(evalForm.meetings_present) + Number(evalForm.meetings_excused) + Number(evalForm.meetings_sick) + Number(evalForm.meetings_absent) > Number(evalForm.meetings_total)) { setError('Jumlah hadir, izin, sakit, dan alfa tidak boleh melebihi total pertemuan.'); return; }
+    if (!evalForm.student_id || !evalForm.period_id || !evalForm.rubric_id) { setError('Pilih santri, periode, dan materi penilaian.'); return; }
     if (!activeCriteria.length || activeCriteria.some(c => scores[c.id] === undefined || scores[c.id] === '')) { setError('Isi seluruh komponen penilaian terlebih dahulu.'); return; }
     const student = students.find(x => x.id === evalForm.student_id);
     setBusy(true); setError(''); setNotice('');
     let evaluationId = editingEvaluation?.id;
     const evaluationPayload = {
-      class_id: student?.class_id || null, assessment_date: evalForm.assessment_date,
-      meetings_total: Number(evalForm.meetings_total), meetings_present: Number(evalForm.meetings_present), meetings_excused: Number(evalForm.meetings_excused), meetings_sick: Number(evalForm.meetings_sick), meetings_absent: Number(evalForm.meetings_absent),
+      class_id: student?.class_id || null, rubric_id:evalForm.rubric_id, assessment_date: evalForm.assessment_date,
+      iqra_jilid: evalForm.iqra_jilid ? Number(evalForm.iqra_jilid) : null, iqra_page_start: evalForm.iqra_page_start ? Number(evalForm.iqra_page_start) : null, iqra_page_end: evalForm.iqra_page_end ? Number(evalForm.iqra_page_end) : null,
+      memorization_target: evalForm.memorization_target || null, memorization_progress: evalForm.memorization_progress || null,
+      meetings_total: 0, meetings_present: 0, meetings_excused: 0, meetings_sick: 0, meetings_absent: 0,
       teacher_note: notes.teacher_note || null, strengths: notes.strengths || null,
       improvement_note: notes.improvement_note || null, next_target: notes.next_target || null,
       updated_at: new Date().toISOString()
     };
     if (!evaluationId) {
       const { data: existing, error: lookupError } = await supabase.from('academic_evaluations')
-        .select('id').eq('student_id', evalForm.student_id).eq('period_id', evalForm.period_id).maybeSingle();
+        .select('id').eq('student_id', evalForm.student_id).eq('period_id', evalForm.period_id).eq('rubric_id',evalForm.rubric_id).maybeSingle();
       if (lookupError) { setError(lookupError.message); setBusy(false); return; }
       evaluationId = existing?.id || null;
     }
@@ -123,7 +137,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     else {
       setNotice('Evaluasi berhasil disimpan. Nilai akhir ' + academicScore.toFixed(2) + ' (' + gradeFor(academicScore) + ').');
       setEditingEvaluation(null);
-      setEvalForm({ student_id: '', period_id: periods.find(p => p.active)?.id || '', rubric_id: '', meetings_total: 0, meetings_present: 0, meetings_excused: 0, meetings_sick: 0, meetings_absent: 0, assessment_date: new Date().toISOString().slice(0,10) });
+      setEvalForm({ student_id: '', period_id: periods.find(p => p.active)?.id || '', rubric_id: '', iqra_jilid:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
       setScores({}); setNotes({}); setTab('evaluations'); await loadAll();
     }
     setBusy(false);
@@ -134,7 +148,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if (scoreError) { setError(scoreError.message); return; }
     const rubricId = scoreRows?.[0]?.rubric_id || '';
     setEditingEvaluation(item);
-    setEvalForm({ student_id: item.student_id, period_id: item.period_id, rubric_id: rubricId, meetings_total: item.meetings_total, meetings_present: item.meetings_present, meetings_excused: item.meetings_excused || 0, meetings_sick: item.meetings_sick || 0, meetings_absent: item.meetings_absent || 0, assessment_date: item.assessment_date });
+    setEvalForm({ student_id: item.student_id, period_id: item.period_id, rubric_id: rubricId, iqra_jilid:item.iqra_jilid||'', iqra_page_start:item.iqra_page_start||'', iqra_page_end:item.iqra_page_end||'', memorization_target:item.memorization_target||'', memorization_progress:item.memorization_progress||'', assessment_date: item.assessment_date });
     setScores(Object.fromEntries((scoreRows || []).map(x => [x.criterion_id, x.score])));
     setNotes({ teacher_note: item.teacher_note || '', strengths: item.strengths || '', improvement_note: item.improvement_note || '', next_target: item.next_target || '' });
     setTab('assessment');
@@ -156,8 +170,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   const tabs = isTeacher
-    ? [['students','Santri Binaan'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor']]
-    : [['students','Data Santri'],['classes','Kelas'],['periods','Periode'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor'],['assignments','Akun & Penugasan']];
+    ? [['students','Santri Binaan'],['attendance','Absensi'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor']]
+    : [['students','Data Santri'],['classes','Kelas'],['periods','Periode'],['attendance','Absensi'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor'],['assignments','Akun & Penugasan']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     <div style={{ ...panel, background: 'linear-gradient(120deg,#f4faf4,#fff)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -199,7 +213,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <h3 style={{marginTop:0}}>Kelola kelas MQKU</h3>
       <form onSubmit={e=>{e.preventDefault();submitRow('academic_classes',classForm,'Kelas berhasil ditambahkan.',()=>setClassForm({name:'',level:'Iqra',teacher_name:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Nama kelas *</span><input style={fieldStyle} required value={classForm.name} onChange={e=>setClassForm({...classForm,name:e.target.value})}/></label>
-        <label><span style={labelStyle}>Level</span><select style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{['Multisensori','Iqra','Pra Al-Quran','Qiraatul Quran','Pra Tahfizh','Tahfizh','Tashih'].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span style={labelStyle}>Level</span><select style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{['Iqra','Pra Al-Qur’an','Qira’atul Qur’an','Pra Tahfizh','Tahfizh'].map(x=><option key={x}>{x}</option>)}</select></label>
         <label><span style={labelStyle}>Pengajar</span><input style={fieldStyle} value={classForm.teacher_name} onChange={e=>setClassForm({...classForm,teacher_name:e.target.value})}/></label>
         <button style={{...btn,alignSelf:'end'}} disabled={busy}>Simpan kelas</button>
       </form>
@@ -218,20 +232,18 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     </div>}
 
     {tab==='assessment' && <form style={panel} onSubmit={saveEvaluation}>
-      <h3 style={{marginTop:0}}>Input evaluasi santri</h3>
+      <h3 style={{marginTop:0}}>Input nilai materi santri</h3>
       {editingEvaluation && <p style={{color:'#9a6e26',fontSize:12}}>Mode edit evaluasi. Simpan akan memperbarui nilai yang ada.</p>}
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Santri *</span><select style={fieldStyle} required value={evalForm.student_id} onChange={e=>setEvalForm({...evalForm,student_id:e.target.value})}><option value="">Pilih santri</option>{students.map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
         <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} required value={evalForm.period_id} onChange={e=>setEvalForm({...evalForm,period_id:e.target.value})}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label><span style={labelStyle}>Instrumen *</span><select style={fieldStyle} required value={evalForm.rubric_id} onChange={e=>{const rubricId=e.target.value;setEvalForm({...evalForm,rubric_id:rubricId});setScores(Object.fromEntries(criteria.filter(c=>c.rubric_id===rubricId).map(c=>[c.id,80])));setEditingEvaluation(null);}}><option value="">Pilih materi</option>{rubrics.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
+        <label><span style={labelStyle}>Materi wajib *</span><select style={fieldStyle} required value={evalForm.rubric_id} onChange={e=>{const rubricId=e.target.value;setEvalForm({...evalForm,rubric_id:rubricId});setScores(Object.fromEntries(criteria.filter(c=>c.rubric_id===rubricId).map(c=>[c.id,80])));setEditingEvaluation(null);}}><option value="">Pilih materi</option>{allowedRubrics.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
         <label><span style={labelStyle}>Tanggal evaluasi</span><input style={fieldStyle} type="date" value={evalForm.assessment_date} onChange={e=>setEvalForm({...evalForm,assessment_date:e.target.value})}/></label>
-        <label><span style={labelStyle}>Total pertemuan</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_total} onChange={e=>setEvalForm({...evalForm,meetings_total:e.target.value})}/></label>
-        <label><span style={labelStyle}>Hadir</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_present} onChange={e=>setEvalForm({...evalForm,meetings_present:e.target.value})}/></label>
-        <label><span style={labelStyle}>Izin</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_excused} onChange={e=>setEvalForm({...evalForm,meetings_excused:e.target.value})}/></label>
-        <label><span style={labelStyle}>Sakit</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_sick} onChange={e=>setEvalForm({...evalForm,meetings_sick:e.target.value})}/></label>
-        <label><span style={labelStyle}>Alfa</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_absent} onChange={e=>setEvalForm({...evalForm,meetings_absent:e.target.value})}/></label>
       </div>
-      {Number(evalForm.meetings_total)>0 && <div style={{margin:'12px 0',padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13}}>Kehadiran: <b>{attendance}% · {gradeFor(attendance)}</b></div>}
+      {selectedStudent && <div style={{marginTop:10,padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13}}>Jenjang: <b>{selectedClass?.level||'Belum ditentukan'}</b><div style={{marginTop:5}}>Materi wajib: {requiredSubjects.length?requiredSubjects.join(' · '):'Pilih santri dengan kelas yang sudah ditentukan.'}</div></div>}
+      {selectedRubric?.title==='Bacaan Iqra' && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:10,marginTop:12}}><label><span style={labelStyle}>Jilid Iqra (1–6) *</span><select required style={fieldStyle} value={evalForm.iqra_jilid||''} onChange={e=>setEvalForm({...evalForm,iqra_jilid:e.target.value})}><option value="">Pilih jilid</option>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label><label><span style={labelStyle}>Halaman mulai *</span><input required type="number" min="1" style={fieldStyle} value={evalForm.iqra_page_start||''} onChange={e=>setEvalForm({...evalForm,iqra_page_start:e.target.value})}/></label><label><span style={labelStyle}>Halaman akhir *</span><input required type="number" min="1" style={fieldStyle} value={evalForm.iqra_page_end||''} onChange={e=>setEvalForm({...evalForm,iqra_page_end:e.target.value})}/></label></div>}
+      {selectedRubric?.title==="Bacaan Al-Qur'an" && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:10,marginTop:12}}><label><span style={labelStyle}>Surah / Juz / Ayat yang dibaca</span><input style={fieldStyle} value={evalForm.memorization_target||''} onChange={e=>setEvalForm({...evalForm,memorization_target:e.target.value})} placeholder="Contoh: Al-Baqarah, Juz 1, ayat 1–5"/></label><label><span style={labelStyle}>Capaian bacaan</span><input style={fieldStyle} value={evalForm.memorization_progress||''} onChange={e=>setEvalForm({...evalForm,memorization_progress:e.target.value})} placeholder="Contoh: Lancar sampai ayat 5"/></label></div>}
+      {selectedRubric?.title==='Tahfizh' && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:10,marginTop:12}}><label><span style={labelStyle}>Target hafalan</span><input style={fieldStyle} value={evalForm.memorization_target||''} onChange={e=>setEvalForm({...evalForm,memorization_target:e.target.value})} placeholder="Surah / juz target"/></label><label><span style={labelStyle}>Capaian hafalan</span><input style={fieldStyle} value={evalForm.memorization_progress||''} onChange={e=>setEvalForm({...evalForm,memorization_progress:e.target.value})} placeholder="Capaian ziyadah / murojaah"/></label></div>}
       {selectedRubric && <div style={{marginTop:14}}><h4>{selectedRubric.title} · Komponen dan bobot</h4>{activeCriteria.map(c=><div key={c.id} style={{padding:'12px 0',borderBottom:'1px solid #e7eee8'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:13}}><b>{c.name}</b><b>{c.weight}%</b></div>
         <input aria-label={'Nilai '+c.name} type="range" min="0" max="100" step="1" value={scores[c.id] ?? 80} onChange={e=>setScores({...scores,[c.id]:Number(e.target.value)})} style={{width:'100%',accentColor:'#28734c'}}/>
