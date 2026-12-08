@@ -3,6 +3,23 @@ import ReactDOM from 'react-dom/client';
 import App from './App.jsx/src/App.jsx';
 import './style.css/src/style.css';
 
+// Diagnostic global handlers: catch failures outside React rendering.
+window.addEventListener('error', (event) => {
+  const root = document.getElementById('root');
+  if (root && (!root.textContent || root.textContent.trim() === 'Memuat aplikasi...')) {
+    root.innerHTML = '<main style="padding:28px;font-family:Arial;color:#183b29"><h2>Aplikasi gagal dimuat</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></main>';
+    root.querySelector('pre').textContent = event.message || 'Kesalahan JavaScript tidak diketahui';
+  }
+});
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('Unhandled promise rejection:', event.reason);
+  const root = document.getElementById('root');
+  if (root && (!root.textContent || root.textContent.trim() === 'Memuat aplikasi...')) {
+    root.innerHTML = '<main style="padding:28px;font-family:Arial;color:#183b29"><h2>Aplikasi mengalami kendala</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></main>';
+    root.querySelector('pre').textContent = String(event.reason?.message || event.reason || 'Kesalahan proses asynchronous');
+  }
+});
+
 class AppErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
