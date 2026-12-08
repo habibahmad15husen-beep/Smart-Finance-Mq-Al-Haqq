@@ -8,7 +8,8 @@ const GRADE = [
   { grade: 'C', min: 0 }
 ];
 const gradeFor = value => GRADE.find(x => Number(value) >= x.min)?.grade || 'C';
-const pct = (present, total) => total > 0 ? Math.round((present / total) * 1000) / 10 : 0;
+const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
+const escapeHtml = value => String(value ?? '-').replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch]));
 const fieldStyle = { width: '100%', padding: '11px 12px', border: '1px solid #d8e2da', borderRadius: 10, background: '#fff', color: '#203c2c', fontSize: 14, boxSizing: 'border-box' };
 const btn = { border: 0, borderRadius: 10, padding: '10px 14px', background: '#246b48', color: '#fff', fontWeight: 700, cursor: 'pointer' };
 const softBtn = { ...btn, background: '#edf4ee', color: '#28583d', border: '1px solid #d5e4d8' };
@@ -63,7 +64,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   async function submitRow(table, values, successText, reset) {
     setBusy(true); setError(''); setNotice('');
-    const { error: saveError } = await supabase.from(table).insert({ ...values, institution_id: institutionId });
+    const payload = { ...values, institution_id: institutionId };\n    if (table === 'academic_students') { payload.student_code = payload.student_code?.trim() || null; payload.class_id = payload.class_id || null; }\n    const { error: saveError } = await supabase.from(table).insert(payload);
     if (saveError) setError(saveError.message);
     else { setNotice(successText); reset?.(); await loadAll(); }
     setBusy(false);
@@ -77,25 +78,30 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const student = students.find(x => x.id === evalForm.student_id);
     setBusy(true); setError(''); setNotice('');
     let evaluationId = editingEvaluation?.id;
+    const evaluationPayload = {
+      class_id: student?.class_id || null, assessment_date: evalForm.assessment_date,
+      meetings_total: Number(evalForm.meetings_total), meetings_present: Number(evalForm.meetings_present),
+      teacher_note: notes.teacher_note || null, strengths: notes.strengths || null,
+      improvement_note: notes.improvement_note || null, next_target: notes.next_target || null,
+      updated_at: new Date().toISOString()
+    };
+    if (!evaluationId) {
+      const { data: existing, error: lookupError } = await supabase.from('academic_evaluations')
+        .select('id').eq('student_id', evalForm.student_id).eq('period_id', evalForm.period_id).maybeSingle();
+      if (lookupError) { setError(lookupError.message); setBusy(false); return; }
+      evaluationId = existing?.id || null;
+    }
     if (evaluationId) {
-      const { error: updateError } = await supabase.from('academic_evaluations').update({
-        class_id: student?.class_id || null, assessment_date: evalForm.assessment_date,
-        meetings_total: Number(evalForm.meetings_total), meetings_present: Number(evalForm.meetings_present),
-        teacher_note: notes.teacher_note || null, strengths: notes.strengths || null,
-        improvement_note: notes.improvement_note || null, next_target: notes.next_target || null,
-        updated_at: new Date().toISOString()
-      }).eq('id', evaluationId).eq('institution_id', institutionId);
+      const { error: updateError } = await supabase.from('academic_evaluations').update(evaluationPayload)
+        .eq('id', evaluationId).eq('institution_id', institutionId);
       if (updateError) { setError(updateError.message); setBusy(false); return; }
-      const { error: deleteError } = await supabase.from('academic_scores').delete().eq('evaluation_id', evaluationId);
+      const { error: deleteError } = await supabase.from('academic_scores').delete()
+        .eq('evaluation_id', evaluationId).eq('rubric_id', evalForm.rubric_id);
       if (deleteError) { setError(deleteError.message); setBusy(false); return; }
     } else {
       const { data, error: insertError } = await supabase.from('academic_evaluations').insert({
-        institution_id: institutionId, student_id: evalForm.student_id, class_id: student?.class_id || null,
-        period_id: evalForm.period_id, assessment_date: evalForm.assessment_date,
-        meetings_total: Number(evalForm.meetings_total), meetings_present: Number(evalForm.meetings_present),
-        teacher_note: notes.teacher_note || null, strengths: notes.strengths || null,
-        improvement_note: notes.improvement_note || null, next_target: notes.next_target || null,
-        created_by: (await supabase.auth.getUser()).data.user?.id || null
+        ...evaluationPayload, institution_id: institutionId, student_id: evalForm.student_id,
+        period_id: evalForm.period_id, created_by: (await supabase.auth.getUser()).data.user?.id || null
       }).select('id').single();
       if (insertError) { setError(insertError.message); setBusy(false); return; }
       evaluationId = data.id;
@@ -132,10 +138,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Rapor ${student?.full_name || ''}</title><style>
     body{font-family:Arial,sans-serif;color:#263d30;margin:28px}h1,h2{text-align:center;margin:4px}h1{font-size:19px}h2{font-size:14px;color:#39714d}p{margin:7px 0}table{width:100%;border-collapse:collapse;margin:14px 0}th,td{border:1px solid #ccd9cf;padding:8px;text-align:left;font-size:12px}th{background:#eaf2eb}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:20px 0}.sign{display:flex;justify-content:space-between;margin-top:55px}.sign div{width:28%;text-align:center;border-top:1px solid #aaa;padding-top:8px}@media print{button{display:none}}</style></head><body>
     <h1>MARKAZ QURAN KHAIRU UMMAH</h1><h2>RAPOR EVALUASI SANTRI</h2>
-    <div class="meta"><p><b>Nama:</b> ${student?.full_name || '-'}</p><p><b>Kelas:</b> ${classes.find(c=>c.id===item.class_id)?.name || '-'}</p><p><b>Periode:</b> ${periods.find(p=>p.id===item.period_id)?.name || '-'}</p><p><b>Tanggal evaluasi:</b> ${item.assessment_date || '-'}</p></div>
+    <div class="meta"><p><b>Nama:</b> ${escapeHtml(student?.full_name)}</p><p><b>Kelas:</b> ${escapeHtml(classes.find(c=>c.id===item.class_id)?.name)}</p><p><b>Periode:</b> ${escapeHtml(periods.find(p=>p.id===item.period_id)?.name)}</p><p><b>Tanggal evaluasi:</b> ${escapeHtml(item.assessment_date)}</p></div>
     <p><b>Kehadiran:</b> ${item.meetings_present}/${item.meetings_total} TM · ${pct(item.meetings_present,item.meetings_total)}% · Nilai ${gradeFor(pct(item.meetings_present,item.meetings_total))}</p>
     <table><thead><tr><th>Komponen penilaian</th><th>Nilai</th><th>Predikat</th></tr></thead><tbody>${item._scoreRows || '<tr><td colspan="3">Buka kembali evaluasi untuk melihat rincian nilai.</td></tr>'}</tbody></table>
-    <p><b>Apresiasi:</b> ${item.strengths || '-'}</p><p><b>Perlu ditingkatkan:</b> ${item.improvement_note || '-'}</p><p><b>Catatan pengajar:</b> ${item.teacher_note || '-'}</p><p><b>Target berikutnya:</b> ${item.next_target || '-'}</p>
+    <p><b>Apresiasi:</b> ${escapeHtml(item.strengths)}</p><p><b>Perlu ditingkatkan:</b> ${escapeHtml(item.improvement_note)}</p><p><b>Catatan pengajar:</b> ${escapeHtml(item.teacher_note)}</p><p><b>Target berikutnya:</b> ${escapeHtml(item.next_target)}</p>
     <div class="sign"><div>Pengajar</div><div>Koordinator</div><div>Orang Tua/Wali</div></div><script>window.onload=()=>window.print()</script></body></html>`;
     const w = window.open('', '_blank');
     if (!w) { setError('Izinkan pop-up untuk mencetak rapor.'); return; }
@@ -198,7 +204,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Santri *</span><select style={fieldStyle} required value={evalForm.student_id} onChange={e=>setEvalForm({...evalForm,student_id:e.target.value})}><option value="">Pilih santri</option>{students.map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
         <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} required value={evalForm.period_id} onChange={e=>setEvalForm({...evalForm,period_id:e.target.value})}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label><span style={labelStyle}>Instrumen *</span><select style={fieldStyle} required value={evalForm.rubric_id} onChange={e=>{setEvalForm({...evalForm,rubric_id:e.target.value});setScores({});}}><option value="">Pilih materi</option>{rubrics.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
+        <label><span style={labelStyle}>Instrumen *</span><select style={fieldStyle} required value={evalForm.rubric_id} onChange={e=>{const rubricId=e.target.value;setEvalForm({...evalForm,rubric_id:rubricId});setScores(Object.fromEntries(criteria.filter(c=>c.rubric_id===rubricId).map(c=>[c.id,80])));setEditingEvaluation(null);}}><option value="">Pilih materi</option>{rubrics.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
         <label><span style={labelStyle}>Tanggal evaluasi</span><input style={fieldStyle} type="date" value={evalForm.assessment_date} onChange={e=>setEvalForm({...evalForm,assessment_date:e.target.value})}/></label>
         <label><span style={labelStyle}>Total pertemuan</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_total} onChange={e=>setEvalForm({...evalForm,meetings_total:e.target.value})}/></label>
         <label><span style={labelStyle}>Hadir</span><input style={fieldStyle} type="number" min="0" value={evalForm.meetings_present} onChange={e=>setEvalForm({...evalForm,meetings_present:e.target.value})}/></label>
@@ -221,7 +227,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <h3 style={{marginTop:0}}>Rekap evaluasi dan rapor</h3>
       {!evaluations.length && <p style={{color:'#6d7d71'}}>Belum ada evaluasi yang tersimpan.</p>}
       {evaluations.map(item=><div key={item.id} style={{padding:'13px 0',borderBottom:'1px solid #e6ede7'}}>
-        <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{item.academic_students?.full_name || students.find(s=>s.id===item.student_id)?.full_name || 'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>{item.academic_periods?.name || periods.find(p=>p.id===item.period_id)?.name || '-'} · {item.assessment_date}</div></div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button style={softBtn} onClick={()=>editEvaluation(item)}>Edit</button><button style={softBtn} onClick={async()=>{const {data}=await supabase.from('academic_scores').select('*, academic_rubric_criteria(name)').eq('evaluation_id',item.id);const rows=(data||[]).map(x=>'<tr><td>'+x.academic_rubric_criteria?.name+'</td><td>'+x.score+'</td><td>'+gradeFor(x.score)+'</td></tr>').join('');printReport({...item,_scoreRows:rows});}}>Cetak rapor</button></div></div>
+        <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{item.academic_students?.full_name || students.find(s=>s.id===item.student_id)?.full_name || 'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>{item.academic_periods?.name || periods.find(p=>p.id===item.period_id)?.name || '-'} · {item.assessment_date}</div></div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button style={softBtn} onClick={()=>editEvaluation(item)}>Edit</button><button style={softBtn} onClick={async()=>{const {data}=await supabase.from('academic_scores').select('*, academic_rubric_criteria(name)').eq('evaluation_id',item.id);const rows=(data||[]).map(x=>'<tr><td>'+escapeHtml(x.academic_rubric_criteria?.name)+'</td><td>'+escapeHtml(x.score)+'</td><td>'+gradeFor(x.score)+'</td></tr>').join('');printReport({...item,_scoreRows:rows});}}>Cetak rapor</button></div></div>
         <div style={{fontSize:13,marginTop:6}}>Kehadiran {item.meetings_present}/{item.meetings_total} TM · {pct(item.meetings_present,item.meetings_total)}% · {gradeFor(pct(item.meetings_present,item.meetings_total))}</div>
       </div>)}
     </div>}
