@@ -39,6 +39,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [dailyDone,setDailyDone]=useState([]);
   const [dailyHistory,setDailyHistory]=useState([]);
   const [dailyLoading,setDailyLoading]=useState(false);
+  const [historyClassId,setHistoryClassId]=useState('');
+  const [historyDate,setHistoryDate]=useState(new Date().toISOString().slice(0,10));
+  const [historyMeeting,setHistoryMeeting]=useState(null);
+  const [historyAttendance,setHistoryAttendance]=useState([]);
+  const [historyReadings,setHistoryReadings]=useState([]);
+  const [historyMaterials,setHistoryMaterials]=useState([]);
+  const [historyLoading,setHistoryLoading]=useState(false);
 
   const [curriculumItems,setCurriculumItems]=useState([]);
   const [selectedCurriculumItems,setSelectedCurriculumItems]=useState([]);
@@ -226,6 +233,35 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     await openDailyMeeting();setDailyLoading(false);
   }
 
+  async function loadLearningHistory(){
+    if(!historyClassId||!historyDate){setError('Pilih kelompok kelas dan tanggal riwayat.');return;}
+    setHistoryLoading(true);setError('');setNotice('');
+    const {data:meeting,error:meetingError}=await supabase.from('academic_meetings').select('*').eq('class_id',historyClassId).eq('meeting_date',historyDate).maybeSingle();
+    if(meetingError){setError(meetingError.message);setHistoryLoading(false);return;}
+    if(!meeting){setHistoryMeeting(null);setHistoryAttendance([]);setHistoryReadings([]);setHistoryMaterials([]);setNotice('Belum ada pertemuan tersimpan untuk kelas dan tanggal tersebut.');setHistoryLoading(false);return;}
+    const [att,reads,materials]=await Promise.all([
+      supabase.from('academic_attendance_records').select('*').eq('meeting_id',meeting.id).order('created_at'),
+      supabase.from('academic_reading_evaluations').select('*').eq('meeting_id',meeting.id).order('created_at'),
+      supabase.from('academic_class_material_progress').select('*').eq('meeting_id',meeting.id).order('taught_at')
+    ]);
+    const failed=[att,reads,materials].find(x=>x.error);
+    if(failed){setError(failed.error.message);setHistoryLoading(false);return;}
+    const studentIds=[...new Set([...(att.data||[]).map(x=>x.student_id),...(reads.data||[]).map(x=>x.student_id)])];
+    const curriculumIds=[...new Set((materials.data||[]).map(x=>x.curriculum_item_id))];
+    const [studentRows,curriculumRows]=await Promise.all([
+      studentIds.length?supabase.from('academic_students').select('id,full_name,student_code').in('id',studentIds):Promise.resolve({data:[],error:null}),
+      curriculumIds.length?supabase.from('academic_curriculum_items').select('id,subject,item_title,description').in('id',curriculumIds):Promise.resolve({data:[],error:null})
+    ]);
+    if(studentRows.error||curriculumRows.error){setError(studentRows.error?.message||curriculumRows.error?.message);setHistoryLoading(false);return;}
+    const studentMap=Object.fromEntries((studentRows.data||[]).map(x=>[x.id,x]));
+    const curriculumMap=Object.fromEntries((curriculumRows.data||[]).map(x=>[x.id,x]));
+    setHistoryMeeting({...meeting,classInfo:classes.find(x=>x.id===meeting.class_id)});
+    setHistoryAttendance((att.data||[]).map(x=>({...x,student:studentMap[x.student_id]})));
+    setHistoryReadings((reads.data||[]).map(x=>({...x,student:studentMap[x.student_id]})));
+    setHistoryMaterials((materials.data||[]).map(x=>({...x,curriculum:curriculumMap[x.curriculum_item_id]})));
+    setHistoryLoading(false);
+  }
+
   const tabs = isTeacher
     ? [['students','Santri Binaan'],['daily','Pembelajaran Harian'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor']]
     : [['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['curriculum','Bank Materi']];
@@ -342,7 +378,45 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       </>}
     </div>}
 
-    {tab==='attendance' && <form style={panel} onSubmit={async e=>{e.preventDefault();const total=Number(attendanceForm.meetings_total),sum=Number(attendanceForm.meetings_present)+Number(attendanceForm.meetings_excused)+Number(attendanceForm.meetings_sick)+Number(attendanceForm.meetings_absent);if(sum>total){setError('Jumlah hadir, izin, sakit, dan alfa tidak boleh melebihi total pertemuan.');return;}setBusy(true);setError('');const st=students.find(x=>x.id===attendanceForm.student_id);const {error:err}=await supabase.from('academic_attendance_summaries').upsert({...attendanceForm,meetings_total:total,meetings_present:Number(attendanceForm.meetings_present),meetings_excused:Number(attendanceForm.meetings_excused),meetings_sick:Number(attendanceForm.meetings_sick),meetings_absent:Number(attendanceForm.meetings_absent),class_id:st?.class_id||null,institution_id:institutionId,updated_at:new Date().toISOString()},{onConflict:'student_id,period_id'});if(err)setError(err.message);else setNotice('Rekap absensi berhasil disimpan.');setBusy(false);}}>
+    {tab==='history' && <div style={{display:'grid',gap:14}}>
+      <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+        <h3 style={{marginTop:0}}>Riwayat Pembelajaran Harian</h3>
+        <p style={{fontSize:13,color:'#718075'}}>Pilih kelas dan tanggal untuk melihat catatan pertemuan lengkap: absensi seluruh santri, evaluasi bacaan, nilai, koreksian, dan materi yang diajarkan.</p>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+          <label><span style={labelStyle}>Kelompok kelas *</span><select style={fieldStyle} value={historyClassId} onChange={e=>{setHistoryClassId(e.target.value);setHistoryMeeting(null);}}><option value="">Pilih kelompok</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name} · {x.level}</option>)}</select></label>
+          <label><span style={labelStyle}>Tanggal pembelajaran *</span><input type="date" style={fieldStyle} value={historyDate} onChange={e=>{setHistoryDate(e.target.value);setHistoryMeeting(null);}}/></label>
+          <button style={{...btn,alignSelf:'end'}} disabled={historyLoading} onClick={loadLearningHistory}>{historyLoading?'Memuat...':'Tampilkan Riwayat'}</button>
+        </div>
+      </div>
+      {historyMeeting&&<>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+          <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><h3 style={{margin:'0 0 5px'}}>Ringkasan Pertemuan</h3><b>{historyMeeting.classInfo?.name||'Kelompok kelas'}</b><div style={{fontSize:13,color:'#718075'}}>{historyMeeting.classInfo?.level||''} · {historyMeeting.meeting_date} · Pengajar: {historyMeeting.classInfo?.teacher_name||'Tidak tercatat'}</div></div><span style={{...softBtn,alignSelf:'start',cursor:'default'}}>{historyMeeting.status==='completed'?'Pertemuan selesai':'Draft / belum selesai'}</span></div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8,marginTop:14}}>
+            {['present','excused','sick','absent'].map((k,i)=><div key={k} style={{padding:10,border:'1px solid #e2eae3',borderRadius:10}}><div style={{fontSize:11,color:'#718075'}}>{['Hadir','Izin','Sakit','Alpa'][i]}</div><b style={{fontSize:20}}>{historyAttendance.filter(x=>x.status===k).length}</b></div>)}
+          </div>
+        </div>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+          <h3 style={{marginTop:0}}>01 · Absensi seluruh santri</h3>
+          {historyAttendance.length?<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{background:'#f0f5f1'}}>{['No','Nama Santri','Status','Catatan'].map(x=><th key={x} style={{textAlign:'left',padding:10,borderBottom:'1px solid #dbe5dc'}}>{x}</th>)}</tr></thead><tbody>{historyAttendance.map((x,i)=><tr key={x.id}><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{i+1}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8',fontWeight:700}}>{x.student?.full_name||'Santri'}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{({present:'Hadir',excused:'Izin',sick:'Sakit',absent:'Alpa'})[x.status]||x.status}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{x.note||'-'}</td></tr>)}</tbody></table></div>:<p style={{color:'#718075'}}>Belum ada data absensi pada pertemuan ini.</p>}
+        </div>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+          <h3 style={{marginTop:0}}>02 · Catatan evaluasi bacaan setiap santri</h3>
+          {historyReadings.length?historyReadings.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e4ebe5'}}>
+            <b>{i+1}. {x.student?.full_name||'Santri'} · {x.subject}</b>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginTop:8,fontSize:13}}>
+              <div><span style={labelStyle}>Posisi sebelumnya</span>{x.previous_position||'-'}</div><div><span style={labelStyle}>Posisi hari ini</span>{x.current_position||'-'}</div><div><span style={labelStyle}>Nilai</span>{x.score===null||x.score===undefined?'-':String(x.score)+' · '+gradeFor(x.score)}</div>
+              <div><span style={labelStyle}>Koreksian bacaan</span>{x.correction_note||'-'}</div><div><span style={labelStyle}>Catatan pengajar</span>{x.teacher_note||'-'}</div>
+            </div>
+          </div>):<p style={{color:'#718075'}}>Belum ada evaluasi bacaan yang tersimpan.</p>}
+        </div>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+          <h3 style={{marginTop:0}}>03 · Materi pembelajaran tambahan</h3>
+          {historyMaterials.length?historyMaterials.map((x,i)=><div key={x.id} style={{padding:'10px 0',borderBottom:'1px solid #e5ece6'}}><b>{i+1}. {x.curriculum?.subject||'Materi'}</b><div>{x.curriculum?.item_title||'Materi tidak ditemukan'}</div>{x.curriculum?.description&&<small style={{color:'#718075'}}>{x.curriculum.description}</small>}<div style={{fontSize:11,color:'#28734c',marginTop:4}}>✓ Sudah diajarkan</div></div>):<p style={{color:'#718075'}}>Belum ada materi tambahan yang ditandai selesai pada pertemuan ini.</p>}
+        </div>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}><h3 style={{marginTop:0}}>04 · Catatan umum pengajar</h3><p style={{whiteSpace:'pre-wrap',fontSize:13}}>{historyMeeting.teacher_note||'Tidak ada catatan umum untuk pertemuan ini.'}</p></div>
+      </>}
+    </div>}
+\n    {tab==='attendance' && <form style={panel} onSubmit={async e=>{e.preventDefault();const total=Number(attendanceForm.meetings_total),sum=Number(attendanceForm.meetings_present)+Number(attendanceForm.meetings_excused)+Number(attendanceForm.meetings_sick)+Number(attendanceForm.meetings_absent);if(sum>total){setError('Jumlah hadir, izin, sakit, dan alfa tidak boleh melebihi total pertemuan.');return;}setBusy(true);setError('');const st=students.find(x=>x.id===attendanceForm.student_id);const {error:err}=await supabase.from('academic_attendance_summaries').upsert({...attendanceForm,meetings_total:total,meetings_present:Number(attendanceForm.meetings_present),meetings_excused:Number(attendanceForm.meetings_excused),meetings_sick:Number(attendanceForm.meetings_sick),meetings_absent:Number(attendanceForm.meetings_absent),class_id:st?.class_id||null,institution_id:institutionId,updated_at:new Date().toISOString()},{onConflict:'student_id,period_id'});if(err)setError(err.message);else setNotice('Rekap absensi berhasil disimpan.');setBusy(false);}}>
       <h3 style={{marginTop:0}}>Rekap absensi santri</h3>
       <p style={{fontSize:13,color:'#718075'}}>Absensi dicatat terpisah dari penilaian materi dan akan menjadi bagian pendukung rapor.</p>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
