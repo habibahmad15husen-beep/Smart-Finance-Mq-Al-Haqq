@@ -127,25 +127,23 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function saveStudent(event) {
     event.preventDefault();
     setBusy(true); setError(''); setNotice('');
-    const { data: generatedNumber, error: numberError } = await supabase.rpc('generate_academic_student_number', {
+    const { data: generatedNumber, error: saveError } = await supabase.rpc('create_academic_student', {
       p_institution_id: institutionId,
+      p_full_name: studentForm.full_name.trim(),
       p_gender: studentForm.gender,
-      p_entry_year: Number(studentForm.entry_year)
+      p_entry_year: Number(studentForm.entry_year),
+      p_birth_place: studentForm.birth_place || null,
+      p_birth_date: studentForm.birth_date || null,
+      p_address: studentForm.address || null,
+      p_father_name: studentForm.father_name || null,
+      p_father_whatsapp: studentForm.father_whatsapp || null,
+      p_mother_name: studentForm.mother_name || null,
+      p_mother_whatsapp: studentForm.mother_whatsapp || null,
+      p_class_id: studentForm.class_id || null
     });
-    if (numberError) { setError('Gagal membuat nomor induk: ' + numberError.message); setBusy(false); return; }
-    const payload = {
-      ...studentForm,
-      institution_id: institutionId,
-      student_number: generatedNumber,
-      birth_info: [studentForm.birth_place, studentForm.birth_date].filter(Boolean).join(', ') || null,
-      entry_year: Number(studentForm.entry_year),
-      class_id: studentForm.class_id || null,
-      active: true
-    };
-    delete payload.student_code;
-    const { error: saveError } = await supabase.from('academic_students').insert(payload);
-    if (saveError) setError('Nomor ' + generatedNumber + ' sudah dialokasikan tetapi data belum tersimpan. Hubungi admin sebelum mencoba ulang. ' + saveError.message);
-    else {
+    if (saveError) {
+      setError('Santri belum tersimpan: ' + saveError.message);
+    } else {
       setNotice('Santri berhasil ditambahkan dengan nomor induk ' + generatedNumber + '.');
       setStudentForm({ full_name:'', gender:'', birth_place:'', birth_date:'', class_id:'', father_name:'', father_whatsapp:'', mother_name:'', mother_whatsapp:'', entry_year:String(new Date().getFullYear()), address:'' });
       await loadAll();
