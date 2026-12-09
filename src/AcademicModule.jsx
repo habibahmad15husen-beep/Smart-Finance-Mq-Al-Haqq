@@ -77,19 +77,21 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [profileData,setProfileData]=useState({evaluations:[],attendance:[],readings:[]});
   const [profileLoading,setProfileLoading]=useState(false);
   const [profileClassHistory,setProfileClassHistory]=useState([]);
+  const [profileStatusHistory,setProfileStatusHistory]=useState([]);
   const [showMoveForm,setShowMoveForm]=useState(false);
   const [moveForm,setMoveForm]=useState({to_class_id:'',effective_date:new Date().toISOString().slice(0,10),reason:''});
   async function openStudentProfile(student){
     setProfileStudent(student);setProfileLoading(true);setProfileData({evaluations:[],attendance:[],readings:[]});setError('');
-    const [ev,att,reads,moves]=await Promise.all([
+    const [ev,att,reads,moves,statuses]=await Promise.all([
       supabase.from('academic_evaluations').select('id,period_id,rubric_id,assessment_date,iqra_jilid_start,iqra_jilid_end,iqra_page_start,iqra_page_end,memorization_target,memorization_progress,teacher_note,academic_periods(name),academic_rubrics(title)').eq('institution_id',institutionId).eq('student_id',student.id).order('assessment_date',{ascending:false}).limit(30),
       supabase.from('academic_attendance_summaries').select('period_id,meetings_total,meetings_present,meetings_excused,meetings_sick,meetings_absent,academic_periods(name)').eq('institution_id',institutionId).eq('student_id',student.id),
       supabase.from('academic_reading_evaluations').select('id,subject,previous_position,current_position,score,correction_note,teacher_note,created_at,academic_meetings(meeting_date)').eq('institution_id',institutionId).eq('student_id',student.id) .order('created_at',{ascending:false}).limit(20),
-      supabase.from('academic_student_class_history').select('*').eq('institution_id',institutionId).eq('student_id',student.id).order('effective_date',{ascending:false}).order('created_at',{ascending:false})
+      supabase.from('academic_student_class_history').select('*').eq('institution_id',institutionId).eq('student_id',student.id).order('effective_date',{ascending:false}).order('created_at',{ascending:false}),
+      supabase.from('academic_student_status_history').select('*').eq('institution_id',institutionId).eq('student_id',student.id).order('effective_date',{ascending:false}).order('created_at',{ascending:false})
     ]);
-    const failure=ev.error||att.error||reads.error||moves.error;
+    const failure=ev.error||att.error||reads.error||moves.error||statuses.error;
     if(failure)setError('Sebagian riwayat profil tidak dapat dimuat: '+failure.message);
-    setProfileData({evaluations:ev.data||[],attendance:att.data||[],readings:reads.data||[]});setProfileClassHistory(moves.data||[]);setMoveForm({to_class_id:'',effective_date:new Date().toISOString().slice(0,10),reason:''});setShowMoveForm(false);setProfileLoading(false);
+    setProfileData({evaluations:ev.data||[],attendance:att.data||[],readings:reads.data||[]});setProfileClassHistory(moves.data||[]);setProfileStatusHistory(statuses.data||[]);setMoveForm({to_class_id:'',effective_date:new Date().toISOString().slice(0,10),reason:''});setShowMoveForm(false);setProfileLoading(false);
   }
 
   const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', teacher_name: '' });
@@ -237,11 +239,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       if(reason===null)return;
       if(!reason.trim()){setError('Catatan / alasan Off-Cuti wajib diisi.');return;}
       if(!window.confirm('Ubah '+item.full_name+' menjadi Off / Cuti? Riwayat belajar tetap disimpan.'))return;
-    }else if(!window.confirm('Aktifkan kembali '+item.full_name+'?'))return;
+    }else if(!window.confirm('Aktifkan kembali '+item.full_name+'? Riwayat Off/Cuti sebelumnya tetap tersimpan.'))return;
+    const effectiveDate=window.prompt('Tanggal berlaku (YYYY-MM-DD):',new Date().toISOString().slice(0,10));
+    if(effectiveDate===null)return;
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(effectiveDate)){setError('Format tanggal harus YYYY-MM-DD.');return;}
     setBusy(true);setError('');setNotice('');
-    const updates=item.active?{active:false,off_reason:reason.trim(),updated_at:new Date().toISOString()}:{active:true,off_reason:null,updated_at:new Date().toISOString()};
-    const {error:e}=await supabase.from('academic_students').update(updates).eq('id',item.id).eq('institution_id',institutionId);
-    if(e)setError('Status santri gagal diubah: '+e.message);else{setNotice(item.active?'Santri menjadi Off / Cuti. Catatan tersimpan.':'Santri diaktifkan kembali.');await loadAll();}
+    const {error:e}=await supabase.rpc('set_academic_student_status',{p_institution_id:institutionId,p_student_id:item.id,p_active:!item.active,p_effective_date:effectiveDate,p_reason:reason?.trim()||null});
+    if(e)setError('Status santri gagal diubah: '+e.message);else{setNotice(item.active?'Santri menjadi Off / Cuti. Riwayat status tersimpan.':'Santri diaktifkan kembali. Riwayat sebelumnya tetap tersimpan.');await loadAll();if(profileStudent?.id===item.id){const updated={...item,active:!item.active,off_reason:item.active?(reason?.trim()||null):null};await openStudentProfile(updated);}}
     setBusy(false);
   }
 
@@ -465,6 +469,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <div style={panel}><b>Orang tua / wali</b><div style={{fontSize:13,lineHeight:1.9,marginTop:7}}>Ayah: {profileStudent.father_name||'-'}<br/>WA ayah: {profileStudent.father_whatsapp||'-'}<br/>Ibu: {profileStudent.mother_name||'-'}<br/>WA ibu: {profileStudent.mother_whatsapp||'-'}</div></div>
           </div>
           {profileStudent.active===false&&<div style={{...panel,marginTop:10,borderColor:'#edcfcb'}}><b style={{color:'#9b3c35'}}>Catatan Off / Cuti</b><div style={{fontSize:13,marginTop:5}}>{profileStudent.off_reason||'Belum ada catatan.'}</div></div>}
+          <div style={{...panel,marginTop:10}}><b>Riwayat Status Off / Cuti</b>{profileStatusHistory.length?profileStatusHistory.map(x=><div key={x.id} style={{padding:'9px 0',borderBottom:'1px solid #e6ede7',fontSize:13}}><b style={{color:x.status==='off'?'#9b3c35':'#167447'}}>{x.status==='off'?'Off / Cuti':'Aktif kembali'}</b><div style={{fontSize:12,color:'#718075'}}>Berlaku: {x.effective_date} · Dicatat: {new Date(x.created_at).toLocaleDateString('id-ID')}</div>{x.reason&&<div style={{marginTop:3}}>Alasan: {x.reason}</div>}</div>):<p style={{fontSize:13,color:'#718075'}}>Belum ada riwayat Off/Cuti yang tercatat. Status sebelum fitur ini tersedia tidak dibuat-buat.</p>}</div>
           <div style={{...panel,marginTop:10}}><b>Riwayat perpindahan kelas & jenjang</b>{profileClassHistory.length?profileClassHistory.map(x=><div key={x.id} style={{padding:'10px 0',borderBottom:'1px solid #e6ede7',fontSize:13}}><b>{x.from_class_name||'Belum ada kelas'} ({x.from_level||'-'}) → {x.to_class_name} ({x.to_level})</b><div style={{fontSize:12,color:'#718075'}}>Efektif: {x.effective_date} · Dicatat: {new Date(x.created_at).toLocaleDateString('id-ID')}</div>{x.reason&&<div style={{marginTop:3}}>Catatan: {x.reason}</div>}</div>):<p style={{fontSize:13,color:'#718075'}}>Belum ada riwayat perpindahan yang tercatat. Perpindahan sebelum fitur ini tersedia tidak dibuat-buat.</p>}</div>
           <div style={{...panel,marginTop:10}}><b>Rekap kehadiran per periode</b>
             {profileLoading?<p style={{fontSize:13}}>Memuat riwayat...</p>:profileData.attendance.length?<div style={{overflowX:'auto',marginTop:8}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}><thead><tr>{['Periode','Total','Hadir','Izin','Sakit','Alpa'].map(x=><th key={x} style={{padding:7,textAlign:'left',background:'#edf4ee'}}>{x}</th>)}</tr></thead><tbody>{profileData.attendance.map((x,i)=><tr key={i}>{[x.academic_periods?.name||'-',x.meetings_total,x.meetings_present,x.meetings_excused,x.meetings_sick,x.meetings_absent].map((v,j)=><td key={j} style={{padding:7,borderBottom:'1px solid #e4ebe5'}}>{v??0}</td>)}</tr>)}</tbody></table></div>:!profileLoading&&<p style={{fontSize:13,color:'#718075'}}>Belum ada rekap kehadiran tersimpan.</p>}
