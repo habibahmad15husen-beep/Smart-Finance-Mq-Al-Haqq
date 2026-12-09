@@ -46,7 +46,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [subjectItems,setSubjectItems]=useState({});
   const [subjectProgress,setSubjectProgress]=useState({});
   const [subjectNotes,setSubjectNotes]=useState({});
-  const [curriculumForm,setCurriculumForm]=useState({period_id:'',level:'Iqra',subject:'Doa & Adab',item_title:'',description:''});
+  const [curriculumForm,setCurriculumForm]=useState({period_id:'',level:'Iqro',subject:'Doa & Adab',item_title:'',description:''});
   const [teacherUserId, setTeacherUserId] = useState('');
   const [assignmentClassId, setAssignmentClassId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -227,8 +227,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   const tabs = isTeacher
-    ? [['students','Santri Binaan'],['daily','Pembelajaran Harian'],['evaluations','Riwayat & Rapor']]
-    : [['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['curriculum','Bank Materi']];
+    ? [['students','Santri Binaan'],['daily','Pembelajaran Harian'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor']]
+    : [['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     <div style={{ ...panel, background: 'linear-gradient(120deg,#f4faf4,#fff)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
