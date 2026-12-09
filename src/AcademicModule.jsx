@@ -109,7 +109,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
-    setStudents(tasks[0].data || []);
+    setStudents([...(tasks[0].data || [])].sort((a,b)=>String(a.full_name||'').localeCompare(String(b.full_name||''),'id',{sensitivity:'base',numeric:true})));
     setClasses(tasks[1].data || []);
     setPeriods(tasks[2].data || []);
     setRubrics(tasks[3].data || []);
