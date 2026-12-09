@@ -237,16 +237,31 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(item.active){
       reason=window.prompt('Tuliskan catatan / alasan Off / Cuti untuk '+item.full_name+':','');
       if(reason===null)return;
-      if(!reason.trim()){setError('Catatan / alasan Off-Cuti wajib diisi.');return;}
+      reason=reason.trim();
+      if(!reason){window.alert('Catatan / alasan Off-Cuti wajib diisi.');return;}
       if(!window.confirm('Ubah '+item.full_name+' menjadi Off / Cuti? Riwayat belajar tetap disimpan.'))return;
     }else if(!window.confirm('Aktifkan kembali '+item.full_name+'? Riwayat Off/Cuti sebelumnya tetap tersimpan.'))return;
     const effectiveDate=window.prompt('Tanggal berlaku (YYYY-MM-DD):',new Date().toISOString().slice(0,10));
     if(effectiveDate===null)return;
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(effectiveDate)){setError('Format tanggal harus YYYY-MM-DD.');return;}
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(effectiveDate)){window.alert('Format tanggal harus YYYY-MM-DD.');return;}
     setBusy(true);setError('');setNotice('');
-    const {error:e}=await supabase.rpc('set_academic_student_status',{p_institution_id:institutionId,p_student_id:item.id,p_active:!item.active,p_effective_date:effectiveDate,p_reason:reason?.trim()||null});
-    if(e)setError('Status santri gagal diubah: '+e.message);else{setNotice(item.active?'Santri menjadi Off / Cuti. Riwayat status tersimpan.':'Santri diaktifkan kembali. Riwayat sebelumnya tetap tersimpan.');await loadAll();if(profileStudent?.id===item.id){const updated={...item,active:!item.active,off_reason:item.active?(reason?.trim()||null):null};await openStudentProfile(updated);}}
-    setBusy(false);
+    try{
+      const {data,error:e}=await supabase.rpc('set_academic_student_status',{p_institution_id:institutionId,p_student_id:item.id,p_active:!item.active,p_effective_date:effectiveDate,p_reason:reason});
+      if(e)throw e;
+      if(!data)throw new Error('Database tidak mengembalikan tanda penyimpanan. Status belum dapat dipastikan.');
+      const {data:verified,error:verifyError}=await supabase.from('academic_students').select('id,active,off_reason').eq('institution_id',institutionId).eq('id',item.id).single();
+      if(verifyError)throw new Error('Perubahan tersimpan, tetapi verifikasi status gagal: '+verifyError.message);
+      if(verified.active===item.active || (!verified.active && verified.off_reason!==reason)){
+        throw new Error('Verifikasi tidak cocok. Status/alasan belum berubah sesuai permintaan. Silakan muat ulang dan periksa data.');
+      }
+      setNotice(verified.active?'Santri berhasil diaktifkan kembali.':'Santri berhasil diubah menjadi Off / Cuti. Alasan tersimpan.');
+      await loadAll();
+      if(profileStudent?.id===item.id)await openStudentProfile({...item,...verified});
+      else window.alert(verified.active?'Santri berhasil diaktifkan kembali.':'Santri berhasil di-Off/Cuti-kan dan alasannya tersimpan.');
+    }catch(e){
+      const message='Status santri gagal disimpan: '+(e?.message||String(e));
+      setError(message);window.alert(message);
+    }finally{setBusy(false);}
   }
 
   async function saveEvaluation(event) {
