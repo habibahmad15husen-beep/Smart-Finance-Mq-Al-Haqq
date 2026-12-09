@@ -61,7 +61,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [studentForm, setStudentForm] = useState({ full_name: '', student_code: '', class_id: '', guardian_name: '', guardian_phone: '', address: '' });
+  const [studentForm, setStudentForm] = useState({ full_name: '', gender: '', birth_place: '', birth_date: '', class_id: '', father_name: '', father_whatsapp: '', mother_name: '', mother_whatsapp: '', entry_year: String(new Date().getFullYear()), address: '' });
   const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', teacher_name: '' });
   const [periodForm, setPeriodForm] = useState({ name: 'Semester Ganjil 2026/2027', start_date: '2026-07-01', end_date: '2026-12-31' });
   const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', iqra_jilid_start:'', iqra_jilid_end:'', iqra_start_date:'', iqra_end_date:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
@@ -121,6 +121,35 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const { error: saveError } = await supabase.from(table).insert(payload);
     if (saveError) setError(saveError.message);
     else { setNotice(successText); reset?.(); await loadAll(); }
+    setBusy(false);
+  }
+
+  async function saveStudent(event) {
+    event.preventDefault();
+    setBusy(true); setError(''); setNotice('');
+    const { data: generatedNumber, error: numberError } = await supabase.rpc('generate_academic_student_number', {
+      p_institution_id: institutionId,
+      p_gender: studentForm.gender,
+      p_entry_year: Number(studentForm.entry_year)
+    });
+    if (numberError) { setError('Gagal membuat nomor induk: ' + numberError.message); setBusy(false); return; }
+    const payload = {
+      ...studentForm,
+      institution_id: institutionId,
+      student_number: generatedNumber,
+      birth_info: [studentForm.birth_place, studentForm.birth_date].filter(Boolean).join(', ') || null,
+      entry_year: Number(studentForm.entry_year),
+      class_id: studentForm.class_id || null,
+      active: true
+    };
+    delete payload.student_code;
+    const { error: saveError } = await supabase.from('academic_students').insert(payload);
+    if (saveError) setError('Nomor ' + generatedNumber + ' sudah dialokasikan tetapi data belum tersimpan. Hubungi admin sebelum mencoba ulang. ' + saveError.message);
+    else {
+      setNotice('Santri berhasil ditambahkan dengan nomor induk ' + generatedNumber + '.');
+      setStudentForm({ full_name:'', gender:'', birth_place:'', birth_date:'', class_id:'', father_name:'', father_whatsapp:'', mother_name:'', mother_whatsapp:'', entry_year:String(new Date().getFullYear()), address:'' });
+      await loadAll();
+    }
     setBusy(false);
   }
 
@@ -302,18 +331,23 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
     {tab==='students' && <div style={panel}>
       {!isTeacher && <><h3 style={{ marginTop:0 }}>Tambah data santri</h3>
-      <form onSubmit={e=>{e.preventDefault();submitRow('academic_students',studentForm,'Data santri berhasil ditambahkan.',()=>setStudentForm({full_name:'',student_code:'',class_id:'',guardian_name:'',guardian_phone:'',address:''}));}} style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10 }}>
+      <form onSubmit={saveStudent} style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10 }}>
         <label><span style={labelStyle}>Nama lengkap *</span><input style={fieldStyle} required value={studentForm.full_name} onChange={e=>setStudentForm({...studentForm,full_name:e.target.value})}/></label>
-        <label><span style={labelStyle}>Kode santri (opsional)</span><input style={fieldStyle} value={studentForm.student_code} onChange={e=>setStudentForm({...studentForm,student_code:e.target.value})}/></label>
+        <label><span style={labelStyle}>Jenis kelamin *</span><select required style={fieldStyle} value={studentForm.gender} onChange={e=>setStudentForm({...studentForm,gender:e.target.value})}><option value="">Pilih jenis kelamin</option><option value="Laki-laki">Laki-laki</option><option value="Perempuan">Perempuan</option></select></label>
+        <label><span style={labelStyle}>Tempat lahir</span><input style={fieldStyle} value={studentForm.birth_place} onChange={e=>setStudentForm({...studentForm,birth_place:e.target.value})}/></label>
+        <label><span style={labelStyle}>Tanggal lahir</span><input type="date" style={fieldStyle} value={studentForm.birth_date} onChange={e=>setStudentForm({...studentForm,birth_date:e.target.value})}/></label>
+        <label><span style={labelStyle}>Tahun masuk MQKU *</span><input type="number" min="2000" max="2100" required style={fieldStyle} value={studentForm.entry_year} onChange={e=>setStudentForm({...studentForm,entry_year:e.target.value})}/></label>
         <label><span style={labelStyle}>Kelas</span><select style={fieldStyle} value={studentForm.class_id} onChange={e=>setStudentForm({...studentForm,class_id:e.target.value})}><option value="">Pilih kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label><span style={labelStyle}>Nama wali santri</span><input style={fieldStyle} value={studentForm.guardian_name} onChange={e=>setStudentForm({...studentForm,guardian_name:e.target.value})}/></label>
-        <label><span style={labelStyle}>No. HP wali</span><input style={fieldStyle} value={studentForm.guardian_phone} onChange={e=>setStudentForm({...studentForm,guardian_phone:e.target.value})}/></label>
-        <label><span style={labelStyle}>Alamat</span><input style={fieldStyle} value={studentForm.address} onChange={e=>setStudentForm({...studentForm,address:e.target.value})}/></label>
-        <button style={{...btn,alignSelf:'end'}} disabled={busy}>Simpan santri</button>
+        <label><span style={labelStyle}>Nama ayah</span><input style={fieldStyle} value={studentForm.father_name} onChange={e=>setStudentForm({...studentForm,father_name:e.target.value})}/></label>
+        <label><span style={labelStyle}>WhatsApp ayah</span><input style={fieldStyle} value={studentForm.father_whatsapp} onChange={e=>setStudentForm({...studentForm,father_whatsapp:e.target.value})}/></label>
+        <label><span style={labelStyle}>Nama ibu</span><input style={fieldStyle} value={studentForm.mother_name} onChange={e=>setStudentForm({...studentForm,mother_name:e.target.value})}/></label>
+        <label><span style={labelStyle}>WhatsApp ibu</span><input style={fieldStyle} value={studentForm.mother_whatsapp} onChange={e=>setStudentForm({...studentForm,mother_whatsapp:e.target.value})}/></label>
+        <label style={{gridColumn:'1/-1'}}><span style={labelStyle}>Alamat</span><input style={fieldStyle} value={studentForm.address} onChange={e=>setStudentForm({...studentForm,address:e.target.value})}/></label>
+        <button style={{...btn,alignSelf:'end'}} disabled={busy}>{busy?'Menyimpan...':'Simpan santri & buat nomor induk'}</button>
       </form>
       </>}
       <h3>{isTeacher ? 'Santri binaan' : 'Daftar santri'} · {students.length}</h3>
-      <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr><th style={{textAlign:'left',padding:9}}>Nama</th><th style={{textAlign:'left',padding:9}}>Kelas</th><th style={{textAlign:'left',padding:9}}>Wali</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.full_name}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{classes.find(c=>c.id===s.class_id)?.name || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.guardian_name || '-'}</td></tr>)}</tbody></table></div>
+      <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr><th style={{textAlign:'left',padding:9}}>Nomor induk</th><th style={{textAlign:'left',padding:9}}>Nama</th><th style={{textAlign:'left',padding:9}}>Kelas</th><th style={{textAlign:'left',padding:9}}>Jenis kelamin</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td style={{padding:9,borderTop:'1px solid #e8eee9',fontWeight:700,whiteSpace:'nowrap'}}>{s.student_number || s.student_code || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.full_name}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{classes.find(c=>c.id===s.class_id)?.name || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.gender || '-'}</td></tr>)}</tbody></table></div>
     </div>}
 
     {tab==='assignments' && !isTeacher && <div style={panel}>
