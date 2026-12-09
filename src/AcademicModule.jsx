@@ -17,6 +17,7 @@ const panel = { background: '#fff', border: '1px solid #e1e9e2', borderRadius: 1
 const labelStyle = { display: 'block', fontSize: 12, color: '#64766a', fontWeight: 700, marginBottom: 6 };
 
 export default function AcademicModule({ supabase, institutionId, institutionName, role = 'admin' }) {
+  const [memberRole,setMemberRole]=useState(role);
   const isTeacher = role === 'teacher' || memberRole === 'teacher';
   const [tab, setTab] = useState('students');
   const [attendanceForm,setAttendanceForm]=useState({student_id:'',period_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0});
@@ -36,7 +37,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [dailyReadings,setDailyReadings]=useState({});
   const [dailyTaught,setDailyTaught]=useState([]);
   const [dailyDone,setDailyDone]=useState([]);
-  const [memberRole,setMemberRole]=useState(role);
   const [dailyHistory,setDailyHistory]=useState([]);
   const [dailyLoading,setDailyLoading]=useState(false);
 
@@ -53,7 +53,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [studentForm, setStudentForm] = useState({ full_name: '', student_code: '', class_id: '', guardian_name: '', guardian_phone: '', address: '' });
-  const [classForm, setClassForm] = useState({ name: '', level: 'Iqra', teacher_name: '' });
+  const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', teacher_name: '' });
   const [periodForm, setPeriodForm] = useState({ name: 'Semester Ganjil 2026/2027', start_date: '2026-07-01', end_date: '2026-12-31' });
   const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', iqra_jilid_start:'', iqra_jilid_end:'', iqra_start_date:'', iqra_end_date:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
   const [scores, setScores] = useState({});
@@ -68,7 +68,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     praalquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab'],
     qiraatulquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']
   };
-  const requiredSubjects=(levelKey.includes('iqra')||levelKey.includes('iqro'))?subjectMap.iqra:(levelKey.includes('praalquran')||levelKey.includes('praquran'))?subjectMap.praalquran:(levelKey.includes('qiraatulquran')||levelKey.includes('qiroatulquran'))?subjectMap.qiraatulquran:levelKey.includes('pratahfizh')?subjectMap.pratahfizh:levelKey.includes('tahfizh')?subjectMap.tahfizh:[];
+  const requiredSubjects=(levelKey.includes('iqra')||levelKey.includes('iqro'))?subjectMap.iqra:(levelKey.includes('praalquran')||levelKey.includes('praquran'))?subjectMap.praalquran:(levelKey.includes('qiraatulquran')||levelKey.includes('qiroatulquran'))?subjectMap.qiraatulquran:[];
   const allowedRubrics=rubrics.filter(r=>requiredSubjects.includes(r.title));
   const levelName=selectedClass?.level||'';
   const selectedRubric = rubrics.find(x => x.id === evalForm.rubric_id);
@@ -205,7 +205,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(failed){setError(failed.error.message);setDailyLoading(false);return;}
     setDailyMeeting(meeting);
     setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,att.data?.find(x=>x.student_id===s.id)?.status||'present'])));
-    setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);return [s.id,{previous_position:row?.previous_position||'',current_position:row?.current_position||'',score:row?.score??'',correction_note:row?.correction_note||'',teacher_note:row?.teacher_note||''}]})));
+    setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);const previous=history.data?.find(x=>x.student_id===s.id)?.current_position||'';return [s.id,{previous_position:row?.previous_position||previous,current_position:row?.current_position||'',score:row?.score??'',correction_note:row?.correction_note||'',teacher_note:row?.teacher_note||''}]})));
     setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught([]);
     setDailyHistory(history.data||[]);
     setDailyLoading(false);
