@@ -27,6 +27,17 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [criteria, setCriteria] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
   const [assignments, setAssignments] = useState([]);
+
+  const [dailyClassId,setDailyClassId]=useState('');
+  const [dailyPeriodId,setDailyPeriodId]=useState('');
+  const [dailyDate,setDailyDate]=useState(new Date().toISOString().slice(0,10));
+  const [dailyMeeting,setDailyMeeting]=useState(null);
+  const [dailyAttendance,setDailyAttendance]=useState({});
+  const [dailyReadings,setDailyReadings]=useState({});
+  const [dailyTaught,setDailyTaught]=useState([]);
+  const [dailyHistory,setDailyHistory]=useState([]);
+  const [dailyLoading,setDailyLoading]=useState(false);
+
   const [curriculumItems,setCurriculumItems]=useState([]);
   const [selectedCurriculumItems,setSelectedCurriculumItems]=useState([]);
   const [subjectScores,setSubjectScores]=useState({});
@@ -53,9 +64,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const subjectMap={
     iqra:['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek'],
     praalquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab'],
-    qiraatulquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab'],
-    pratahfizh:['Tahfizh','Teori Ilmu Tajwid'],
-    tahfizh:['Tahfizh']
+    qiraatulquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']
   };
   const requiredSubjects=levelKey.includes('iqra')?subjectMap.iqra:levelKey.includes('praalquran')?subjectMap.praalquran:levelKey.includes('qiraatulquran')?subjectMap.qiraatulquran:levelKey.includes('pratahfizh')?subjectMap.pratahfizh:levelKey.includes('tahfizh')?subjectMap.tahfizh:[];
   const allowedRubrics=rubrics.filter(r=>requiredSubjects.includes(r.title));
@@ -173,9 +182,51 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     w.document.write(html); w.document.close();
   }
 
+
+  const dailyClass=classes.find(x=>x.id===dailyClassId);
+  const dailyStudents=students.filter(x=>x.class_id===dailyClassId&&x.active!==false);
+  const dailyLevel=String(dailyClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
+  const dailySubjects=dailyLevel.includes('iqra')?['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek']:dailyLevel.includes('praalquran')?["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:dailyLevel.includes('qiraatulquran')?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
+  const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&x.level===dailyClass?.level&&dailySubjects.includes(x.subject));
+  async function openDailyMeeting(){
+    if(!dailyClassId||!dailyPeriodId||!dailyDate){setError('Pilih kelompok kelas, periode, dan tanggal.');return;}
+    setDailyLoading(true);setError('');setNotice('');
+    const {data:meeting,error:meetingError}=await supabase.from('academic_meetings').upsert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:(await supabase.auth.getUser()).data.user?.id||null},{onConflict:'class_id,meeting_date'}).select('*').single();
+    if(meetingError){setError(meetingError.message);setDailyLoading(false);return;}
+    const [att,reads,done,history]=await Promise.all([
+      supabase.from('academic_attendance_records').select('*').eq('meeting_id',meeting.id),
+      supabase.from('academic_reading_evaluations').select('*').eq('meeting_id',meeting.id),
+      supabase.from('academic_class_material_progress').select('curriculum_item_id').eq('class_id',dailyClassId).eq('period_id',dailyPeriodId),
+      supabase.from('academic_reading_evaluations').select('*, academic_meetings(meeting_date)').in('student_id',dailyStudents.map(x=>x.id).length?dailyStudents.map(x=>x.id):['00000000-0000-0000-0000-000000000000']).order('created_at',{ascending:false}).limit(80)
+    ]);
+    const failed=[att,reads,done,history].find(x=>x.error);
+    if(failed){setError(failed.error.message);setDailyLoading(false);return;}
+    setDailyMeeting(meeting);
+    setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,att.data?.find(x=>x.student_id===s.id)?.status||'present'])));
+    setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);return [s.id,{previous_position:row?.previous_position||'',current_position:row?.current_position||'',score:row?.score??'',correction_note:row?.correction_note||'',teacher_note:row?.teacher_note||''}]})));
+    setDailyTaught((done.data||[]).map(x=>x.curriculum_item_id));
+    setDailyHistory(history.data||[]);
+    setDailyLoading(false);
+  }
+  async function saveDailyMeeting(complete=false){
+    if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}
+    setDailyLoading(true);setError('');setNotice('');
+    const uid=(await supabase.auth.getUser()).data.user?.id||null;
+    const attendanceRows=dailyStudents.map(s=>({institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,status:dailyAttendance[s.id]||'present'}));
+    if(attendanceRows.length){const {error:e}=await supabase.from('academic_attendance_records').upsert(attendanceRows,{onConflict:'meeting_id,student_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
+    const readingRows=dailyStudents.filter(s=>dailyAttendance[s.id]==='present').map(s=>({institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,subject:dailyClass?.level==='Iqra'?'Bacaan Iqra':"Bacaan Al-Qur'an",...(dailyReadings[s.id]||{})})).map(({previous_position,current_position,score,correction_note,teacher_note,...base},i)=>({...base,previous_position:previous_position||null,current_position:current_position||null,score:score===''||score===null?null:Number(score),correction_note:correction_note||null,teacher_note:teacher_note||null}));
+    if(readingRows.length){const {error:e}=await supabase.from('academic_reading_evaluations').upsert(readingRows,{onConflict:'meeting_id,student_id,subject'});if(e){setError(e.message);setDailyLoading(false);return;}}
+    const pendingIds=dailyTaught;
+    if(pendingIds.length){const progressRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,curriculum_item_id,meeting_id:dailyMeeting.id}));const {error:e}=await supabase.from('academic_class_material_progress').upsert(progressRows,{onConflict:'class_id,period_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
+    const {error:me}=await supabase.from('academic_meetings').update({status:complete?'completed':'draft',teacher_user_id:uid,updated_at:new Date().toISOString()}).eq('id',dailyMeeting.id);
+    if(me){setError(me.message);setDailyLoading(false);return;}
+    setNotice(complete?'Pertemuan berhasil disimpan dan ditandai selesai.':'Perubahan pertemuan berhasil disimpan.');
+    await openDailyMeeting();setDailyLoading(false);
+  }
+
   const tabs = isTeacher
-    ? [['students','Santri Binaan'],['attendance','Absensi'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor']]
-    : [['students','Data Santri'],['classes','Kelas'],['periods','Periode'],['attendance','Absensi'],['assessment','Input Nilai'],['evaluations','Rekap & Rapor'],['assignments','Akun & Penugasan'],['curriculum','Bank Materi']];
+    ? [['students','Santri Binaan'],['daily','Pembelajaran Harian'],['evaluations','Riwayat & Rapor']]
+    : [['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     <div style={{ ...panel, background: 'linear-gradient(120deg,#f4faf4,#fff)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -217,7 +268,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <h3 style={{marginTop:0}}>Kelola kelas MQKU</h3>
       <form onSubmit={e=>{e.preventDefault();submitRow('academic_classes',classForm,'Kelas berhasil ditambahkan.',()=>setClassForm({name:'',level:'Iqra',teacher_name:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Nama kelas *</span><input style={fieldStyle} required value={classForm.name} onChange={e=>setClassForm({...classForm,name:e.target.value})}/></label>
-        <label><span style={labelStyle}>Level</span><select style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{['Iqra','Pra Al-Qur’an','Qira’atul Qur’an','Pra Tahfizh','Tahfizh'].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span style={labelStyle}>Level</span><select style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{['Iqro','Pra-Qur’an','Qiroatul Qur’an'].map(x=><option key={x}>{x}</option>)}</select></label>
         <label><span style={labelStyle}>Pengajar</span><input style={fieldStyle} value={classForm.teacher_name} onChange={e=>setClassForm({...classForm,teacher_name:e.target.value})}/></label>
         <button style={{...btn,alignSelf:'end'}} disabled={busy}>Simpan kelas</button>
       </form>
@@ -239,7 +290,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <h3 style={{marginTop:0}}>Bank materi semester</h3><p style={{fontSize:13,color:'#718075'}}>Admin mengatur daftar materi per periode dan jenjang. Guru hanya memilih materi yang sudah diajarkan.</p>
       <form onSubmit={e=>{e.preventDefault();submitRow('academic_curriculum_items',{...curriculumForm,sort_order:curriculumItems.filter(x=>x.period_id===curriculumForm.period_id&&x.level===curriculumForm.level&&x.subject===curriculumForm.subject).length+1},'Materi berhasil ditambahkan.',()=>setCurriculumForm({...curriculumForm,item_title:'',description:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Periode *</span><select required style={fieldStyle} value={curriculumForm.period_id} onChange={e=>setCurriculumForm({...curriculumForm,period_id:e.target.value})}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label><span style={labelStyle}>Jenjang *</span><select style={fieldStyle} value={curriculumForm.level} onChange={e=>setCurriculumForm({...curriculumForm,level:e.target.value})}>{['Iqra','Pra Al-Qur’an','Qira’atul Qur’an','Pra Tahfizh','Tahfizh'].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span style={labelStyle}>Jenjang *</span><select style={fieldStyle} value={curriculumForm.level} onChange={e=>setCurriculumForm({...curriculumForm,level:e.target.value})}>{['Iqro','Pra-Qur’an','Qiroatul Qur’an'].map(x=><option key={x}>{x}</option>)}</select></label>
         <label><span style={labelStyle}>Mata pelajaran *</span><select style={fieldStyle} value={curriculumForm.subject} onChange={e=>setCurriculumForm({...curriculumForm,subject:e.target.value})}>{['Bacaan Iqra',"Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab','Tahfizh','Teori Ilmu Tajwid'].map(x=><option key={x}>{x}</option>)}</select></label>
         <label><span style={labelStyle}>Nama materi / doa *</span><input required style={fieldStyle} value={curriculumForm.item_title} onChange={e=>setCurriculumForm({...curriculumForm,item_title:e.target.value})} placeholder="Contoh: Doa sebelum belajar"/></label>
         <label><span style={labelStyle}>Keterangan (opsional)</span><input style={fieldStyle} value={curriculumForm.description} onChange={e=>setCurriculumForm({...curriculumForm,description:e.target.value})}/></label>
@@ -247,6 +298,48 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       </form>
       <h4>Daftar materi tersimpan</h4>{curriculumItems.map(x=><div key={x.id} style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',padding:'10px 0',borderBottom:'1px solid #e8eee9'}}><div><b>{x.item_title}</b><div style={{fontSize:12,color:'#718075'}}>{x.level} · {x.subject} · {periods.find(p=>p.id===x.period_id)?.name||''}</div></div><button type="button" style={softBtn} onClick={async()=>{const {error:delError}=await supabase.from('academic_curriculum_items').update({active:false}).eq('id',x.id);if(delError)setError(delError.message);else{setNotice('Materi dinonaktifkan.');await loadAll();}}}>Nonaktifkan</button></div>)}
     </div>}
+
+    {tab==='daily' && <div style={{display:'grid',gap:14}}>
+      <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+        <h3 style={{marginTop:0}}>Pembelajaran Harian</h3>
+        <p style={{fontSize:13,color:'#718075'}}>Pilih kelas dan tanggal. Sistem menampilkan semua santri, riwayat bacaan, serta materi kelas yang belum ditandai selesai.</p>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+          <label><span style={labelStyle}>Kelompok kelas *</span><select style={fieldStyle} value={dailyClassId} onChange={e=>{setDailyClassId(e.target.value);setDailyMeeting(null);}}><option value="">Pilih kelompok</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name} · {x.level}</option>)}</select></label>
+          <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} value={dailyPeriodId} onChange={e=>{setDailyPeriodId(e.target.value);setDailyMeeting(null);}}><option value="">Pilih periode</option>{periods.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+          <label><span style={labelStyle}>Tanggal pertemuan *</span><input type="date" style={fieldStyle} value={dailyDate} onChange={e=>{setDailyDate(e.target.value);setDailyMeeting(null);}}/></label>
+          <button style={{...btn,alignSelf:'end'}} disabled={dailyLoading} onClick={openDailyMeeting}>{dailyLoading?'Memuat...':'Buka / Lanjutkan Pertemuan'}</button>
+        </div>
+        {dailyClass&&<div style={{marginTop:12,padding:12,background:'#f4f8f4',border:'1px solid #dfe9e0',borderRadius:10,fontSize:13}}><b>{dailyClass.name}</b> · {dailyClass.level} · Pengajar: {dailyClass.teacher_name||'Lihat penugasan guru'} · {dailyStudents.length} santri</div>}
+      </div>
+      {dailyMeeting&&<>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+          <h3 style={{marginTop:0}}>01 · Absensi seluruh santri</h3>
+          <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginBottom:10}}><span style={{fontSize:13,color:'#718075'}}>Tandai semua hadir, lalu ubah status santri tertentu bila diperlukan.</span><button type="button" style={softBtn} onClick={()=>setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,'present'])))}>✓ Tandai Semua Hadir</button></div>
+          <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{background:'#f0f5f1'}}>{['No','Nama Santri','Kehadiran'].map(x=><th key={x} style={{textAlign:'left',padding:10,borderBottom:'1px solid #dbe5dc'}}>{x}</th>)}</tr></thead><tbody>{dailyStudents.map((s,i)=><tr key={s.id}><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{i+1}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8',fontWeight:700}}>{s.full_name}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}><select style={{...fieldStyle,minWidth:135,padding:8}} value={dailyAttendance[s.id]||'present'} onChange={e=>setDailyAttendance(old=>({...old,[s.id]:e.target.value}))}><option value="present">Hadir</option><option value="excused">Izin</option><option value="sick">Sakit</option><option value="absent">Alpa</option></select></td></tr>)}</tbody></table></div>
+        </div>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+          <h3 style={{marginTop:0}}>02 · Evaluasi bacaan dan koreksian</h3>
+          <p style={{fontSize:13,color:'#718075'}}>Catatan hanya untuk santri hadir. Riwayat bacaan terakhir ditampilkan sebagai acuan.</p>
+          {dailyStudents.filter(s=>dailyAttendance[s.id]==='present').map((s,i)=>{const v=dailyReadings[s.id]||{};const hist=dailyHistory.find(h=>h.student_id===s.id);return <div key={s.id} style={{padding:'13px 0',borderBottom:'1px solid #e2e9e3'}}>
+            <b>{i+1}. {s.full_name}</b><div style={{fontSize:12,color:'#718075',margin:'4px 0 10px'}}>Riwayat terakhir: {hist?.current_position||'Belum ada catatan sebelumnya'}</div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8}}>
+              <label><span style={labelStyle}>Posisi bacaan hari ini</span><input style={fieldStyle} value={v.current_position||''} placeholder="Jilid 2 hlm. 11 / Al-Baqarah ayat 5" onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,current_position:e.target.value}}))}/></label>
+              <label><span style={labelStyle}>Nilai (0–100)</span><input type="number" min="0" max="100" style={fieldStyle} value={v.score??''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,score:e.target.value}}))}/></label>
+              <label><span style={labelStyle}>Koreksian bacaan</span><input style={fieldStyle} value={v.correction_note||''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,correction_note:e.target.value}}))}/></label>
+              <label><span style={labelStyle}>Catatan pengajar</span><input style={fieldStyle} value={v.teacher_note||''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,teacher_note:e.target.value}}))}/></label>
+            </div>
+          </div>})}
+        </div>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+          <h3 style={{marginTop:0}}>03 · Materi pembelajaran tambahan</h3>
+          <p style={{fontSize:13,color:'#718075'}}>Centang materi yang benar-benar sudah diajarkan kepada kelas. Yang belum dicentang akan muncul kembali pada pertemuan berikutnya.</p>
+          {dailyCurriculum.length?dailyCurriculum.filter(x=>!dailyTaught.includes(x.id)).map(x=><label key={x.id} style={{display:'flex',alignItems:'flex-start',gap:10,padding:'12px 2px',borderBottom:'1px solid #e5ece6',fontSize:13}}><input type="checkbox" checked={dailyTaught.includes(x.id)} onChange={e=>setDailyTaught(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/><span><b>{x.subject}</b><span style={{display:'block',marginTop:3}}>{x.item_title}</span>{x.description&&<small style={{display:'block',color:'#718075'}}>{x.description}</small>}</span></label>):<div style={{padding:12,background:'#f6f8f6',borderRadius:10,fontSize:13}}>Tidak ada materi lanjutan yang tertunda. Admin dapat menambahkan materi berikutnya melalui Bank Materi.</div>}
+          {dailyTaught.length>0&&<div style={{marginTop:10,fontSize:12,color:'#277044'}}>✓ {dailyTaught.length} materi ditandai sudah diajarkan pada pertemuan ini.</div>}
+        </div>
+        <div style={{...panel,display:'flex',justifyContent:'flex-end',gap:8,flexWrap:'wrap'}}><button style={softBtn} disabled={dailyLoading} onClick={()=>saveDailyMeeting(false)}>Simpan Draft</button><button style={btn} disabled={dailyLoading} onClick={()=>saveDailyMeeting(true)}>✓ Simpan & Selesaikan Pertemuan</button></div>
+      </>}
+    </div>}
+
     {tab==='attendance' && <form style={panel} onSubmit={async e=>{e.preventDefault();const total=Number(attendanceForm.meetings_total),sum=Number(attendanceForm.meetings_present)+Number(attendanceForm.meetings_excused)+Number(attendanceForm.meetings_sick)+Number(attendanceForm.meetings_absent);if(sum>total){setError('Jumlah hadir, izin, sakit, dan alfa tidak boleh melebihi total pertemuan.');return;}setBusy(true);setError('');const st=students.find(x=>x.id===attendanceForm.student_id);const {error:err}=await supabase.from('academic_attendance_summaries').upsert({...attendanceForm,meetings_total:total,meetings_present:Number(attendanceForm.meetings_present),meetings_excused:Number(attendanceForm.meetings_excused),meetings_sick:Number(attendanceForm.meetings_sick),meetings_absent:Number(attendanceForm.meetings_absent),class_id:st?.class_id||null,institution_id:institutionId,updated_at:new Date().toISOString()},{onConflict:'student_id,period_id'});if(err)setError(err.message);else setNotice('Rekap absensi berhasil disimpan.');setBusy(false);}}>
       <h3 style={{marginTop:0}}>Rekap absensi santri</h3>
       <p style={{fontSize:13,color:'#718075'}}>Absensi dicatat terpisah dari penilaian materi dan akan menjadi bagian pendukung rapor.</p>
