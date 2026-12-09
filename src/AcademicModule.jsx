@@ -17,7 +17,7 @@ const panel = { background: '#fff', border: '1px solid #e1e9e2', borderRadius: 1
 const labelStyle = { display: 'block', fontSize: 12, color: '#64766a', fontWeight: 700, marginBottom: 6 };
 
 export default function AcademicModule({ supabase, institutionId, institutionName, role = 'admin' }) {
-  const isTeacher = role === 'teacher';
+  const isTeacher = role === 'teacher' || memberRole === 'teacher';
   const [tab, setTab] = useState('students');
   const [attendanceForm,setAttendanceForm]=useState({student_id:'',period_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0});
   const [students, setStudents] = useState([]);
@@ -35,6 +35,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [dailyAttendance,setDailyAttendance]=useState({});
   const [dailyReadings,setDailyReadings]=useState({});
   const [dailyTaught,setDailyTaught]=useState([]);
+  const [dailyDone,setDailyDone]=useState([]);
+  const [memberRole,setMemberRole]=useState(role);
   const [dailyHistory,setDailyHistory]=useState([]);
   const [dailyLoading,setDailyLoading]=useState(false);
 
@@ -66,7 +68,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     praalquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab'],
     qiraatulquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']
   };
-  const requiredSubjects=levelKey.includes('iqra')?subjectMap.iqra:levelKey.includes('praalquran')?subjectMap.praalquran:levelKey.includes('qiraatulquran')?subjectMap.qiraatulquran:levelKey.includes('pratahfizh')?subjectMap.pratahfizh:levelKey.includes('tahfizh')?subjectMap.tahfizh:[];
+  const requiredSubjects=(levelKey.includes('iqra')||levelKey.includes('iqro'))?subjectMap.iqra:(levelKey.includes('praalquran')||levelKey.includes('praquran'))?subjectMap.praalquran:(levelKey.includes('qiraatulquran')||levelKey.includes('qiroatulquran'))?subjectMap.qiraatulquran:levelKey.includes('pratahfizh')?subjectMap.pratahfizh:levelKey.includes('tahfizh')?subjectMap.tahfizh:[];
   const allowedRubrics=rubrics.filter(r=>requiredSubjects.includes(r.title));
   const levelName=selectedClass?.level||'';
   const selectedRubric = rubrics.find(x => x.id === evalForm.rubric_id);
@@ -101,7 +103,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setCurriculumItems(tasks[7].data || []);
   }
 
-  useEffect(() => { loadAll(); }, [institutionId]);
+  useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
 
   async function submitRow(table, values, successText, reset) {
     setBusy(true); setError(''); setNotice('');
@@ -186,7 +188,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const dailyClass=classes.find(x=>x.id===dailyClassId);
   const dailyStudents=students.filter(x=>x.class_id===dailyClassId&&x.active!==false);
   const dailyLevel=String(dailyClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
-  const dailySubjects=dailyLevel.includes('iqra')?['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek']:dailyLevel.includes('praalquran')?["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:dailyLevel.includes('qiraatulquran')?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
+  const dailySubjects=(dailyLevel.includes('iqra')||dailyLevel.includes('iqro'))?['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek']:(dailyLevel.includes('praalquran')||dailyLevel.includes('praquran'))?["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:(dailyLevel.includes('qiraatulquran')||dailyLevel.includes('qiroatulquran'))?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
   const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&x.level===dailyClass?.level&&dailySubjects.includes(x.subject));
   async function openDailyMeeting(){
     if(!dailyClassId||!dailyPeriodId||!dailyDate){setError('Pilih kelompok kelas, periode, dan tanggal.');return;}
@@ -204,7 +206,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setDailyMeeting(meeting);
     setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,att.data?.find(x=>x.student_id===s.id)?.status||'present'])));
     setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);return [s.id,{previous_position:row?.previous_position||'',current_position:row?.current_position||'',score:row?.score??'',correction_note:row?.correction_note||'',teacher_note:row?.teacher_note||''}]})));
-    setDailyTaught((done.data||[]).map(x=>x.curriculum_item_id));
+    setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught([]);
     setDailyHistory(history.data||[]);
     setDailyLoading(false);
   }
@@ -214,9 +216,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
     const attendanceRows=dailyStudents.map(s=>({institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,status:dailyAttendance[s.id]||'present'}));
     if(attendanceRows.length){const {error:e}=await supabase.from('academic_attendance_records').upsert(attendanceRows,{onConflict:'meeting_id,student_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
-    const readingRows=dailyStudents.filter(s=>dailyAttendance[s.id]==='present').map(s=>({institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,subject:dailyClass?.level==='Iqra'?'Bacaan Iqra':"Bacaan Al-Qur'an",...(dailyReadings[s.id]||{})})).map(({previous_position,current_position,score,correction_note,teacher_note,...base},i)=>({...base,previous_position:previous_position||null,current_position:current_position||null,score:score===''||score===null?null:Number(score),correction_note:correction_note||null,teacher_note:teacher_note||null}));
+    const readingRows=dailyStudents.filter(s=>dailyAttendance[s.id]==='present').map(s=>({institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,subject:(String(dailyClass?.level||'').toLowerCase().includes('iqro')||String(dailyClass?.level||'').toLowerCase().includes('iqra'))?'Bacaan Iqra':"Bacaan Al-Qur'an",...(dailyReadings[s.id]||{})})).map(({previous_position,current_position,score,correction_note,teacher_note,...base},i)=>({...base,previous_position:previous_position||null,current_position:current_position||null,score:score===''||score===null?null:Number(score),correction_note:correction_note||null,teacher_note:teacher_note||null}));
     if(readingRows.length){const {error:e}=await supabase.from('academic_reading_evaluations').upsert(readingRows,{onConflict:'meeting_id,student_id,subject'});if(e){setError(e.message);setDailyLoading(false);return;}}
-    const pendingIds=dailyTaught;
+    const pendingIds=dailyTaught.filter(id=>!dailyDone.includes(id));
     if(pendingIds.length){const progressRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,curriculum_item_id,meeting_id:dailyMeeting.id}));const {error:e}=await supabase.from('academic_class_material_progress').upsert(progressRows,{onConflict:'class_id,period_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const {error:me}=await supabase.from('academic_meetings').update({status:complete?'completed':'draft',teacher_user_id:uid,updated_at:new Date().toISOString()}).eq('id',dailyMeeting.id);
     if(me){setError(me.message);setDailyLoading(false);return;}
@@ -333,7 +335,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
           <h3 style={{marginTop:0}}>03 · Materi pembelajaran tambahan</h3>
           <p style={{fontSize:13,color:'#718075'}}>Centang materi yang benar-benar sudah diajarkan kepada kelas. Yang belum dicentang akan muncul kembali pada pertemuan berikutnya.</p>
-          {dailyCurriculum.length?dailyCurriculum.filter(x=>!dailyTaught.includes(x.id)).map(x=><label key={x.id} style={{display:'flex',alignItems:'flex-start',gap:10,padding:'12px 2px',borderBottom:'1px solid #e5ece6',fontSize:13}}><input type="checkbox" checked={dailyTaught.includes(x.id)} onChange={e=>setDailyTaught(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/><span><b>{x.subject}</b><span style={{display:'block',marginTop:3}}>{x.item_title}</span>{x.description&&<small style={{display:'block',color:'#718075'}}>{x.description}</small>}</span></label>):<div style={{padding:12,background:'#f6f8f6',borderRadius:10,fontSize:13}}>Tidak ada materi lanjutan yang tertunda. Admin dapat menambahkan materi berikutnya melalui Bank Materi.</div>}
+          {dailyCurriculum.length?dailyCurriculum.filter(x=>!dailyDone.includes(x.id)).map(x=><label key={x.id} style={{display:'flex',alignItems:'flex-start',gap:10,padding:'12px 2px',borderBottom:'1px solid #e5ece6',fontSize:13}}><input type="checkbox" checked={dailyTaught.includes(x.id)} onChange={e=>setDailyTaught(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/><span><b>{x.subject}</b><span style={{display:'block',marginTop:3}}>{x.item_title}</span>{x.description&&<small style={{display:'block',color:'#718075'}}>{x.description}</small>}</span></label>):<div style={{padding:12,background:'#f6f8f6',borderRadius:10,fontSize:13}}>Tidak ada materi lanjutan yang tertunda. Admin dapat menambahkan materi berikutnya melalui Bank Materi.</div>}
           {dailyTaught.length>0&&<div style={{marginTop:10,fontSize:12,color:'#277044'}}>✓ {dailyTaught.length} materi ditandai sudah diajarkan pada pertemuan ini.</div>}
         </div>
         <div style={{...panel,display:'flex',justifyContent:'flex-end',gap:8,flexWrap:'wrap'}}><button style={softBtn} disabled={dailyLoading} onClick={()=>saveDailyMeeting(false)}>Simpan Draft</button><button style={btn} disabled={dailyLoading} onClick={()=>saveDailyMeeting(true)}>✓ Simpan & Selesaikan Pertemuan</button></div>
