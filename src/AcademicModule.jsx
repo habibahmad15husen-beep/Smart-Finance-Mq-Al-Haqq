@@ -76,16 +76,20 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [profileStudent,setProfileStudent]=useState(null);
   const [profileData,setProfileData]=useState({evaluations:[],attendance:[],readings:[]});
   const [profileLoading,setProfileLoading]=useState(false);
+  const [profileClassHistory,setProfileClassHistory]=useState([]);
+  const [showMoveForm,setShowMoveForm]=useState(false);
+  const [moveForm,setMoveForm]=useState({to_class_id:'',effective_date:new Date().toISOString().slice(0,10),reason:''});
   async function openStudentProfile(student){
     setProfileStudent(student);setProfileLoading(true);setProfileData({evaluations:[],attendance:[],readings:[]});setError('');
-    const [ev,att,reads]=await Promise.all([
+    const [ev,att,reads,moves]=await Promise.all([
       supabase.from('academic_evaluations').select('id,period_id,rubric_id,assessment_date,iqra_jilid_start,iqra_jilid_end,iqra_page_start,iqra_page_end,memorization_target,memorization_progress,teacher_note,academic_periods(name),academic_rubrics(title)').eq('institution_id',institutionId).eq('student_id',student.id).order('assessment_date',{ascending:false}).limit(30),
       supabase.from('academic_attendance_summaries').select('period_id,meetings_total,meetings_present,meetings_excused,meetings_sick,meetings_absent,academic_periods(name)').eq('institution_id',institutionId).eq('student_id',student.id),
-      supabase.from('academic_reading_evaluations').select('id,subject,previous_position,current_position,score,correction_note,teacher_note,created_at,academic_meetings(meeting_date)').eq('institution_id',institutionId).eq('student_id',student.id).order('created_at',{ascending:false}).limit(20)
+      supabase.from('academic_reading_evaluations').select('id,subject,previous_position,current_position,score,correction_note,teacher_note,created_at,academic_meetings(meeting_date)').eq('institution_id',institutionId).eq('student_id',student.id) .order('created_at',{ascending:false}).limit(20),
+      supabase.from('academic_student_class_history').select('*').eq('institution_id',institutionId).eq('student_id',student.id).order('effective_date',{ascending:false}).order('created_at',{ascending:false})
     ]);
-    const failure=ev.error||att.error||reads.error;
+    const failure=ev.error||att.error||reads.error||moves.error;
     if(failure)setError('Sebagian riwayat profil tidak dapat dimuat: '+failure.message);
-    setProfileData({evaluations:ev.data||[],attendance:att.data||[],readings:reads.data||[]});setProfileLoading(false);
+    setProfileData({evaluations:ev.data||[],attendance:att.data||[],readings:reads.data||[]});setProfileClassHistory(moves.data||[]);setMoveForm({to_class_id:'',effective_date:new Date().toISOString().slice(0,10),reason:''});setShowMoveForm(false);setProfileLoading(false);
   }
 
   const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', teacher_name: '' });
@@ -197,6 +201,19 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setStudentForm({full_name:item.full_name||'',gender:['L','Laki-laki'].includes(item.gender)?'L':['P','Perempuan'].includes(item.gender)?'P':'',level:item.level||classes.find(c=>c.id===item.class_id)?.level||'Iqro',birth_place:item.birth_place||'',birth_date:item.birth_date||'',class_id:item.class_id||'',father_name:item.father_name||'',father_whatsapp:item.father_whatsapp||'',mother_name:item.mother_name||'',mother_whatsapp:item.mother_whatsapp||'',entry_year:String(item.entry_year||new Date().getFullYear()),address:item.address||''});
     setError('');setNotice('');window.scrollTo({top:0,behavior:'smooth'});
   }
+  async function moveStudentClass(event){
+    event.preventDefault();
+    if(!profileStudent||!moveForm.to_class_id||!moveForm.effective_date){setError('Pilih kelas tujuan dan tanggal efektif.');return;}
+    const target=classes.find(x=>x.id===moveForm.to_class_id);
+    if(!target){setError('Kelas tujuan tidak ditemukan.');return;}
+    if(!window.confirm('Pindahkan '+profileStudent.full_name+' ke kelas '+target.name+' ('+target.level+') mulai '+moveForm.effective_date+'?'))return;
+    setBusy(true);setError('');setNotice('');
+    const {error:e}=await supabase.rpc('move_academic_student_class',{p_institution_id:institutionId,p_student_id:profileStudent.id,p_to_class_id:moveForm.to_class_id,p_effective_date:moveForm.effective_date,p_reason:moveForm.reason.trim()||null});
+    if(e)setError('Perpindahan kelas gagal disimpan: '+e.message);
+    else{setNotice('Perpindahan kelas santri berhasil dicatat.');setShowMoveForm(false);await loadAll();await openStudentProfile({...profileStudent,class_id:target.id,level:target.level});}
+    setBusy(false);
+  }
+
   async function saveStudent(event) {
     event.preventDefault();setBusy(true);setError('');setNotice('');
     const payload={full_name:studentForm.full_name.trim(),gender:studentForm.gender,level:studentForm.level,birth_place:studentForm.birth_place||null,birth_date:studentForm.birth_date||null,address:studentForm.address||null,father_name:studentForm.father_name||null,father_whatsapp:studentForm.father_whatsapp||null,mother_name:studentForm.mother_name||null,mother_whatsapp:studentForm.mother_whatsapp||null,class_id:studentForm.class_id||null,updated_at:new Date().toISOString()};
@@ -411,9 +428,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <label><span style={labelStyle}>Jenis kelamin *</span><select required style={fieldStyle} value={studentForm.gender} onChange={e=>setStudentForm({...studentForm,gender:e.target.value})}><option value="">Pilih jenis kelamin</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></label>
         <label><span style={labelStyle}>Tempat lahir</span><input style={fieldStyle} value={studentForm.birth_place} onChange={e=>setStudentForm({...studentForm,birth_place:e.target.value})}/></label>
         <label><span style={labelStyle}>Tanggal lahir</span><input type="date" style={fieldStyle} value={studentForm.birth_date} onChange={e=>setStudentForm({...studentForm,birth_date:e.target.value})}/></label>
-        <label><span style={labelStyle}>Jenjang *</span><select required style={fieldStyle} value={studentForm.level} onChange={e=>setStudentForm({...studentForm,level:e.target.value,class_id:''})}>{LEVELS.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+        <label><span style={labelStyle}>Jenjang *</span><select required disabled={!!editingStudent} style={fieldStyle} value={studentForm.level} onChange={e=>setStudentForm({...studentForm,level:e.target.value,class_id:''})}>{LEVELS.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
         <label><span style={labelStyle}>Tahun masuk MQKU *</span><input type="number" min="2000" max="2100" required style={fieldStyle} value={studentForm.entry_year} onChange={e=>setStudentForm({...studentForm,entry_year:e.target.value})}/></label>
-        <label><span style={labelStyle}>Kelas</span><select style={fieldStyle} value={studentForm.class_id} onChange={e=>setStudentForm({...studentForm,class_id:e.target.value})}><option value="">Pilih kelas</option>{classes.filter(c=>c.level===studentForm.level || (studentForm.level==='Pra Qur’an'&&c.level==='Pra-Qur’an')).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label><span style={labelStyle}>Kelas {editingStudent?'(ubah melalui profil santri)':''}</span><select disabled={!!editingStudent} style={fieldStyle} value={studentForm.class_id} onChange={e=>setStudentForm({...studentForm,class_id:e.target.value})}><option value="">Pilih kelas</option>{classes.filter(c=>c.level===studentForm.level || (studentForm.level==='Pra Qur’an'&&c.level==='Pra-Qur’an')).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label><span style={labelStyle}>Nama ayah</span><input style={fieldStyle} value={studentForm.father_name} onChange={e=>setStudentForm({...studentForm,father_name:e.target.value})}/></label>
         <label><span style={labelStyle}>WhatsApp ayah</span><input style={fieldStyle} value={studentForm.father_whatsapp} onChange={e=>setStudentForm({...studentForm,father_whatsapp:e.target.value})}/></label>
         <label><span style={labelStyle}>Nama ibu</span><input style={fieldStyle} value={studentForm.mother_name} onChange={e=>setStudentForm({...studentForm,mother_name:e.target.value})}/></label>
@@ -440,12 +457,15 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <div><div style={{fontSize:11,color:'#a27d35',fontWeight:800,letterSpacing:1}}>PROFIL SANTRI MQKU</div><h2 style={{margin:'4px 0',color:'#174c35'}}>{profileStudent.full_name}</h2><div style={{fontSize:12,color:'#66776b'}}>No. Induk: {profileStudent.student_number||profileStudent.student_code||'-'}</div></div>
             <button type="button" style={softBtn} onClick={()=>setProfileStudent(null)}>Tutup ✕</button>
           </div>
+          {!isTeacher&&<div style={{display:'flex',justifyContent:'flex-end',marginTop:10}}><button type="button" style={btn} onClick={()=>setShowMoveForm(v=>!v)}>↗ Pindahkan kelas / jenjang</button></div>}
+          {showMoveForm&&!isTeacher&&<form onSubmit={moveStudentClass} style={{...panel,marginTop:10,borderColor:'#cbdccf'}}><b>Perpindahan kelas santri</b><p style={{fontSize:12,color:'#68796d',margin:'5px 0 10px'}}>Kelas saat ini: {classes.find(x=>x.id===profileStudent.class_id)?.name||'Belum ada kelas'} · {profileStudent.level||'-'}</p><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:9}}><label><span style={labelStyle}>Kelas tujuan *</span><select required style={fieldStyle} value={moveForm.to_class_id} onChange={e=>setMoveForm({...moveForm,to_class_id:e.target.value})}><option value="">Pilih kelas tujuan</option>{classes.filter(x=>x.active!==false&&x.id!==profileStudent.class_id).map(x=><option key={x.id} value={x.id}>{x.name} · {x.level}</option>)}</select></label><label><span style={labelStyle}>Tanggal efektif *</span><input required type="date" style={fieldStyle} value={moveForm.effective_date} onChange={e=>setMoveForm({...moveForm,effective_date:e.target.value})}/></label><label style={{gridColumn:'1/-1'}}><span style={labelStyle}>Alasan / catatan perpindahan</span><input style={fieldStyle} value={moveForm.reason} onChange={e=>setMoveForm({...moveForm,reason:e.target.value})} placeholder="Contoh: kenaikan jenjang atau penyesuaian kelas"/></label></div><div style={{display:'flex',gap:8,marginTop:10}}><button style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan perpindahan'}</button><button type="button" style={softBtn} onClick={()=>setShowMoveForm(false)}>Batal</button></div></form>}
           <div style={{display:'flex',gap:7,flexWrap:'wrap',margin:'12px 0'}}><span style={{...softBtn,cursor:'default',background:profileStudent.active===false?'#fceeee':'#eaf5ed',color:profileStudent.active===false?'#a33b32':'#246b48'}}>{profileStudent.active===false?'Off / Cuti':'Aktif'}</span><span style={{...softBtn,cursor:'default'}}>{profileStudent.level||classes.find(x=>x.id===profileStudent.class_id)?.level||'Jenjang belum diisi'}</span><span style={{...softBtn,cursor:'default'}}>{classes.find(x=>x.id===profileStudent.class_id)?.name||'Belum ada kelas'}</span></div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10}}>
             <div style={panel}><b>Identitas</b><div style={{fontSize:13,lineHeight:1.9,marginTop:7}}>Jenis kelamin: {profileStudent.gender==='L'?'Laki-laki':profileStudent.gender==='P'?'Perempuan':profileStudent.gender||'-'}<br/>Tempat lahir: {profileStudent.birth_place||'-'}<br/>Tanggal lahir: {profileStudent.birth_date||'-'}<br/>Tahun masuk: {profileStudent.entry_year||'-'}<br/>Alamat: {profileStudent.address||'-'}</div></div>
             <div style={panel}><b>Orang tua / wali</b><div style={{fontSize:13,lineHeight:1.9,marginTop:7}}>Ayah: {profileStudent.father_name||'-'}<br/>WA ayah: {profileStudent.father_whatsapp||'-'}<br/>Ibu: {profileStudent.mother_name||'-'}<br/>WA ibu: {profileStudent.mother_whatsapp||'-'}</div></div>
           </div>
           {profileStudent.active===false&&<div style={{...panel,marginTop:10,borderColor:'#edcfcb'}}><b style={{color:'#9b3c35'}}>Catatan Off / Cuti</b><div style={{fontSize:13,marginTop:5}}>{profileStudent.off_reason||'Belum ada catatan.'}</div></div>}
+          <div style={{...panel,marginTop:10}}><b>Riwayat perpindahan kelas & jenjang</b>{profileClassHistory.length?profileClassHistory.map(x=><div key={x.id} style={{padding:'10px 0',borderBottom:'1px solid #e6ede7',fontSize:13}}><b>{x.from_class_name||'Belum ada kelas'} ({x.from_level||'-'}) → {x.to_class_name} ({x.to_level})</b><div style={{fontSize:12,color:'#718075'}}>Efektif: {x.effective_date} · Dicatat: {new Date(x.created_at).toLocaleDateString('id-ID')}</div>{x.reason&&<div style={{marginTop:3}}>Catatan: {x.reason}</div>}</div>):<p style={{fontSize:13,color:'#718075'}}>Belum ada riwayat perpindahan yang tercatat. Perpindahan sebelum fitur ini tersedia tidak dibuat-buat.</p>}</div>
           <div style={{...panel,marginTop:10}}><b>Rekap kehadiran per periode</b>
             {profileLoading?<p style={{fontSize:13}}>Memuat riwayat...</p>:profileData.attendance.length?<div style={{overflowX:'auto',marginTop:8}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}><thead><tr>{['Periode','Total','Hadir','Izin','Sakit','Alpa'].map(x=><th key={x} style={{padding:7,textAlign:'left',background:'#edf4ee'}}>{x}</th>)}</tr></thead><tbody>{profileData.attendance.map((x,i)=><tr key={i}>{[x.academic_periods?.name||'-',x.meetings_total,x.meetings_present,x.meetings_excused,x.meetings_sick,x.meetings_absent].map((v,j)=><td key={j} style={{padding:7,borderBottom:'1px solid #e4ebe5'}}>{v??0}</td>)}</tr>)}</tbody></table></div>:!profileLoading&&<p style={{fontSize:13,color:'#718075'}}>Belum ada rekap kehadiran tersimpan.</p>}
           </div>
