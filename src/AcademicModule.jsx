@@ -67,6 +67,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [error, setError] = useState('');
   const LEVELS = ['Iqro','Pra Qur’an','Qiroatul Qur’an','Pra Tahfizh','Tahfizh'];
   const [studentForm, setStudentForm] = useState({ full_name: '', gender: '', level: 'Iqro', birth_place: '', birth_date: '', class_id: '', father_name: '', father_whatsapp: '', mother_name: '', mother_whatsapp: '', entry_year: String(new Date().getFullYear()), address: '' });
+  const [editingStudent,setEditingStudent]=useState(null);
   const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', teacher_name: '' });
   const [periodForm, setPeriodForm] = useState({ name: 'Semester Ganjil 2026/2027', start_date: '2026-07-01', end_date: '2026-12-31' });
   const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', iqra_jilid_start:'', iqra_jilid_end:'', iqra_start_date:'', iqra_end_date:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
@@ -164,31 +165,34 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(e)setError(e.message);else{setNotice('Penugasan guru dihapus.');await loadAll();}setBusy(false);
   }
 
+  function resetStudentForm(){setStudentForm({full_name:'',gender:'',level:'Iqro',birth_place:'',birth_date:'',class_id:'',father_name:'',father_whatsapp:'',mother_name:'',mother_whatsapp:'',entry_year:String(new Date().getFullYear()),address:''});setEditingStudent(null);}
+  function startEditStudent(item){
+    setEditingStudent(item);
+    setStudentForm({full_name:item.full_name||'',gender:['L','Laki-laki'].includes(item.gender)?'L':['P','Perempuan'].includes(item.gender)?'P':'',level:item.level||classes.find(c=>c.id===item.class_id)?.level||'Iqro',birth_place:item.birth_place||'',birth_date:item.birth_date||'',class_id:item.class_id||'',father_name:item.father_name||'',father_whatsapp:item.father_whatsapp||'',mother_name:item.mother_name||'',mother_whatsapp:item.mother_whatsapp||'',entry_year:String(item.entry_year||new Date().getFullYear()),address:item.address||''});
+    setError('');setNotice('');window.scrollTo({top:0,behavior:'smooth'});
+  }
   async function saveStudent(event) {
-    event.preventDefault();
-    setBusy(true); setError(''); setNotice('');
-    const { data: generatedNumber, error: saveError } = await supabase.rpc('create_academic_student', {
-      p_institution_id: institutionId,
-      p_full_name: studentForm.full_name.trim(),
-      p_gender: studentForm.gender,
-      p_level: studentForm.level,
-      p_entry_year: Number(studentForm.entry_year),
-      p_birth_place: studentForm.birth_place || null,
-      p_birth_date: studentForm.birth_date || null,
-      p_address: studentForm.address || null,
-      p_father_name: studentForm.father_name || null,
-      p_father_whatsapp: studentForm.father_whatsapp || null,
-      p_mother_name: studentForm.mother_name || null,
-      p_mother_whatsapp: studentForm.mother_whatsapp || null,
-      p_class_id: studentForm.class_id || null
-    });
-    if (saveError) {
-      setError('Santri belum tersimpan: ' + saveError.message);
-    } else {
-      setNotice('Santri berhasil ditambahkan dengan nomor induk ' + generatedNumber + '.');
-      setStudentForm({ full_name:'', gender:'', level:'Iqro', birth_place:'', birth_date:'', class_id:'', father_name:'', father_whatsapp:'', mother_name:'', mother_whatsapp:'', entry_year:String(new Date().getFullYear()), address:'' });
-      await loadAll();
+    event.preventDefault();setBusy(true);setError('');setNotice('');
+    const payload={full_name:studentForm.full_name.trim(),gender:studentForm.gender,level:studentForm.level,birth_place:studentForm.birth_place||null,birth_date:studentForm.birth_date||null,address:studentForm.address||null,father_name:studentForm.father_name||null,father_whatsapp:studentForm.father_whatsapp||null,mother_name:studentForm.mother_name||null,mother_whatsapp:studentForm.mother_whatsapp||null,class_id:studentForm.class_id||null,updated_at:new Date().toISOString()};
+    let saveError=null;
+    if(editingStudent){
+      const result=await supabase.from('academic_students').update(payload).eq('id',editingStudent.id).eq('institution_id',institutionId);
+      saveError=result.error;
+      if(!saveError){setNotice('Data santri berhasil diperbarui. Nomor induk tetap: '+(editingStudent.student_number||editingStudent.student_code||'-'));resetStudentForm();await loadAll();}
+    }else{
+      const {data:generatedNumber,error}=await supabase.rpc('create_academic_student',{p_institution_id:institutionId,p_full_name:studentForm.full_name.trim(),p_gender:studentForm.gender,p_level:studentForm.level,p_entry_year:Number(studentForm.entry_year),p_birth_place:studentForm.birth_place||null,p_birth_date:studentForm.birth_date||null,p_address:studentForm.address||null,p_father_name:studentForm.father_name||null,p_father_whatsapp:studentForm.father_whatsapp||null,p_mother_name:studentForm.mother_name||null,p_mother_whatsapp:studentForm.mother_whatsapp||null,p_class_id:studentForm.class_id||null});
+      saveError=error;
+      if(!saveError){setNotice('Santri berhasil ditambahkan dengan nomor induk '+generatedNumber+'.');resetStudentForm();await loadAll();}
     }
+    if(saveError)setError('Data santri belum tersimpan: '+saveError.message);
+    setBusy(false);
+  }
+  async function toggleStudentActive(item){
+    const action=item.active?'menonaktifkan':'mengaktifkan kembali';
+    if(item.active&&!window.confirm('Hapus/nonaktifkan data santri '+item.full_name+'? Data dan riwayat belajar tetap disimpan dan dapat dipulihkan.'))return;
+    setBusy(true);setError('');setNotice('');
+    const {error:e}=await supabase.from('academic_students').update({active:!item.active,updated_at:new Date().toISOString()}).eq('id',item.id).eq('institution_id',institutionId);
+    if(e)setError('Status santri gagal diubah: '+e.message);else{setNotice(item.active?'Santri dinonaktifkan. Riwayat belajar tetap aman.':'Santri diaktifkan kembali.');await loadAll();}
     setBusy(false);
   }
 
@@ -369,7 +373,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, padding: '12px 0', alignItems: 'stretch' }}>{tabs.map(([key,title]) => <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn), flex: '1 1 auto', minWidth: 0, whiteSpace:'normal', fontSize:12, lineHeight:1.3 }}>{title}</button>)}</div>
 
     {tab==='students' && <div style={panel}>
-      {!isTeacher && <><h3 style={{ marginTop:0 }}>Tambah data santri</h3>
+      {!isTeacher && <><h3 style={{ marginTop:0 }}>{editingStudent?'Edit data santri':'Tambah data santri'}</h3>
       <form onSubmit={saveStudent} style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10 }}>
         <label><span style={labelStyle}>Nama lengkap *</span><input style={fieldStyle} required value={studentForm.full_name} onChange={e=>setStudentForm({...studentForm,full_name:e.target.value})}/></label>
         <label><span style={labelStyle}>Jenis kelamin *</span><select required style={fieldStyle} value={studentForm.gender} onChange={e=>setStudentForm({...studentForm,gender:e.target.value})}><option value="">Pilih jenis kelamin</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></label>
@@ -383,11 +387,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <label><span style={labelStyle}>Nama ibu</span><input style={fieldStyle} value={studentForm.mother_name} onChange={e=>setStudentForm({...studentForm,mother_name:e.target.value})}/></label>
         <label><span style={labelStyle}>WhatsApp ibu</span><input style={fieldStyle} value={studentForm.mother_whatsapp} onChange={e=>setStudentForm({...studentForm,mother_whatsapp:e.target.value})}/></label>
         <label style={{gridColumn:'1/-1'}}><span style={labelStyle}>Alamat</span><input style={fieldStyle} value={studentForm.address} onChange={e=>setStudentForm({...studentForm,address:e.target.value})}/></label>
-        <button style={{...btn,alignSelf:'end'}} disabled={busy}>{busy?'Menyimpan...':'Simpan santri & buat nomor induk'}</button>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'end'}}><button style={btn} disabled={busy}>{busy?'Menyimpan...':editingStudent?'Perbarui data santri':'Simpan santri & buat nomor induk'}</button>{editingStudent&&<button type="button" style={softBtn} disabled={busy} onClick={resetStudentForm}>Batal edit</button>}</div>
       </form>
       </>}
       <h3>{isTeacher ? 'Santri binaan' : 'Daftar santri'} · {students.length}</h3>
-      <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr><th style={{textAlign:'left',padding:9}}>Nomor induk</th><th style={{textAlign:'left',padding:9}}>Nama</th><th style={{textAlign:'left',padding:9}}>Jenjang</th><th style={{textAlign:'left',padding:9}}>Kelas</th><th style={{textAlign:'left',padding:9}}>Jenis kelamin</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td style={{padding:9,borderTop:'1px solid #e8eee9',fontWeight:700,whiteSpace:'nowrap'}}>{s.student_number || s.student_code || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.full_name}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.level || classes.find(c=>c.id===s.class_id)?.level || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{classes.find(c=>c.id===s.class_id)?.name || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.gender || '-'}</td></tr>)}</tbody></table></div>
+      <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr>{['Nomor induk','Nama santri','Jenjang','Kelas','Gender','Nama ayah','WA ayah','Nama ibu','WA ibu','Alamat','Status',...(!isTeacher?['Aksi']:[])].map(h=><th key={h} style={{textAlign:'left',padding:9,whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead><tbody>{students.map(s=><tr key={s.id} style={{opacity:s.active?1:.58}}><td style={{padding:9,borderTop:'1px solid #e8eee9',fontWeight:700,whiteSpace:'nowrap'}}>{s.student_number||s.student_code||'-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9',whiteSpace:'nowrap'}}>{s.full_name}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.level||classes.find(c=>c.id===s.class_id)?.level||'-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{classes.find(c=>c.id===s.class_id)?.name||'-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.gender==='L'?'Laki-laki':s.gender==='P'?'Perempuan':s.gender||'-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.father_name||'-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9',whiteSpace:'nowrap'}}>{s.father_whatsapp||'-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.mother_name||'-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9',whiteSpace:'nowrap'}}>{s.mother_whatsapp||'-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9',minWidth:150}}>{s.address||'-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.active?'Aktif':'Nonaktif'}</td>{!isTeacher&&<td style={{padding:9,borderTop:'1px solid #e8eee9',whiteSpace:'nowrap'}}><button type="button" style={{...softBtn,marginRight:6}} onClick={()=>startEditStudent(s)}>Edit</button><button type="button" style={softBtn} disabled={busy} onClick={()=>toggleStudentActive(s)}>{s.active?'Hapus / Nonaktifkan':'Aktifkan kembali'}</button></td>}</tr>)}</tbody></table></div>
     </div>}
 
     {tab==='assignments' && !isTeacher && <div style={panel}>
