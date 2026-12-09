@@ -28,6 +28,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [criteria, setCriteria] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
   const [assignments, setAssignments] = useState([]);
+  const [teachers,setTeachers]=useState([]);
+  const [teacherForm,setTeacherForm]=useState({full_name:'',phone:'',email:''});
+  const [editingTeacher,setEditingTeacher]=useState(null);
+  const [editingClass,setEditingClass]=useState(null);
 
   const [dailyClassId,setDailyClassId]=useState('');
   const [dailyPeriodId,setDailyPeriodId]=useState('');
@@ -99,7 +103,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_rubric_criteria').select('*').eq('institution_id', institutionId).order('sort_order'),
       supabase.from('academic_evaluations').select('*, academic_students(full_name), academic_periods(name), academic_scores(score, criterion_id, academic_rubric_criteria(weight))').eq('institution_id', institutionId).order('assessment_date', { ascending: false }),
       supabase.from('academic_class_assignments').select('*').eq('institution_id', institutionId).order('created_at', { ascending: false }),
-      supabase.from('academic_curriculum_items').select('*').eq('institution_id',institutionId).eq('active',true).order('sort_order').order('item_title')
+      supabase.from('academic_curriculum_items').select('*').eq('institution_id',institutionId).eq('active',true).order('sort_order').order('item_title'),
+      supabase.from('academic_teachers').select('*').eq('institution_id',institutionId).order('full_name')
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -111,6 +116,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setEvaluations(tasks[5].data || []);
     setAssignments(tasks[6].data || []);
     setCurriculumItems(tasks[7].data || []);
+    setTeachers(tasks[8].data || []);
   }
 
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
@@ -123,6 +129,39 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if (saveError) setError(saveError.message);
     else { setNotice(successText); reset?.(); await loadAll(); }
     setBusy(false);
+  }
+
+  async function saveTeacher(event) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    const payload={...teacherForm,institution_id:institutionId,updated_at:new Date().toISOString()};
+    const query=editingTeacher
+      ? supabase.from('academic_teachers').update(payload).eq('id',editingTeacher.id).eq('institution_id',institutionId)
+      : supabase.from('academic_teachers').insert(payload);
+    const {error:e}=await query;
+    if(e)setError('Data pengajar gagal disimpan: '+e.message);
+    else {setNotice(editingTeacher?'Data pengajar diperbarui.':'Pengajar berhasil ditambahkan.');setTeacherForm({full_name:'',phone:'',email:''});setEditingTeacher(null);await loadAll();}
+    setBusy(false);
+  }
+  async function toggleTeacher(item) {
+    setBusy(true);setError('');const {error:e}=await supabase.from('academic_teachers').update({active:!item.active,updated_at:new Date().toISOString()}).eq('id',item.id).eq('institution_id',institutionId);
+    if(e)setError(e.message);else{setNotice(item.active?'Pengajar dinonaktifkan.':'Pengajar diaktifkan kembali.');await loadAll();}setBusy(false);
+  }
+  async function saveClass(event) {
+    event.preventDefault();setBusy(true);setError('');setNotice('');
+    const payload={...classForm,institution_id:institutionId,teacher_name:classForm.teacher_name||null};
+    const query=editingClass?supabase.from('academic_classes').update(payload).eq('id',editingClass.id).eq('institution_id',institutionId):supabase.from('academic_classes').insert(payload);
+    const {error:e}=await query;
+    if(e)setError('Kelas gagal disimpan: '+e.message);else{setNotice(editingClass?'Kelas berhasil diperbarui.':'Kelas berhasil ditambahkan.');setClassForm({name:'',level:'Iqro',teacher_name:''});setEditingClass(null);await loadAll();}
+    setBusy(false);
+  }
+  async function toggleClass(item) {
+    setBusy(true);setError('');const {error:e}=await supabase.from('academic_classes').update({active:!item.active}).eq('id',item.id).eq('institution_id',institutionId);
+    if(e)setError(e.message);else{setNotice(item.active?'Kelas dinonaktifkan; riwayat belajar tetap tersimpan.':'Kelas diaktifkan kembali.');await loadAll();}setBusy(false);
+  }
+  async function removeAssignment(item) {
+    if(!window.confirm('Hapus penugasan guru dari kelas ini? Riwayat pembelajaran tidak dihapus.'))return;
+    setBusy(true);setError('');const {error:e}=await supabase.from('academic_class_assignments').delete().eq('id',item.id).eq('institution_id',institutionId);
+    if(e)setError(e.message);else{setNotice('Penugasan guru dihapus.');await loadAll();}setBusy(false);
   }
 
   async function saveStudent(event) {
@@ -318,7 +357,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   const tabs = isTeacher
     ? [['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor']]
-    : [['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['curriculum','Bank Materi']];
+    : [['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     <div style={{ ...panel, background: 'linear-gradient(120deg,#f4faf4,#fff)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -360,19 +399,32 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <button style={btn} disabled={busy}>Daftarkan & tugaskan guru</button>
       </form>
       <h3>Daftar penugasan</h3>
-      {assignments.map(a=><div key={a.id} style={{padding:'10px 0',borderBottom:'1px solid #e8eee9',fontSize:13}}><b>{classes.find(c=>c.id===a.class_id)?.name || 'Kelas tidak ditemukan'}</b><div style={{color:'#68796d',overflowWrap:'anywhere'}}>User UID: {a.teacher_user_id}</div></div>)}
+      {assignments.map(a=><div key={a.id} style={{padding:'10px 0',borderBottom:'1px solid #e8eee9',fontSize:13,display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div><b>{classes.find(c=>c.id===a.class_id)?.name || 'Kelas tidak ditemukan'}</b><div style={{color:'#68796d',overflowWrap:'anywhere'}}>User UID: {a.teacher_user_id}</div></div><button type="button" style={softBtn} onClick={()=>removeAssignment(a)}>Hapus penugasan</button></div>)}
     </div>}
     {tab==='classes' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Kelola kelas MQKU</h3>
-      <form onSubmit={e=>{e.preventDefault();submitRow('academic_classes',classForm,'Kelas berhasil ditambahkan.',()=>setClassForm({name:'',level:'Iqra',teacher_name:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+      <form onSubmit={saveClass} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Nama kelas *</span><input style={fieldStyle} required value={classForm.name} onChange={e=>setClassForm({...classForm,name:e.target.value})}/></label>
-        <label><span style={labelStyle}>Level</span><select style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{LEVELS.map(x=><option key={x}>{x}</option>)}</select></label>
-        <label><span style={labelStyle}>Pengajar</span><input style={fieldStyle} value={classForm.teacher_name} onChange={e=>setClassForm({...classForm,teacher_name:e.target.value})}/></label>
-        <button style={{...btn,alignSelf:'end'}} disabled={busy}>Simpan kelas</button>
+        <label><span style={labelStyle}>Jenjang</span><select style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{LEVELS.map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span style={labelStyle}>Nama pengajar</span><select style={fieldStyle} value={classForm.teacher_name} onChange={e=>setClassForm({...classForm,teacher_name:e.target.value})}><option value="">Belum ditentukan</option>{teachers.filter(t=>t.active).map(t=><option key={t.id} value={t.full_name}>{t.full_name}</option>)}</select></label>
+        <button style={{...btn,alignSelf:'end'}} disabled={busy}>{editingClass?'Perbarui kelas':'Simpan kelas'}</button>
+        {editingClass&&<button type="button" style={softBtn} onClick={()=>{setEditingClass(null);setClassForm({name:'',level:'Iqro',teacher_name:''});}}>Batal edit</button>}
       </form>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:10,marginTop:14}}>{classes.map(c=><div key={c.id} style={{...panel,background:'#f9fcf9'}}><b>{c.name}</b><div style={{fontSize:12,color:'#68796d',marginTop:5}}>{c.level} · {c.teacher_name || 'Pengajar belum diatur'}</div></div>)}</div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:10,marginTop:14}}>{classes.map(item=><div key={item.id} style={{...panel,background:'#f9fcf9',opacity:item.active?1:.65}}><b>{item.name}</b><div style={{fontSize:12,color:'#68796d',marginTop:5}}>{item.level} · {item.teacher_name||'Pengajar belum diatur'} · {item.active?'Aktif':'Nonaktif'}</div><div style={{display:'flex',gap:6,marginTop:10}}><button style={softBtn} onClick={()=>{setEditingClass(item);setClassForm({name:item.name,level:item.level,teacher_name:item.teacher_name||''});}}>Edit</button><button style={softBtn} disabled={busy} onClick={()=>toggleClass(item)}>{item.active?'Nonaktifkan':'Aktifkan'}</button></div></div>)}</div>
     </div>}
-
+    {tab==='teachers' && !isTeacher && <div style={panel}>
+      <h3 style={{marginTop:0}}>Data pengajar MQKU</h3>
+      <p style={{fontSize:13,color:'#68796d'}}>Daftar ini menyimpan identitas pengajar untuk dipilih pada kelompok kelas. Hak akses akun guru tetap diatur melalui Akun & Penugasan menggunakan User UID.</p>
+      <form onSubmit={saveTeacher} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+        <label><span style={labelStyle}>Nama lengkap *</span><input required style={fieldStyle} value={teacherForm.full_name} onChange={e=>setTeacherForm({...teacherForm,full_name:e.target.value})}/></label>
+        <label><span style={labelStyle}>Nomor WhatsApp</span><input style={fieldStyle} value={teacherForm.phone} onChange={e=>setTeacherForm({...teacherForm,phone:e.target.value})}/></label>
+        <label><span style={labelStyle}>Email</span><input type="email" style={fieldStyle} value={teacherForm.email} onChange={e=>setTeacherForm({...teacherForm,email:e.target.value})}/></label>
+        <button style={{...btn,alignSelf:'end'}} disabled={busy}>{editingTeacher?'Perbarui pengajar':'Tambah pengajar'}</button>
+        {editingTeacher&&<button type="button" style={softBtn} onClick={()=>{setEditingTeacher(null);setTeacherForm({full_name:'',phone:'',email:''});}}>Batal edit</button>}
+      </form>
+      {teachers.map(t=><div key={t.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9',opacity:t.active?1:.65}}><div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{t.full_name}</b><div style={{fontSize:12,color:'#68796d'}}>{t.phone||'Tanpa nomor'} · {t.email||'Tanpa email'} · {t.active?'Aktif':'Nonaktif'}</div></div><div style={{display:'flex',gap:6}}><button style={softBtn} onClick={()=>{setEditingTeacher(t);setTeacherForm({full_name:t.full_name,phone:t.phone||'',email:t.email||''});}}>Edit</button><button style={softBtn} disabled={busy} onClick={()=>toggleTeacher(t)}>{t.active?'Nonaktifkan':'Aktifkan'}</button></div></div></div>)}
+      {!teachers.length&&<p style={{fontSize:13,color:'#718075'}}>Belum ada data pengajar.</p>}
+    </div>}
     {tab==='periods' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Periode penilaian</h3>
       <form onSubmit={e=>{e.preventDefault();submitRow('academic_periods',{...periodForm,active:true},'Periode berhasil dibuat.',()=>{});}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
