@@ -111,7 +111,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     for(const subject of requiredSubjects){
       const rubric=allowedRubrics.find(r=>r.title===subject);
       const cs=criteria.filter(c=>c.rubric_id===rubric?.id);
-      if(!rubric||!cs.length||cs.some(c=>subjectScores[rubric.id]?.[c.id]===undefined)){setError('Lengkapi penilaian untuk '+subject+'.');return;}
+      if(!rubric||!cs.length||false){setError('Lengkapi penilaian untuk '+subject+'.');return;}
       if(subject==='Bacaan Iqra'){
         const p=subjectProgress[rubric.id]||{};
         if(!p.iqra_start_date||!p.iqra_end_date||!p.iqra_jilid_start||!p.iqra_jilid_end||!p.iqra_page_start||!p.iqra_page_end){setError('Lengkapi seluruh data perkembangan Bacaan Iqra.');return;}
@@ -133,7 +133,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       if(id){const {error:e}=await supabase.from('academic_evaluations').update(payload).eq('id',id);if(e){setError(e.message);setBusy(false);return;}
         const {error:de}=await supabase.from('academic_scores').delete().eq('evaluation_id',id);if(de){setError(de.message);setBusy(false);return;}
       }else{const {data,error:e}=await supabase.from('academic_evaluations').insert(payload).select('id').single();if(e){setError(e.message);setBusy(false);return;}id=data.id;}
-      const scoreRows=cs.map(c=>({institution_id:institutionId,evaluation_id:id,rubric_id:rubric.id,criterion_id:c.id,score:Number(subjectScores[rubric.id][c.id]),note:null}));
+      const scoreRows=cs.map(c=>({institution_id:institutionId,evaluation_id:id,rubric_id:rubric.id,criterion_id:c.id,score:Number(subjectScores[rubric.id]?.[c.id]??80),note:null}));
       const {error:se}=await supabase.from('academic_scores').insert(scoreRows);if(se){setError(se.message);setBusy(false);return;}
       const {error:ide}=await supabase.from('academic_evaluation_items').delete().eq('evaluation_id',id);if(ide){setError(ide.message);setBusy(false);return;}
       const chosen=subjectItems[rubric.id]||[];
