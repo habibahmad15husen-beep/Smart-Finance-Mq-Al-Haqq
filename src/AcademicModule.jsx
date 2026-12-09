@@ -61,7 +61,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [studentForm, setStudentForm] = useState({ full_name: '', gender: '', birth_place: '', birth_date: '', class_id: '', father_name: '', father_whatsapp: '', mother_name: '', mother_whatsapp: '', entry_year: String(new Date().getFullYear()), address: '' });
+  const LEVELS = ['Iqro','Pra Qur’an','Qiroatul Qur’an','Pra Tahfizh','Tahfizh'];
+  const [studentForm, setStudentForm] = useState({ full_name: '', gender: '', level: 'Iqro', birth_place: '', birth_date: '', class_id: '', father_name: '', father_whatsapp: '', mother_name: '', mother_whatsapp: '', entry_year: String(new Date().getFullYear()), address: '' });
   const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', teacher_name: '' });
   const [periodForm, setPeriodForm] = useState({ name: 'Semester Ganjil 2026/2027', start_date: '2026-07-01', end_date: '2026-12-31' });
   const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', iqra_jilid_start:'', iqra_jilid_end:'', iqra_start_date:'', iqra_end_date:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
@@ -131,6 +132,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       p_institution_id: institutionId,
       p_full_name: studentForm.full_name.trim(),
       p_gender: studentForm.gender,
+      p_level: studentForm.level,
       p_entry_year: Number(studentForm.entry_year),
       p_birth_place: studentForm.birth_place || null,
       p_birth_date: studentForm.birth_date || null,
@@ -145,7 +147,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       setError('Santri belum tersimpan: ' + saveError.message);
     } else {
       setNotice('Santri berhasil ditambahkan dengan nomor induk ' + generatedNumber + '.');
-      setStudentForm({ full_name:'', gender:'', birth_place:'', birth_date:'', class_id:'', father_name:'', father_whatsapp:'', mother_name:'', mother_whatsapp:'', entry_year:String(new Date().getFullYear()), address:'' });
+      setStudentForm({ full_name:'', gender:'', level:'Iqro', birth_place:'', birth_date:'', class_id:'', father_name:'', father_whatsapp:'', mother_name:'', mother_whatsapp:'', entry_year:String(new Date().getFullYear()), address:'' });
       await loadAll();
     }
     setBusy(false);
@@ -334,8 +336,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <label><span style={labelStyle}>Jenis kelamin *</span><select required style={fieldStyle} value={studentForm.gender} onChange={e=>setStudentForm({...studentForm,gender:e.target.value})}><option value="">Pilih jenis kelamin</option><option value="Laki-laki">Laki-laki</option><option value="Perempuan">Perempuan</option></select></label>
         <label><span style={labelStyle}>Tempat lahir</span><input style={fieldStyle} value={studentForm.birth_place} onChange={e=>setStudentForm({...studentForm,birth_place:e.target.value})}/></label>
         <label><span style={labelStyle}>Tanggal lahir</span><input type="date" style={fieldStyle} value={studentForm.birth_date} onChange={e=>setStudentForm({...studentForm,birth_date:e.target.value})}/></label>
+        <label><span style={labelStyle}>Jenjang *</span><select required style={fieldStyle} value={studentForm.level} onChange={e=>setStudentForm({...studentForm,level:e.target.value,class_id:''})}>{LEVELS.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
         <label><span style={labelStyle}>Tahun masuk MQKU *</span><input type="number" min="2000" max="2100" required style={fieldStyle} value={studentForm.entry_year} onChange={e=>setStudentForm({...studentForm,entry_year:e.target.value})}/></label>
-        <label><span style={labelStyle}>Kelas</span><select style={fieldStyle} value={studentForm.class_id} onChange={e=>setStudentForm({...studentForm,class_id:e.target.value})}><option value="">Pilih kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label><span style={labelStyle}>Kelas</span><select style={fieldStyle} value={studentForm.class_id} onChange={e=>setStudentForm({...studentForm,class_id:e.target.value})}><option value="">Pilih kelas</option>{classes.filter(c=>c.level===studentForm.level || (studentForm.level==='Pra Qur’an'&&c.level==='Pra-Qur’an')).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label><span style={labelStyle}>Nama ayah</span><input style={fieldStyle} value={studentForm.father_name} onChange={e=>setStudentForm({...studentForm,father_name:e.target.value})}/></label>
         <label><span style={labelStyle}>WhatsApp ayah</span><input style={fieldStyle} value={studentForm.father_whatsapp} onChange={e=>setStudentForm({...studentForm,father_whatsapp:e.target.value})}/></label>
         <label><span style={labelStyle}>Nama ibu</span><input style={fieldStyle} value={studentForm.mother_name} onChange={e=>setStudentForm({...studentForm,mother_name:e.target.value})}/></label>
@@ -345,7 +348,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       </form>
       </>}
       <h3>{isTeacher ? 'Santri binaan' : 'Daftar santri'} · {students.length}</h3>
-      <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr><th style={{textAlign:'left',padding:9}}>Nomor induk</th><th style={{textAlign:'left',padding:9}}>Nama</th><th style={{textAlign:'left',padding:9}}>Kelas</th><th style={{textAlign:'left',padding:9}}>Jenis kelamin</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td style={{padding:9,borderTop:'1px solid #e8eee9',fontWeight:700,whiteSpace:'nowrap'}}>{s.student_number || s.student_code || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.full_name}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{classes.find(c=>c.id===s.class_id)?.name || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.gender || '-'}</td></tr>)}</tbody></table></div>
+      <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr><th style={{textAlign:'left',padding:9}}>Nomor induk</th><th style={{textAlign:'left',padding:9}}>Nama</th><th style={{textAlign:'left',padding:9}}>Jenjang</th><th style={{textAlign:'left',padding:9}}>Kelas</th><th style={{textAlign:'left',padding:9}}>Jenis kelamin</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td style={{padding:9,borderTop:'1px solid #e8eee9',fontWeight:700,whiteSpace:'nowrap'}}>{s.student_number || s.student_code || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.full_name}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{classes.find(c=>c.id===s.class_id)?.name || '-'}</td><td style={{padding:9,borderTop:'1px solid #e8eee9'}}>{s.gender || '-'}</td></tr>)}</tbody></table></div>
     </div>}
 
     {tab==='assignments' && !isTeacher && <div style={panel}>
@@ -363,7 +366,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <h3 style={{marginTop:0}}>Kelola kelas MQKU</h3>
       <form onSubmit={e=>{e.preventDefault();submitRow('academic_classes',classForm,'Kelas berhasil ditambahkan.',()=>setClassForm({name:'',level:'Iqra',teacher_name:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Nama kelas *</span><input style={fieldStyle} required value={classForm.name} onChange={e=>setClassForm({...classForm,name:e.target.value})}/></label>
-        <label><span style={labelStyle}>Level</span><select style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{['Iqro','Pra-Qur’an','Qiroatul Qur’an'].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span style={labelStyle}>Level</span><select style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{LEVELS.map(x=><option key={x}>{x}</option>)}</select></label>
         <label><span style={labelStyle}>Pengajar</span><input style={fieldStyle} value={classForm.teacher_name} onChange={e=>setClassForm({...classForm,teacher_name:e.target.value})}/></label>
         <button style={{...btn,alignSelf:'end'}} disabled={busy}>Simpan kelas</button>
       </form>
