@@ -41,6 +41,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [dailyLoading,setDailyLoading]=useState(false);
   const [historyClassId,setHistoryClassId]=useState('');
   const [historyDate,setHistoryDate]=useState(new Date().toISOString().slice(0,10));
+  const [historyRange,setHistoryRange]=useState('week');
+  const [historyRows,setHistoryRows]=useState([]);
   const [historyMeeting,setHistoryMeeting]=useState(null);
   const [historyAttendance,setHistoryAttendance]=useState([]);
   const [historyReadings,setHistoryReadings]=useState([]);
@@ -234,20 +236,32 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   async function loadLearningHistory(){
-    if(!historyClassId||!historyDate){setError('Pilih kelompok kelas dan tanggal riwayat.');return;}
-    setHistoryLoading(true);setError('');setNotice('');
-    const {data:meeting,error:meetingError}=await supabase.from('academic_meetings').select('*').eq('class_id',historyClassId).eq('meeting_date',historyDate).maybeSingle();
+    if(!historyClassId||!historyDate){setError('Pilih kelompok kelas dan tanggal acuan riwayat.');return;}
+    setHistoryLoading(true);setError('');setNotice('');setHistoryMeeting(null);
+    const anchor=new Date(historyDate+'T12:00:00');
+    let from=new Date(anchor),to=new Date(anchor);
+    if(historyRange==='week'){
+      const day=(anchor.getDay()+6)%7;
+      from.setDate(anchor.getDate()-day);to.setDate(from.getDate()+6);
+    }else{
+      from=new Date(anchor.getFullYear(),anchor.getMonth(),1,12);
+      to=new Date(anchor.getFullYear(),anchor.getMonth()+1,0,12);
+    }
+    const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    const fromDate=iso(from),toDate=iso(to);
+    const {data:meetings,error:meetingError}=await supabase.from('academic_meetings').select('*').eq('class_id',historyClassId).gte('meeting_date',fromDate).lte('meeting_date',toDate).order('meeting_date',{ascending:true});
     if(meetingError){setError(meetingError.message);setHistoryLoading(false);return;}
-    if(!meeting){setHistoryMeeting(null);setHistoryAttendance([]);setHistoryReadings([]);setHistoryMaterials([]);setNotice('Belum ada pertemuan tersimpan untuk kelas dan tanggal tersebut.');setHistoryLoading(false);return;}
+    if(!meetings?.length){setHistoryRows([]);setHistoryAttendance([]);setHistoryReadings([]);setHistoryMaterials([]);setNotice('Belum ada pertemuan tersimpan dalam rentang tanggal tersebut.');setHistoryLoading(false);return;}
+    const ids=meetings.map(x=>x.id);
     const [att,reads,materials]=await Promise.all([
-      supabase.from('academic_attendance_records').select('*').eq('meeting_id',meeting.id).order('created_at'),
-      supabase.from('academic_reading_evaluations').select('*').eq('meeting_id',meeting.id).order('created_at'),
-      supabase.from('academic_class_material_progress').select('*').eq('meeting_id',meeting.id).order('taught_at')
+      supabase.from('academic_attendance_records').select('*').in('meeting_id',ids).order('created_at'),
+      supabase.from('academic_reading_evaluations').select('*').in('meeting_id',ids).order('created_at'),
+      supabase.from('academic_class_material_progress').select('*').in('meeting_id',ids).order('taught_at')
     ]);
     const failed=[att,reads,materials].find(x=>x.error);
     if(failed){setError(failed.error.message);setHistoryLoading(false);return;}
     const studentIds=[...new Set([...(att.data||[]).map(x=>x.student_id),...(reads.data||[]).map(x=>x.student_id)])];
-    const curriculumIds=[...new Set((materials.data||[]).map(x=>x.curriculum_item_id))];
+    const curriculumIds=[...new Set((materials.data||[]).map(x=>x.curriculum_item_id).filter(Boolean))];
     const [studentRows,curriculumRows]=await Promise.all([
       studentIds.length?supabase.from('academic_students').select('id,full_name,student_code').in('id',studentIds):Promise.resolve({data:[],error:null}),
       curriculumIds.length?supabase.from('academic_curriculum_items').select('id,subject,item_title,description').in('id',curriculumIds):Promise.resolve({data:[],error:null})
@@ -255,11 +269,22 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(studentRows.error||curriculumRows.error){setError(studentRows.error?.message||curriculumRows.error?.message);setHistoryLoading(false);return;}
     const studentMap=Object.fromEntries((studentRows.data||[]).map(x=>[x.id,x]));
     const curriculumMap=Object.fromEntries((curriculumRows.data||[]).map(x=>[x.id,x]));
-    setHistoryMeeting({...meeting,classInfo:classes.find(x=>x.id===meeting.class_id)});
-    setHistoryAttendance((att.data||[]).map(x=>({...x,student:studentMap[x.student_id]})));
-    setHistoryReadings((reads.data||[]).map(x=>({...x,student:studentMap[x.student_id]})));
-    setHistoryMaterials((materials.data||[]).map(x=>({...x,curriculum:curriculumMap[x.curriculum_item_id]})));
+    const allAtt=(att.data||[]).map(x=>({...x,student:studentMap[x.student_id]}));
+    const allReads=(reads.data||[]).map(x=>({...x,student:studentMap[x.student_id]}));
+    const allMaterials=(materials.data||[]).map(x=>({...x,curriculum:curriculumMap[x.curriculum_item_id]}));
+    const rows=meetings.map(m=>{
+      const a=allAtt.filter(x=>x.meeting_id===m.id),r=allReads.filter(x=>x.meeting_id===m.id),mat=allMaterials.filter(x=>x.meeting_id===m.id);
+      return {...m,attendance:a,readings:r,materials:mat,present:a.filter(x=>x.status==='present').length,excused:a.filter(x=>x.status==='excused').length,sick:a.filter(x=>x.status==='sick').length,absent:a.filter(x=>x.status==='absent').length};
+    });
+    setHistoryRows(rows);
+    const selected=rows.find(x=>x.meeting_date===historyDate)||rows[rows.length-1];
+    setHistoryMeeting({...selected,classInfo:classes.find(x=>x.id===selected.class_id)});
+    setHistoryAttendance(selected.attendance);setHistoryReadings(selected.readings);setHistoryMaterials(selected.materials);
     setHistoryLoading(false);
+  }
+  function selectHistoryMeeting(meeting){
+    setHistoryMeeting({...meeting,classInfo:classes.find(x=>x.id===meeting.class_id)});
+    setHistoryAttendance(meeting.attendance||[]);setHistoryReadings(meeting.readings||[]);setHistoryMaterials(meeting.materials||[]);
   }
 
   const tabs = isTeacher
@@ -383,11 +408,27 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <h3 style={{marginTop:0}}>Riwayat Pembelajaran Harian</h3>
         <p style={{fontSize:13,color:'#718075'}}>Pilih kelas dan tanggal untuk melihat catatan pertemuan lengkap: absensi seluruh santri, evaluasi bacaan, nilai, koreksian, dan materi yang diajarkan.</p>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
-          <label><span style={labelStyle}>Kelompok kelas *</span><select style={fieldStyle} value={historyClassId} onChange={e=>{setHistoryClassId(e.target.value);setHistoryMeeting(null);}}><option value="">Pilih kelompok</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name} · {x.level}</option>)}</select></label>
-          <label><span style={labelStyle}>Tanggal pembelajaran *</span><input type="date" style={fieldStyle} value={historyDate} onChange={e=>{setHistoryDate(e.target.value);setHistoryMeeting(null);}}/></label>
+          <label><span style={labelStyle}>Kelompok kelas *</span><select style={fieldStyle} value={historyClassId} onChange={e=>{setHistoryClassId(e.target.value);setHistoryMeeting(null);setHistoryRows([]);}}><option value="">Pilih kelompok</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name} · {x.level}</option>)}</select></label>
+          <label><span style={labelStyle}>Tanggal acuan *</span><input type="date" style={fieldStyle} value={historyDate} onChange={e=>{setHistoryDate(e.target.value);setHistoryMeeting(null);}}/></label>
+          <label><span style={labelStyle}>Rentang riwayat</span><select style={fieldStyle} value={historyRange} onChange={e=>setHistoryRange(e.target.value)}><option value="week">1 Pekan (Senin–Ahad)</option><option value="month">1 Bulan (kalender)</option></select></label>
           <button style={{...btn,alignSelf:'end'}} disabled={historyLoading} onClick={loadLearningHistory}>{historyLoading?'Memuat...':'Tampilkan Riwayat'}</button>
         </div>
       </div>
+      {historyRows.length>0&&<div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+        <h3 style={{marginTop:0}}>Rekap Riwayat {historyRange==='week'?'Pekan':'Bulanan'}</h3>
+        <p style={{fontSize:12,color:'#718075'}}>Pilih salah satu tanggal untuk membuka absensi dan catatan pembelajaran secara lengkap.</p>
+        <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:680,borderCollapse:'collapse',fontSize:12}}>
+          <thead><tr style={{background:'#edf4ee'}}>{['Tanggal','Status','Hadir','Izin','Sakit','Alpa','Evaluasi bacaan','Materi diajarkan','Detail'].map(h=><th key={h} style={{padding:10,textAlign:'left',borderBottom:'2px solid #d7e3d8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+          <tbody>{historyRows.map(m=><tr key={m.id} style={{background:historyMeeting?.id===m.id?'#f0f7f1':'#fff'}}>
+            <td style={{padding:10,borderBottom:'1px solid #e4ebe5',whiteSpace:'nowrap',fontWeight:700}}>{new Date(m.meeting_date+'T12:00:00').toLocaleDateString('id-ID',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</td>
+            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}>{m.status==='completed'?'Selesai':'Draft'}</td>
+            {[m.present,m.excused,m.sick,m.absent].map((n,i)=><td key={i} style={{padding:10,borderBottom:'1px solid #e4ebe5',textAlign:'center'}}>{n}</td>)}
+            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}>{m.readings.length} catatan</td>
+            <td style={{padding:10,borderBottom:'1px solid #e4ebe5',maxWidth:190}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'-'}</td>
+            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}><button type="button" style={softBtn} onClick={()=>selectHistoryMeeting(m)}>Lihat detail</button></td>
+          </tr>)}</tbody>
+        </table></div>
+      </div>}
       {historyMeeting&&<>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
           <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><h3 style={{margin:'0 0 5px'}}>Ringkasan Pertemuan</h3><b>{historyMeeting.classInfo?.name||'Kelompok kelas'}</b><div style={{fontSize:13,color:'#718075'}}>{historyMeeting.classInfo?.level||''} · {historyMeeting.meeting_date} · Pengajar: {historyMeeting.classInfo?.teacher_name||'Tidak tercatat'}</div></div><span style={{...softBtn,alignSelf:'start',cursor:'default'}}>{historyMeeting.status==='completed'?'Pertemuan selesai':'Draft / belum selesai'}</span></div>
