@@ -81,6 +81,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [profileStatusHistory,setProfileStatusHistory]=useState([]);
   const [showMoveForm,setShowMoveForm]=useState(false);
   const [statusDialog,setStatusDialog]=useState(null);
+  const [deleteDialog,setDeleteDialog]=useState(null);
+  const [deleteConfirmation,setDeleteConfirmation]=useState('');
   const [statusReason,setStatusReason]=useState('');
   const [statusDate,setStatusDate]=useState(new Date().toISOString().slice(0,10));
   const [showClassOptions,setShowClassOptions]=useState(false);
@@ -322,20 +324,39 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       resetStudentForm();await loadAll();
     }catch(e){setError('Data santri belum tersimpan: '+(e?.message||String(e)));}finally{setBusy(false);}
   }
-  async function deleteStudent(item){
-    if(!window.confirm('Hapus permanen data santri "'+item.full_name+'" beserta seluruh riwayat akademik, presensi, penilaian, dan histori status/kelas? Tindakan ini tidak dapat dibatalkan.'))return;
-    const confirmation=window.prompt('Ketik nama santri untuk konfirmasi: '+item.full_name);
-    const normalizeConfirmation=value=>(value||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase('id-ID');
-    if(normalizeConfirmation(confirmation)!==normalizeConfirmation(item.full_name) && normalizeConfirmation(confirmation)!==normalizeConfirmation('HAPUS '+item.full_name)){setNotice('Penghapusan dibatalkan. Nama santri tidak cocok.');return;}
+  function deleteStudent(item){
+    setDeleteConfirmation('');
+    setDeleteDialog({type:'student',item});
+  }
+  function deleteClass(item) {
+    setDeleteConfirmation('');
+    setDeleteDialog({type:'class',item});
+  }
+  async function confirmPermanentDelete(){
+    if(!deleteDialog)return;
+    const {type,item}=deleteDialog;
+    const expected=type==='student'?item.full_name:item.name;
+    if((deleteConfirmation||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase('id-ID')!==expected.trim().replace(/\\s+/g,' ').toLocaleLowerCase('id-ID')){
+      setError(type==='student'?'Nama santri belum sesuai.':'Nama kelas belum sesuai.');
+      return;
+    }
     setBusy(true);setError('');setNotice('');
     try{
-      const {error:e}=await supabase.rpc('academic_delete_student',{p_institution_id:institutionId,p_student_id:item.id});
-      if(e)throw e;
-      if(editingStudent?.id===item.id)resetStudentForm();
-      if(profileStudent?.id===item.id)setProfileStudent(null);
-      if(statusDialog?.id===item.id)setStatusDialog(null);
-      if(evalForm.student_id===item.id)setEvalForm(old=>({...old,student_id:''}));
-      setNotice('Data santri "'+item.full_name+'" beserta seluruh riwayat terkait berhasil dihapus.');
+      if(type==='student'){
+        const {error:e}=await supabase.rpc('academic_delete_student',{p_institution_id:institutionId,p_student_id:item.id});
+        if(e)throw e;
+        if(editingStudent?.id===item.id)resetStudentForm();
+        if(profileStudent?.id===item.id)setProfileStudent(null);
+        if(statusDialog?.id===item.id)setStatusDialog(null);
+        if(evalForm.student_id===item.id)setEvalForm(old=>({...old,student_id:''}));
+        setNotice('Data santri "'+item.full_name+'" beserta seluruh riwayat terkait berhasil dihapus.');
+      }else{
+        const {error:e}=await supabase.rpc('academic_delete_class',{p_institution_id:institutionId,p_class_id:item.id});
+        if(e)throw e;
+        if(editingClass?.id===item.id){setEditingClass(null);setClassForm({name:'',level:'Iqro',gender:'',teacher_name:''});}
+        setNotice('Kelas "'+item.name+'" berhasil dihapus.');
+      }
+      setDeleteDialog(null);setDeleteConfirmation('');
       await loadAll();
     }catch(e){setError('Penghapusan gagal dan transaksi dibatalkan: '+(e?.message||String(e)));}
     finally{setBusy(false);}
@@ -860,6 +881,21 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         {rubrics.find(r=>r.id===item.rubric_id)?.title==='Bacaan Iqra' && (()=>{const j=iqraJourney(item);return <div style={{marginTop:9,padding:11,background:'#f0f6f1',borderRadius:10,fontSize:12}}><b>Perkembangan Iqra semester</b><div>Pertemuan perdana: {j.first?`${j.first.assessment_date} · Jilid ${j.first.iqra_jilid||'-'} halaman ${j.first.iqra_page_start||'-'}–${j.first.iqra_page_end||'-'}`:'Belum dicatat'}</div><div>Pertemuan terakhir: {j.last?`${j.last.assessment_date} · Jilid ${j.last.iqra_jilid||'-'} halaman ${j.last.iqra_page_start||'-'}–${j.last.iqra_page_end||'-'}`:'Belum dicatat'}</div><div style={{marginTop:4}}><b>Status: {j.status}</b> · Predikat: {j.grade}</div></div>})()}
         {item.teacher_note&&<div style={{fontSize:12,marginTop:7,color:'#52685a'}}>Catatan pengajar: {item.teacher_note}</div>}
       </div>)}
+    </div>}
+    {deleteDialog && <div role="presentation" onClick={()=>{if(!busy){setDeleteDialog(null);setDeleteConfirmation('');}}} style={{position:'fixed',inset:0,zIndex:9999,background:'rgba(10,32,23,.62)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}>
+      <div role="dialog" aria-modal="true" aria-labelledby="delete-dialog-title" onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:440,background:'#fff',border:'1px solid #dce8df',borderRadius:22,padding:22,boxShadow:'0 22px 70px rgba(0,0,0,.24)',color:'#234b38'}}>
+        <div style={{width:46,height:46,borderRadius:15,background:'#fff1ef',color:'#a4473f',display:'flex',alignItems:'center',justifyContent:'center',fontSize:24,marginBottom:14}}>!</div>
+        <div id="delete-dialog-title" style={{fontSize:21,fontWeight:800,marginBottom:8}}>{deleteDialog.type==='student'?'Hapus data santri?':'Hapus kelompok kelas?'}</div>
+        <div style={{fontSize:14,lineHeight:1.65,color:'#596b60',marginBottom:16}}>
+          {deleteDialog.type==='student'?<>Data <b style={{color:'#234b38'}}>{deleteDialog.item.full_name}</b> beserta seluruh riwayat akademik, presensi, penilaian, dan histori status/kelas akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.</>:<>Kelas <b style={{color:'#234b38'}}>{deleteDialog.item.name}</b> akan dihapus. {students.filter(x=>x.class_id===deleteDialog.item.id).length} santri yang terhubung akan dilepaskan dari kelas. Jadwal, penugasan, pertemuan, progres materi, dan histori khusus kelas akan dihapus. Riwayat evaluasi santri tetap dipertahankan.</>}
+        </div>
+        <label style={{display:'block',fontSize:13,fontWeight:700,color:'#365b46',marginBottom:7}}>Ketik nama {deleteDialog.type==='student'?'santri':'kelas'} untuk konfirmasi</label>
+        <input autoFocus value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} placeholder={deleteDialog.type==='student'?deleteDialog.item.full_name:deleteDialog.item.name} style={{...fieldStyle,width:'100%',boxSizing:'border-box',borderRadius:12,padding:'13px 14px',fontSize:15,border:'1px solid #cbdccf',background:'#fbfdfb'}}/>
+        <div style={{display:'flex',gap:10,marginTop:20}}>
+          <button type="button" disabled={busy} onClick={()=>{setDeleteDialog(null);setDeleteConfirmation('');}} style={{...softBtn,flex:1,padding:'12px 10px',borderRadius:12}}>Batal</button>
+          <button type="button" disabled={busy||deleteConfirmation.trim().replace(/\\s+/g,' ').toLocaleLowerCase('id-ID')!== (deleteDialog.type==='student'?deleteDialog.item.full_name:deleteDialog.item.name).trim().replace(/\\s+/g,' ').toLocaleLowerCase('id-ID')} onClick={confirmPermanentDelete} style={{...btn,flex:1,padding:'12px 10px',borderRadius:12,background:'#a4473f',opacity:busy?0.6:1}}>{busy?'Menghapus...':'Hapus permanen'}</button>
+        </div>
+      </div>
     </div>}
   </section>;
 }
