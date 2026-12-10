@@ -39,6 +39,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [attendanceSummaries,setAttendanceSummaries]=useState([]);
   const [meetings,setMeetings]=useState([]);
   const [teachers,setTeachers]=useState([]);
+  const [openTeacherMenu,setOpenTeacherMenu]=useState(null);
   const emptyTeacherForm={full_name:'',birth_place:'',birth_date:'',gender:'',phone:'',email:'',address:''};
   const [teacherForm,setTeacherForm]=useState(emptyTeacherForm);
   const [editingTeacher,setEditingTeacher]=useState(null);
@@ -799,14 +800,31 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{display:'flex',gap:8,alignItems:'end',flexWrap:'wrap'}}><button style={btn} disabled={busy}>{editingTeacher?'Perbarui pengajar':'Tambah pengajar'}</button>
         {editingTeacher&&<button type="button" style={softBtn} onClick={()=>{setEditingTeacher(null);setTeacherForm(emptyTeacherForm);}}>Batal edit</button>}</div>
       </form>
-      <h3 style={{marginTop:22}}>Daftar pengajar · {teachers.length}</h3>
-      {teachers.map(t=>{const taughtClasses=classes.filter(c=>String(c.teacher_name||'').trim().toLocaleLowerCase('id')===String(t.full_name||'').trim().toLocaleLowerCase('id'));return <div key={t.id} style={{padding:'14px 0',borderBottom:'1px solid #e8eee9',opacity:t.active?1:.65}}>
-        <div style={{display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap',alignItems:'start'}}>
-          <div style={{minWidth:0,flex:'1 1 230px'}}><b style={{fontSize:15,color:'#244b36'}}>{t.full_name}</b><div style={{fontSize:12,color:'#68796d',marginTop:4}}>{t.phone||'Tanpa nomor WhatsApp'} · {t.email||'Tanpa email'} · {t.active?'Aktif':'Nonaktif'}</div>
-          <div style={{fontSize:12,color:'#53695a',lineHeight:1.8,marginTop:8}}>Tempat, tanggal lahir: {[t.birth_place,t.birth_date?new Date(t.birth_date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}):''].filter(Boolean).join(', ')||'-'}<br/>Jenis kelamin: {t.gender==='L'?'Laki-laki':t.gender==='P'?'Perempuan':'-'}<br/>Alamat: {t.address||'-'}<br/>Kelas yang diajar: {taughtClasses.length?taughtClasses.map(c=>c.name).join(', '):'Belum ditentukan'}</div></div>
-          <div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" style={softBtn} onClick={()=>{setEditingTeacher(t);setTeacherForm({full_name:t.full_name||'',birth_place:t.birth_place||'',birth_date:t.birth_date||'',gender:t.gender||'',phone:t.phone||'',email:t.email||'',address:t.address||''});}}>Edit</button><button type="button" style={softBtn} disabled={busy} onClick={()=>toggleTeacher(t)}>{t.active?'Nonaktifkan':'Aktifkan'}</button></div>
+      <h3 style={{marginTop:22,marginBottom:10}}>Daftar pengajar · {teachers.length}</h3>
+      <div style={{display:'grid',gap:8}}>
+      {teachers.map(t=>{const taughtClasses=classes.filter(c=>String(c.teacher_name||'').trim().toLocaleLowerCase('id')===String(t.full_name||'').trim().toLocaleLowerCase('id'));return <div key={t.id} style={{padding:'11px 12px',border:'1px solid #e3ebe4',borderRadius:12,background:'#fbfdfb',opacity:t.active?1:.68}}>
+        <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'flex-start'}}>
+          <div style={{minWidth:0,flex:1}}>
+            <div style={{fontSize:14,fontWeight:800,color:'#244b36',lineHeight:1.35}}>{t.full_name}</div>
+            <div style={{fontSize:11,color:'#68796d',marginTop:3,overflowWrap:'anywhere'}}>{t.phone||'Tanpa WhatsApp'}{t.email?' · '+t.email:''}</div>
+          </div>
+          <div style={{position:'relative',flexShrink:0}}>
+            <button type="button" style={{...softBtn,padding:'6px 10px',fontSize:11,display:'inline-flex',alignItems:'center',gap:5}} onClick={()=>setOpenTeacherMenu(openTeacherMenu===t.id?null:t.id)}>Kelola <span style={{fontSize:10}}>▾</span></button>
+            {openTeacherMenu===t.id&&<div style={{position:'absolute',right:0,top:'calc(100% + 5px)',zIndex:30,minWidth:155,background:'#fff',border:'1px solid #dce7de',borderRadius:10,padding:5,boxShadow:'0 10px 24px rgba(20,55,35,.15)'}}>
+              <button type="button" style={menuActionStyle} onClick={()=>{setOpenTeacherMenu(null);setEditingTeacher(t);setTeacherForm({full_name:t.full_name||'',birth_place:t.birth_place||'',birth_date:t.birth_date||'',gender:t.gender||'',phone:t.phone||'',email:t.email||'',address:t.address||''});window.scrollTo({top:0,behavior:'smooth'});}}>Edit data</button>
+              <button type="button" style={menuActionStyle} disabled={busy} onClick={()=>{setOpenTeacherMenu(null);toggleTeacher(t);}}>{t.active?'Nonaktifkan':'Aktifkan kembali'}</button>
+            </div>}
+          </div>
         </div>
+        <div style={{display:'flex',flexWrap:'wrap',gap:'4px 10px',fontSize:11,color:'#53695a',marginTop:7,lineHeight:1.5}}>
+          <span>{t.active?'● Aktif':'○ Nonaktif'}</span>
+          <span>{t.gender==='L'?'Laki-laki':t.gender==='P'?'Perempuan':'Gender belum diisi'}</span>
+          <span>{[t.birth_place,t.birth_date?new Date(t.birth_date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(', ')||'Tanggal lahir belum diisi'}</span>
+        </div>
+        <div style={{fontSize:11,color:'#53695a',marginTop:5,lineHeight:1.45}}>Alamat: {t.address||'-'}</div>
+        <div style={{fontSize:11,color:'#28583d',marginTop:5,fontWeight:700}}>Kelas: {taughtClasses.length?taughtClasses.map(c=>c.name).join(', '):'Belum ditentukan'}</div>
       </div>;})}
+      </div>
       {!teachers.length&&<p style={{fontSize:13,color:'#718075'}}>Belum ada data pengajar.</p>}
     </div>}
     {tab==='periods' && !isTeacher && <div style={panel}>
