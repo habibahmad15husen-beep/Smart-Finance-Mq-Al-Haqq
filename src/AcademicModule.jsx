@@ -40,7 +40,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [meetings,setMeetings]=useState([]);
   const [teachers,setTeachers]=useState([]);
   const [openTeacherMenu,setOpenTeacherMenu]=useState(null);
-  const emptyTeacherForm={full_name:'',birth_place:'',birth_date:'',gender:'',phone:'',email:'',address:''};
+  const emptyTeacherForm={full_name:'',birth_place:'',birth_date:'',gender:'',phone:'',email:'',address:'',status:'active'};
   const [teacherForm,setTeacherForm]=useState(emptyTeacherForm);
   const [editingTeacher,setEditingTeacher]=useState(null);
   const [editingClass,setEditingClass]=useState(null);
@@ -184,7 +184,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   async function saveTeacher(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
-    const payload={...teacherForm,birth_place:teacherForm.birth_place.trim()||null,birth_date:teacherForm.birth_date||null,gender:teacherForm.gender||null,address:teacherForm.address.trim()||null,phone:teacherForm.phone.trim()||null,email:teacherForm.email.trim()||null,institution_id:institutionId,updated_at:new Date().toISOString()};
+    const payload={...teacherForm,active:teacherForm.status==='active',birth_place:teacherForm.birth_place.trim()||null,birth_date:teacherForm.birth_date||null,gender:teacherForm.gender||null,address:teacherForm.address.trim()||null,phone:teacherForm.phone.trim()||null,email:teacherForm.email.trim()||null,institution_id:institutionId,updated_at:new Date().toISOString()};
     const query=editingTeacher
       ? supabase.from('academic_teachers').update(payload).eq('id',editingTeacher.id).eq('institution_id',institutionId)
       : supabase.from('academic_teachers').insert(payload);
@@ -193,9 +193,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     else {setNotice(editingTeacher?'Data pengajar diperbarui.':'Pengajar berhasil ditambahkan.');setTeacherForm(emptyTeacherForm);setEditingTeacher(null);await loadAll();}
     setBusy(false);
   }
-  async function toggleTeacher(item) {
-    setBusy(true);setError('');const {error:e}=await supabase.from('academic_teachers').update({active:!item.active,updated_at:new Date().toISOString()}).eq('id',item.id).eq('institution_id',institutionId);
-    if(e)setError(e.message);else{setNotice(item.active?'Pengajar dinonaktifkan.':'Pengajar diaktifkan kembali.');await loadAll();}setBusy(false);
+  async function setTeacherStatus(item,status) {
+    setBusy(true);setError('');const {error:e}=await supabase.from('academic_teachers').update({status,active:status==='active',updated_at:new Date().toISOString()}).eq('id',item.id).eq('institution_id',institutionId);
+    if(e)setError(e.message);else{setNotice('Status '+item.full_name+' diubah menjadi '+({active:'Aktif',off:'Off',leave:'Cuti'}[status])+'.');await loadAll();}setBusy(false);
   }
   async function saveClass(event) {
     event.preventDefault();
@@ -794,6 +794,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <label><span style={labelStyle}>Tempat lahir</span><input style={fieldStyle} value={teacherForm.birth_place} onChange={e=>setTeacherForm({...teacherForm,birth_place:e.target.value})}/></label>
         <label><span style={labelStyle}>Tanggal lahir</span><input type="date" style={fieldStyle} value={teacherForm.birth_date} onChange={e=>setTeacherForm({...teacherForm,birth_date:e.target.value})}/></label>
         <label><span style={labelStyle}>Jenis kelamin</span><select style={fieldStyle} value={teacherForm.gender} onChange={e=>setTeacherForm({...teacherForm,gender:e.target.value})}><option value="">Pilih jenis kelamin</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></label>
+        <label><span style={labelStyle}>Status pengajar</span><select style={fieldStyle} value={teacherForm.status||'active'} onChange={e=>setTeacherForm({...teacherForm,status:e.target.value})}><option value="active">Aktif</option><option value="off">Off</option><option value="leave">Cuti</option></select></label>
         <label><span style={labelStyle}>Nomor WhatsApp</span><input type="tel" style={fieldStyle} value={teacherForm.phone} onChange={e=>setTeacherForm({...teacherForm,phone:e.target.value})}/></label>
         <label><span style={labelStyle}>Email</span><input type="email" style={fieldStyle} value={teacherForm.email} onChange={e=>setTeacherForm({...teacherForm,email:e.target.value})}/></label>
         <label style={{gridColumn:'1/-1'}}><span style={labelStyle}>Alamat tempat tinggal</span><textarea rows={2} style={{...fieldStyle,resize:'vertical'}} value={teacherForm.address} onChange={e=>setTeacherForm({...teacherForm,address:e.target.value})}/></label>
@@ -811,13 +812,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <div style={{position:'relative',flexShrink:0}}>
             <button type="button" style={{...softBtn,padding:'6px 10px',fontSize:11,display:'inline-flex',alignItems:'center',gap:5}} onClick={()=>setOpenTeacherMenu(openTeacherMenu===t.id?null:t.id)}>Kelola <span style={{fontSize:10}}>▾</span></button>
             {openTeacherMenu===t.id&&<div style={{position:'absolute',right:0,top:'calc(100% + 5px)',zIndex:30,minWidth:155,background:'#fff',border:'1px solid #dce7de',borderRadius:10,padding:5,boxShadow:'0 10px 24px rgba(20,55,35,.15)'}}>
-              <button type="button" style={menuActionStyle} onClick={()=>{setOpenTeacherMenu(null);setEditingTeacher(t);setTeacherForm({full_name:t.full_name||'',birth_place:t.birth_place||'',birth_date:t.birth_date||'',gender:t.gender||'',phone:t.phone||'',email:t.email||'',address:t.address||''});window.scrollTo({top:0,behavior:'smooth'});}}>Edit data</button>
-              <button type="button" style={menuActionStyle} disabled={busy} onClick={()=>{setOpenTeacherMenu(null);toggleTeacher(t);}}>{t.active?'Nonaktifkan':'Aktifkan kembali'}</button>
+              <button type="button" style={menuActionStyle} onClick={()=>{setOpenTeacherMenu(null);setEditingTeacher(t);setTeacherForm({full_name:t.full_name||'',birth_place:t.birth_place||'',birth_date:t.birth_date||'',gender:t.gender||'',phone:t.phone||'',email:t.email||'',address:t.address||'',status:t.status||(t.active===false?'off':'active')});window.scrollTo({top:0,behavior:'smooth'});}}>Edit data</button>
+              {['active','off','leave'].filter(v=>v!==(t.status||(t.active===false?'off':'active'))).map(v=><button key={v} type="button" style={menuActionStyle} disabled={busy} onClick={()=>{setOpenTeacherMenu(null);setTeacherStatus(t,v);}}>{({active:'Tandai Aktif',off:'Tandai Off',leave:'Tandai Cuti'})[v]}</button>)}
             </div>}
           </div>
         </div>
         <div style={{display:'flex',flexWrap:'wrap',gap:'4px 10px',fontSize:11,color:'#53695a',marginTop:7,lineHeight:1.5}}>
-          <span>{t.active?'● Aktif':'○ Nonaktif'}</span>
+          <span style={{fontWeight:800,color:(t.status||(t.active===false?'off':'active'))==='active'?'#247448':(t.status==='leave'?'#9a6a22':'#78847c')}}>● {({active:'Aktif',off:'Off',leave:'Cuti'})[t.status||(t.active===false?'off':'active')]||'Aktif'}</span>
           <span>{t.gender==='L'?'Laki-laki':t.gender==='P'?'Perempuan':'Gender belum diisi'}</span>
           <span>{[t.birth_place,t.birth_date?new Date(t.birth_date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(', ')||'Tanggal lahir belum diisi'}</span>
         </div>
