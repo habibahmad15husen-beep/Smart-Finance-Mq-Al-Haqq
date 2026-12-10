@@ -212,7 +212,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(target.level!==currentLevel){setError('Perpindahan kelas hanya dapat dilakukan pada jenjang yang sama. Untuk perubahan jenjang, gunakan proses ujian/kenaikan jenjang.');return;}
     if(!window.confirm('Pindahkan '+profileStudent.full_name+' ke kelas '+target.name+' mulai '+moveForm.effective_date+'?'))return;
     setBusy(true);setError('');setNotice('');
-    const {error:e}=await supabase.rpc('move_academic_student_class',{p_institution_id:institutionId,p_student_id:profileStudent.id,p_to_class_id:moveForm.to_class_id,p_effective_date:moveForm.effective_date,p_reason:moveForm.reason.trim()||null});
+    const {error:e}=await supabase.rpc('move_academic_student_class',{p_institution_id:institutionId,p_student_id:profileStudent.id,p_to_class_id:moveForm.to_class_id,p_effective_date:moveForm.effective_date,p_movement_type:'class_transfer',p_reason:moveForm.reason.trim()||null});
     if(e)setError('Perpindahan kelas gagal disimpan: '+e.message);
     else{setNotice('Perpindahan kelas santri berhasil dicatat.');setShowMoveForm(false);await loadAll();await openStudentProfile({...profileStudent,class_id:target.id,level:target.level});}
     setBusy(false);
