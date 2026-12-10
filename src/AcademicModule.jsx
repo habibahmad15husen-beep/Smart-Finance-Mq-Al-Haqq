@@ -200,7 +200,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function submitTeacherStatus(){
     if(!teacherStatusDialog||busy)return;
     const {item,status}=teacherStatusDialog;
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(teacherStatusDate)){setError('Tanggal status pengajar wajib diisi.');return;}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(teacherStatusDate)){setError('Tanggal status pengajar wajib diisi.');return;}
     if(status!=='active'&&!teacherStatusReason.trim()){setError('Alasan Off/Cuti wajib diisi.');return;}
     setBusy(true);setError('');setNotice('');
     try{
