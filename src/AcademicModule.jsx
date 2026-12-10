@@ -171,7 +171,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   async function saveTeacher(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
-    const payload={...teacherForm,institution_id:institutionId,joined_date:studentForm.joined_date||null,updated_at:new Date().toISOString()};
+    const payload={...teacherForm,institution_id:institutionId,updated_at:new Date().toISOString()};
     const query=editingTeacher
       ? supabase.from('academic_teachers').update(payload).eq('id',editingTeacher.id).eq('institution_id',institutionId)
       : supabase.from('academic_teachers').insert(payload);
@@ -234,7 +234,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const fatherPhone=normalizePhone(studentForm.father_whatsapp);
     const motherPhone=normalizePhone(studentForm.mother_whatsapp);
     const validPhone=value=>!value||(/^\+?\d{8,15}$/.test(value));
-    const validDate=value=>!value||(/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00'))&&new Date(value+'T00:00:00').toISOString().slice(0,10)===value);
+    const validDate=value=>{if(!value)return true;if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const [y,m,d]=value.split('-').map(Number);const check=new Date(Date.UTC(y,m-1,d));return check.getUTCFullYear()===y&&check.getUTCMonth()===m-1&&check.getUTCDate()===d;};
     if(!name){setError('Nama lengkap wajib diisi.');return;}
     if(!['L','P'].includes(gender)){setError('Pilih jenis kelamin yang benar.');return;}
     if(!LEVELS.includes(level)){setError('Pilih jenjang santri yang benar.');return;}
