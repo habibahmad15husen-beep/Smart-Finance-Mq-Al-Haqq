@@ -55,6 +55,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [dailyAttendance,setDailyAttendance]=useState({});
   const [dailyReadings,setDailyReadings]=useState({});
   const [dailyTaught,setDailyTaught]=useState([]);
+  const [dailyMaterialDetails,setDailyMaterialDetails]=useState({});
   const [dailyDone,setDailyDone]=useState([]);
   const [dailyHistory,setDailyHistory]=useState([]);
   const [dailyLoading,setDailyLoading]=useState(false);
@@ -538,18 +539,19 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setDailyLoading(true);setError('');setNotice('');
     const {data:meeting,error:meetingError}=await supabase.from('academic_meetings').upsert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:(await supabase.auth.getUser()).data.user?.id||null},{onConflict:'class_id,meeting_date'}).select('*').single();
     if(meetingError){setError(meetingError.message);setDailyLoading(false);return;}
-    const [att,reads,done,history]=await Promise.all([
+    const [att,reads,done,history,materialDetails]=await Promise.all([
       supabase.from('academic_attendance_records').select('*').eq('meeting_id',meeting.id),
       supabase.from('academic_reading_evaluations').select('*').eq('meeting_id',meeting.id),
       supabase.from('academic_class_material_progress').select('curriculum_item_id').eq('class_id',dailyClassId).eq('period_id',dailyPeriodId),
-      supabase.from('academic_reading_evaluations').select('*, academic_meetings(meeting_date)').in('student_id',dailyStudents.map(x=>x.id).length?dailyStudents.map(x=>x.id):['00000000-0000-0000-0000-000000000000']).order('created_at',{ascending:false}).limit(80)
+      supabase.from('academic_reading_evaluations').select('*, academic_meetings(meeting_date)').in('student_id',dailyStudents.map(x=>x.id).length?dailyStudents.map(x=>x.id):['00000000-0000-0000-0000-000000000000']).order('created_at',{ascending:false}).limit(80),
+      supabase.from('academic_meeting_material_details').select('*').eq('meeting_id',meeting.id)
     ]);
-    const failed=[att,reads,done,history].find(x=>x.error);
+    const failed=[att,reads,done,history,materialDetails].find(x=>x.error);
     if(failed){setError(failed.error.message);setDailyLoading(false);return;}
     setDailyMeeting(meeting);
     setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,att.data?.find(x=>x.student_id===s.id)?.status||'present'])));
     setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);const previous=history.data?.find(x=>x.student_id===s.id)?.current_position||'';return [s.id,{previous_position:row?.previous_position||previous,current_position:row?.current_position||'',score:row?.score??'',correction_note:row?.correction_note||'',teacher_note:row?.teacher_note||''}]})));
-    setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught([]);
+    setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught([]);setDailyMaterialDetails(Object.fromEntries((materialDetails.data||[]).map(x=>[x.curriculum_item_id,{topic:x.topic||'',page_reference:x.page_reference||'',teacher_note:x.teacher_note||''}])));
     setDailyHistory(history.data||[]);
     setDailyLoading(false);
   }
@@ -563,6 +565,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(readingRows.length){const {error:e}=await supabase.from('academic_reading_evaluations').upsert(readingRows,{onConflict:'meeting_id,student_id,subject'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const pendingIds=dailyTaught.filter(id=>!dailyDone.includes(id));
     if(pendingIds.length){const progressRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,curriculum_item_id,meeting_id:dailyMeeting.id}));const {error:e}=await supabase.from('academic_class_material_progress').upsert(progressRows,{onConflict:'class_id,period_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
+    const detailRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_id:dailyMeeting.id,curriculum_item_id,...(dailyMaterialDetails[curriculum_item_id]||{})})).map(({topic,page_reference,teacher_note,...base})=>({...base,topic:topic||null,page_reference:page_reference||null,teacher_note:teacher_note||null}));
+    if(detailRows.length){const {error:e}=await supabase.from('academic_meeting_material_details').upsert(detailRows,{onConflict:'meeting_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const {error:me}=await supabase.from('academic_meetings').update({status:complete?'completed':'draft',teacher_user_id:uid,updated_at:new Date().toISOString()}).eq('id',dailyMeeting.id);
     if(me){setError(me.message);setDailyLoading(false);return;}
     setNotice(complete?'Pertemuan berhasil disimpan dan ditandai selesai.':'Perubahan pertemuan berhasil disimpan.');
@@ -930,7 +934,18 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
           <h3 style={{marginTop:0}}>03 · Materi pembelajaran tambahan</h3>
           <p style={{fontSize:13,color:'#718075'}}>Centang materi yang benar-benar sudah diajarkan kepada kelas. Yang belum dicentang akan muncul kembali pada pertemuan berikutnya.</p>
-          {dailyCurriculum.length?dailyCurriculum.filter(x=>!dailyDone.includes(x.id)).map(x=><label key={x.id} style={{display:'flex',alignItems:'flex-start',gap:10,padding:'12px 2px',borderBottom:'1px solid #e5ece6',fontSize:13}}><input type="checkbox" checked={dailyTaught.includes(x.id)} onChange={e=>setDailyTaught(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/><span><b>{x.subject}</b><span style={{display:'block',marginTop:3}}>{x.item_title}</span>{x.description&&<small style={{display:'block',color:'#718075'}}>{x.description}</small>}</span></label>):<div style={{padding:12,background:'#f6f8f6',borderRadius:10,fontSize:13}}>Tidak ada materi lanjutan yang tertunda. Admin dapat menambahkan materi berikutnya melalui Bank Materi.</div>}
+          {dailyCurriculum.length?dailyCurriculum.filter(x=>!dailyDone.includes(x.id)).map(x=>{const detail=dailyMaterialDetails[x.id]||{};const selected=dailyTaught.includes(x.id);const mode=x.record_mode||'class_progress';return <div key={x.id} style={{padding:'12px 2px',borderBottom:'1px solid #e5ece6',fontSize:13}}>
+            <label style={{display:'flex',alignItems:'flex-start',gap:10}}>
+              <input type="checkbox" checked={selected} onChange={e=>setDailyTaught(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>
+              <span><b>{x.subject}</b><span style={{display:'block',marginTop:3}}>{x.item_title}</span>{x.description&&<small style={{display:'block',color:'#718075'}}>{x.description}</small>}
+                <small style={{display:'block',marginTop:4,color:'#28734c'}}>{({mandatory:'Wajib',semi_mandatory:'Semi Wajib',regular:'Reguler'})[x.material_type||'regular']} · {({teacher_talaqqi:'Talaqqi bersama guru',individual_reading:'Privat bacaan & nilai individu',topic_page_only:'Catat topik/halaman tanpa nilai individu',class_progress:'Progres materi kelas'})[mode]}</small>
+              </span>
+            </label>
+            {selected&&(mode==='teacher_talaqqi'||mode==='topic_page_only')&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:8,margin:'10px 0 0 28px'}}>
+              <label><span style={labelStyle}>Topik / materi yang dibahas</span><input style={fieldStyle} value={detail.topic||''} onChange={e=>setDailyMaterialDetails(old=>({...old,[x.id]:{...detail,topic:e.target.value}}))} placeholder="Nama surah atau topik"/></label>
+              <label><span style={labelStyle}>Halaman / rentang halaman</span><input style={fieldStyle} value={detail.page_reference||''} onChange={e=>setDailyMaterialDetails(old=>({...old,[x.id]:{...detail,page_reference:e.target.value}}))} placeholder="Contoh: 12–14"/></label>
+            </div>}
+          </div>}) : <div style={{padding:12,background:'#f6f8f6',borderRadius:10,fontSize:13}}>Tidak ada materi lanjutan yang tertunda. Admin dapat menambahkan materi berikutnya melalui Bank Materi.</div>}
           {dailyTaught.length>0&&<div style={{marginTop:10,fontSize:12,color:'#277044'}}>✓ {dailyTaught.length} materi ditandai sudah diajarkan pada pertemuan ini.</div>}
         </div>
         <div style={{...panel,display:'flex',justifyContent:'flex-end',gap:8,flexWrap:'wrap'}}><button style={softBtn} disabled={dailyLoading} onClick={()=>saveDailyMeeting(false)}>Simpan Draft</button><button style={btn} disabled={dailyLoading} onClick={()=>saveDailyMeeting(true)}>✓ Simpan & Selesaikan Pertemuan</button></div>
