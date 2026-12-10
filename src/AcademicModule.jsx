@@ -249,7 +249,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       if(!chosenClass||chosenClass.level!==level){setError('Kelas yang dipilih harus sesuai dengan jenjang santri.');return;}
     }
     setBusy(true);
-    const payload={full_name:name,gender,level,birth_place:studentForm.birth_place.trim()||null,birth_date:studentForm.birth_date||null,address:studentForm.address.trim()||null,father_name:studentForm.father_name.trim()||null,father_whatsapp:fatherPhone||null,mother_name:studentForm.mother_name.trim()||null,mother_whatsapp:motherPhone||null,class_id:studentForm.class_id||null,joined_date:joinedDate,entry_year:entryYear,updated_at:new Date().toISOString()};
+    const payload={full_name:name,gender,level,birth_place:studentForm.birth_place.trim()||null,birth_date:studentForm.birth_date||null,address:studentForm.address.trim()||null,father_name:studentForm.father_name.trim()||null,father_whatsapp:fatherPhone||null,mother_name:studentForm.mother_name.trim()||null,mother_whatsapp:motherPhone||null,class_id:studentForm.class_id||null,joined_date:joinedDate||null,entry_year:entryYear,updated_at:new Date().toISOString()};
     try{
       const nameCheck=await supabase.from('academic_students').select('id,full_name,student_number').eq('institution_id',institutionId).ilike('full_name',name).limit(10);
       if(nameCheck.error)throw new Error('Pemeriksaan nama ganda gagal: '+nameCheck.error.message);
