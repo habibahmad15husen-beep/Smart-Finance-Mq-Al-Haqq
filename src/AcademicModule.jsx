@@ -635,6 +635,50 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           {metric('Kehadiran',attendanceRate+'%','Berdasarkan rekap presensi','#16804a')}
         </div>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:12}}>
+          <div style={panel}>
+            <h3 style={{margin:'0 0 12px',fontSize:16}}>Komposisi santri</h3>
+            <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:22,flexWrap:'wrap'}}>
+              <div style={{position:'relative',width:142,height:142,flexShrink:0}}>
+                <svg viewBox="0 0 120 120" width="142" height="142" style={{transform:'rotate(-90deg)'}}>
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="#f0d9d6" strokeWidth="13"/>
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="#238052" strokeWidth="13" strokeDasharray={String((activeStudents/Math.max(students.length,1))*289.03)+' 289.03'} strokeLinecap="round"/>
+                </svg>
+                <div style={{position:'absolute',inset:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}><b style={{fontSize:25,color:'#174c35'}}>{students.length}</b><span style={{fontSize:10,color:'#718075'}}>Santri</span></div>
+              </div>
+              <div style={{display:'grid',gap:12,minWidth:112}}>
+                <div><span style={{display:'inline-block',width:9,height:9,borderRadius:9,background:'#238052',marginRight:7}}/><b style={{color:'#238052'}}>{activeStudents}</b><div style={{fontSize:12,color:'#718075'}}>Aktif</div></div>
+                <div><span style={{display:'inline-block',width:9,height:9,borderRadius:9,background:'#c8756b',marginRight:7}}/><b style={{color:'#b65a50'}}>{inactiveStudents}</b><div style={{fontSize:12,color:'#718075'}}>Off / Cuti</div></div>
+              </div>
+            </div>
+          </div>
+          <div style={panel}>
+            <h3 style={{margin:'0 0 12px',fontSize:16}}>Kehadiran santri</h3>
+            {[
+              ['Hadir',attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_present||0),0),'#238052'],
+              ['Izin',attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_excused||0),0),'#c39a45'],
+              ['Sakit',attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_sick||0),0),'#5485ad'],
+              ['Alfa',attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_absent||0),0),'#c8756b']
+            ].map(([label,value,color])=><div key={label} style={{marginBottom:11}}>
+              <div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:5}}><span style={{color:'#607267'}}>{label}</span><b style={{color:'#24412f'}}>{value}</b></div>
+              <div style={{height:9,background:'#edf1ed',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:((Number(value)/Math.max(attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_total||0),0),1))*100)+'%',background:color,borderRadius:20}}/></div>
+            </div>)}
+            <div style={{fontSize:11,color:'#849087',marginTop:5}}>Berdasarkan rekap presensi tersimpan.</div>
+          </div>
+        </div>
+        <div style={panel}>
+          <h3 style={{margin:'0 0 12px',fontSize:16}}>Sebaran santri per kelompok kelas</h3>
+          {classes.length?classes.slice(0,8).map(c=>{
+            const count=students.filter(s=>s.class_id===c.id).length;
+            const maxCount=Math.max(...classes.map(k=>students.filter(s=>s.class_id===k.id).length),1);
+            return <div key={c.id} style={{display:'grid',gridTemplateColumns:'minmax(88px,1fr) 2fr 28px',alignItems:'center',gap:9,marginBottom:10}}>
+              <span style={{fontSize:12,color:'#607267',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{c.name}</span>
+              <div style={{height:10,background:'#edf1ed',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:((count/maxCount)*100)+'%',background:'#2b7954',borderRadius:20}}/></div>
+              <b style={{fontSize:12,textAlign:'right',color:'#174c35'}}>{count}</b>
+            </div>;
+          }):<div style={{fontSize:13,color:'#718075'}}>Belum ada kelompok kelas.</div>}
+          <div style={{fontSize:11,color:'#849087',marginTop:4}}>Jumlah santri berdasarkan kelompok yang tercatat.</div>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:12}}>
           <div style={panel}><h3 style={{margin:'0 0 10px',fontSize:16}}>Pertemuan terbaru</h3>{recentMeetings.length?recentMeetings.map(m=><div key={m.id} style={{padding:'9px 0',borderBottom:'1px solid #edf1ed',display:'flex',justifyContent:'space-between',gap:8,fontSize:13}}><div><b>{classes.find(c=>c.id===m.class_id)?.name||'Kelompok kelas'}</b><div style={{fontSize:11,color:'#718075'}}>{m.meeting_date}</div></div><span style={{fontSize:11,color:m.status==='completed'?'#24734a':'#9a7135'}}>{m.status==='completed'?'Selesai':'Draft'}</span></div>):<div style={{fontSize:13,color:'#718075'}}>Belum ada pertemuan tercatat.</div>}</div>
           <div style={panel}><h3 style={{margin:'0 0 10px',fontSize:16}}>Penilaian terbaru</h3>{recentEvaluations.length?recentEvaluations.map(e=><div key={e.id} style={{padding:'9px 0',borderBottom:'1px solid #edf1ed',fontSize:13}}><b>{e.academic_students?.full_name||students.find(x=>x.id===e.student_id)?.full_name||'Santri'}</b><div style={{fontSize:11,color:'#718075'}}>{rubrics.find(r=>r.id===e.rubric_id)?.title||'Evaluasi'} · {e.assessment_date}</div></div>):<div style={{fontSize:13,color:'#718075'}}>Belum ada penilaian tersimpan.</div>}</div>
         </div>
