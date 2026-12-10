@@ -326,21 +326,41 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     }catch(e){setError('Data santri belum tersimpan: '+(e?.message||String(e)));}finally{setBusy(false);}
   }
   async function deleteStudent(item){
-    const confirmation='Hapus permanen data santri "'+item.full_name+'"? Data yang dihapus tidak dapat dikembalikan. Jika santri sudah memiliki riwayat akademik, penilaian, presensi, atau transaksi terkait, database akan menolak penghapusan agar riwayat tetap aman.';
-    if(!window.confirm(confirmation))return;
+    const relatedTables=[
+      'academic_evaluations',
+      'academic_attendance_summaries',
+      'academic_attendance_records',
+      'academic_reading_evaluations',
+      'academic_level_exam_results',
+      'academic_level_history',
+      'academic_student_class_history',
+      'academic_student_status_history'
+    ];
     setBusy(true);setError('');setNotice('');
-    const {error:e}=await supabase.from('academic_students').delete().eq('id',item.id).eq('institution_id',institutionId);
-    if(e){
-      setError('Data santri tidak dapat dihapus karena masih memiliki keterkaitan dengan riwayat akademik. Riwayat tersebut perlu dipertahankan; gunakan status Off / Cuti jika santri tidak lagi aktif. Detail: '+e.message);
-    }else{
+    try{
+      const checks=await Promise.all(relatedTables.map(async table=>{
+        const {data,error}=await supabase.from(table).select('id').eq('student_id',item.id).limit(1);
+        if(error)throw new Error('Pemeriksaan riwayat pada '+table+' gagal: '+error.message);
+        return {table,hasRecord:(data||[]).length>0};
+      }));
+      const protectedRecords=checks.filter(x=>x.hasRecord).map(x=>x.table);
+      if(protectedRecords.length){
+        setError('Data santri "'+item.full_name+'" tidak dapat dihapus karena masih memiliki riwayat akademik ('+protectedRecords.join(', ')+'). Riwayat harus dipertahankan. Gunakan status Off / Cuti agar data dan histori tetap aman.');
+        return;
+      }
+      const confirmation='Hapus permanen data santri "'+item.full_name+'"? Pemeriksaan riwayat tidak menemukan catatan akademik terkait. Penghapusan tidak dapat dikembalikan.';
+      if(!window.confirm(confirmation))return;
+      const {error:e}=await supabase.from('academic_students').delete().eq('id',item.id).eq('institution_id',institutionId);
+      if(e)throw e;
       if(editingStudent?.id===item.id)resetStudentForm();
       if(profileStudent?.id===item.id)setProfileStudent(null);
       if(statusDialog?.id===item.id)setStatusDialog(null);
       if(evalForm.student_id===item.id)setEvalForm(old=>({...old,student_id:''}));
       setNotice('Data santri "'+item.full_name+'" berhasil dihapus.');
       await loadAll();
-    }
-    setBusy(false);
+    }catch(e){
+      setError('Penghapusan dibatalkan demi keamanan data: '+(e?.message||String(e)));
+    }finally{setBusy(false);}
   }
   function toggleStudentActive(item){setStatusReason('');setStatusDate(new Date().toISOString().slice(0,10));setStatusDialog(item);}
   async function submitStudentStatus(){
