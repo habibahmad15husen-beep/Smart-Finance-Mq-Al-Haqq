@@ -222,8 +222,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function deleteClass(item) {
     const members=students.filter(x=>x.class_id===item.id);
     if(!window.confirm('Hapus permanen kelas "'+item.name+'"? '+members.length+' santri yang masih terhubung akan dilepaskan dari kelas ini. Jadwal, penugasan, pertemuan, progres materi, serta riwayat perpindahan/ujian khusus kelas ini akan dihapus. Riwayat evaluasi santri tetap dipertahankan tanpa keterkaitan kelas. Tindakan ini tidak dapat dibatalkan.'))return;
-    const confirmation=window.prompt('Untuk konfirmasi akhir, ketik HAPUS KELAS '+item.name);
-    if(confirmation!=='HAPUS KELAS '+item.name){setNotice('Penghapusan kelas dibatalkan. Teks konfirmasi tidak cocok.');return;}
+    const confirmation=window.prompt('Ketik nama kelas untuk konfirmasi: '+item.name);
+    const normalizeConfirmation=value=>(value||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase('id-ID');
+    if(normalizeConfirmation(confirmation)!==normalizeConfirmation(item.name) && normalizeConfirmation(confirmation)!==normalizeConfirmation('HAPUS KELAS '+item.name)){setNotice('Penghapusan kelas dibatalkan. Nama kelas tidak cocok.');return;}
     setBusy(true);setError('');setNotice('');
     try{
       const {error:e}=await supabase.rpc('academic_delete_class',{p_institution_id:institutionId,p_class_id:item.id});
@@ -323,8 +324,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
   async function deleteStudent(item){
     if(!window.confirm('Hapus permanen data santri "'+item.full_name+'" beserta seluruh riwayat akademik, presensi, penilaian, dan histori status/kelas? Tindakan ini tidak dapat dibatalkan.'))return;
-    const confirmation=window.prompt('Untuk konfirmasi akhir, ketik HAPUS '+item.full_name);
-    if(confirmation!=='HAPUS '+item.full_name){setNotice('Penghapusan dibatalkan. Teks konfirmasi tidak cocok.');return;}
+    const confirmation=window.prompt('Ketik nama santri untuk konfirmasi: '+item.full_name);
+    const normalizeConfirmation=value=>(value||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase('id-ID');
+    if(normalizeConfirmation(confirmation)!==normalizeConfirmation(item.full_name) && normalizeConfirmation(confirmation)!==normalizeConfirmation('HAPUS '+item.full_name)){setNotice('Penghapusan dibatalkan. Nama santri tidak cocok.');return;}
     setBusy(true);setError('');setNotice('');
     try{
       const {error:e}=await supabase.rpc('academic_delete_student',{p_institution_id:institutionId,p_student_id:item.id});
