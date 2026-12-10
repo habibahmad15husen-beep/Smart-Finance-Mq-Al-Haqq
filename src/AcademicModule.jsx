@@ -36,6 +36,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [criteria, setCriteria] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
   const [assignments, setAssignments] = useState([]);
+  const [attendanceSummaries,setAttendanceSummaries]=useState([]);
+  const [meetings,setMeetings]=useState([]);
   const [teachers,setTeachers]=useState([]);
   const [teacherForm,setTeacherForm]=useState({full_name:'',phone:'',email:''});
   const [editingTeacher,setEditingTeacher]=useState(null);
@@ -147,7 +149,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_evaluations').select('*, academic_students(full_name), academic_periods(name), academic_scores(score, criterion_id, academic_rubric_criteria(weight))').eq('institution_id', institutionId).order('assessment_date', { ascending: false }),
       supabase.from('academic_class_assignments').select('*').eq('institution_id', institutionId).order('created_at', { ascending: false }),
       supabase.from('academic_curriculum_items').select('*').eq('institution_id',institutionId).eq('active',true).order('sort_order').order('item_title'),
-      supabase.from('academic_teachers').select('*').eq('institution_id',institutionId).order('full_name')
+      supabase.from('academic_teachers').select('*').eq('institution_id',institutionId).order('full_name'),
+      supabase.from('academic_attendance_summaries').select('student_id,meetings_total,meetings_present,meetings_excused,meetings_sick,meetings_absent,period_id').eq('institution_id',institutionId),
+      supabase.from('academic_meetings').select('id,class_id,meeting_date,status').eq('institution_id',institutionId).order('meeting_date',{ascending:false}).limit(500)
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -160,6 +164,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setAssignments(tasks[6].data || []);
     setCurriculumItems(tasks[7].data || []);
     setTeachers(tasks[8].data || []);
+    setAttendanceSummaries(tasks[9].data || []);
+    setMeetings(tasks[10].data || []);
   }
 
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
@@ -594,8 +600,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   const tabs = isTeacher
-    ? [['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor']]
-    : [['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
+    ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor']]
+    : [['dashboard','Dashboard'],['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     <div style={{ ...panel, background: 'linear-gradient(120deg,#f4faf4,#fff)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -606,6 +612,39 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 {error && <div role="alert" style={{ ...panel, marginTop: 12, borderColor: '#edc9c5', color: '#a33b32' }}>{error}</div>}
     {notice && <div role="status" aria-live="polite" style={{position:'fixed',top:'max(16px, env(safe-area-inset-top))',left:16,right:16,zIndex:2147483001,maxWidth:560,margin:'0 auto',padding:'14px 18px',border:'1px solid #c7dfce',borderRadius:16,background:'#f4fbf5',color:'#205b3d',boxShadow:'0 10px 30px rgba(25,60,40,.18)',display:'flex',alignItems:'center',gap:10,fontWeight:700,fontSize:14}}><span style={{width:25,height:25,borderRadius:99,background:'#26724d',color:'#fff',display:'inline-flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>✓</span><span>{notice}</span><button type="button" aria-label="Tutup pemberitahuan" onClick={()=>setNotice('')} style={{marginLeft:'auto',border:0,background:'transparent',color:'#205b3d',fontSize:20,cursor:'pointer'}}>×</button></div>}
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, padding: '12px 0', alignItems: 'stretch' }}>{tabs.map(([key,title]) => <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn), flex: '1 1 auto', minWidth: 0, whiteSpace:'normal', fontSize:12, lineHeight:1.3 }}>{title}</button>)}</div>
+
+    {tab==='dashboard' && (()=>{
+      const activeStudents=students.filter(x=>x.active!==false).length;
+      const inactiveStudents=students.length-activeStudents;
+      const activeClasses=classes.filter(x=>x.active!==false).length;
+      const activeTeachers=teachers.filter(x=>x.active!==false).length;
+      const completedMeetings=meetings.filter(x=>x.status==='completed').length;
+      const totalMeetings=meetings.length;
+      const totalPresent=attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_present||0),0);
+      const totalAttendance=attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_total||0),0);
+      const attendanceRate=pct(totalPresent,totalAttendance);
+      const recentMeetings=meetings.slice(0,5);
+      const recentEvaluations=evaluations.slice(0,5);
+      const metric=(label,value,detail,color='#246b48')=><div style={{...panel,padding:14,borderLeft:'4px solid '+color,minWidth:0}}><div style={{fontSize:12,color:'#718075'}}>{label}</div><div style={{fontSize:27,fontWeight:850,color,marginTop:3}}>{value}</div><div style={{fontSize:11,color:'#849087',marginTop:3}}>{detail}</div></div>;
+      return <div style={{display:'grid',gap:14}}>
+        <div style={{...panel,background:'linear-gradient(120deg,#edf7ef,#fff)',borderColor:'#dce9df'}}><div style={{fontSize:11,letterSpacing:1.1,color:'#a27d35',fontWeight:800}}>RINGKASAN AKADEMIK</div><h2 style={{margin:'5px 0',fontSize:22,color:'#174c35'}}>Dashboard MQKU</h2><div style={{fontSize:13,color:'#718075'}}>Pantauan ringkas kegiatan belajar dan data akademik lembaga.</div></div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10}}>
+          {metric('Total santri',students.length,'Seluruh data santri')}
+          {metric('Santri aktif',activeStudents,'Sedang mengikuti program','#16804a')}
+          {metric('Off / Cuti',inactiveStudents,'Tidak aktif sementara','#b65a50')}
+          {metric('Kelompok aktif',activeClasses,'Dari '+classes.length+' kelompok','#3b6f9b')}
+          {metric('Pengajar aktif',activeTeachers,'Dari '+teachers.length+' pengajar','#8b6b32')}
+          {metric('Penilaian tersimpan',evaluations.length,'Catatan evaluasi santri','#6c5a9b')}
+          {metric('Pertemuan selesai',completedMeetings,'Dari '+totalMeetings+' pertemuan tercatat','#168078')}
+          {metric('Kehadiran',attendanceRate+'%','Berdasarkan rekap presensi','#16804a')}
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:12}}>
+          <div style={panel}><h3 style={{margin:'0 0 10px',fontSize:16}}>Pertemuan terbaru</h3>{recentMeetings.length?recentMeetings.map(m=><div key={m.id} style={{padding:'9px 0',borderBottom:'1px solid #edf1ed',display:'flex',justifyContent:'space-between',gap:8,fontSize:13}}><div><b>{classes.find(c=>c.id===m.class_id)?.name||'Kelompok kelas'}</b><div style={{fontSize:11,color:'#718075'}}>{m.meeting_date}</div></div><span style={{fontSize:11,color:m.status==='completed'?'#24734a':'#9a7135'}}>{m.status==='completed'?'Selesai':'Draft'}</span></div>):<div style={{fontSize:13,color:'#718075'}}>Belum ada pertemuan tercatat.</div>}</div>
+          <div style={panel}><h3 style={{margin:'0 0 10px',fontSize:16}}>Penilaian terbaru</h3>{recentEvaluations.length?recentEvaluations.map(e=><div key={e.id} style={{padding:'9px 0',borderBottom:'1px solid #edf1ed',fontSize:13}}><b>{e.academic_students?.full_name||students.find(x=>x.id===e.student_id)?.full_name||'Santri'}</b><div style={{fontSize:11,color:'#718075'}}>{rubrics.find(r=>r.id===e.rubric_id)?.title||'Evaluasi'} · {e.assessment_date}</div></div>):<div style={{fontSize:13,color:'#718075'}}>Belum ada penilaian tersimpan.</div>}</div>
+        </div>
+        <div style={{...panel,display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><div><b style={{fontSize:14}}>Data belum terbaru?</b><div style={{fontSize:12,color:'#718075'}}>Muat ulang untuk mengambil ringkasan terkini dari database.</div></div><button type="button" style={softBtn} onClick={loadAll}>↻ Muat ulang dashboard</button></div>
+      </div>;
+    })()}
 
     {tab==='students' && <div style={panel}>
       {!isTeacher && <><h3 style={{ marginTop:0 }}>{editingStudent?'Edit data santri':'Tambah data santri'}</h3>
