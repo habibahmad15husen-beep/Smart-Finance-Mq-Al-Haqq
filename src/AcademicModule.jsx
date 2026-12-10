@@ -367,7 +367,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       s.active === false ? 'Off / Cuti' : 'Aktif', s.off_reason
     ]);
     const csvCell = value => '"' + studentExportValue(value).replace(/"/g, '""') + '"';
-    const csv = '\\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\\r\\n');
+    const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
