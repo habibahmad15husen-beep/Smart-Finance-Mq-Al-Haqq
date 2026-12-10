@@ -221,22 +221,18 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
   async function deleteClass(item) {
     const members=students.filter(x=>x.class_id===item.id);
-    if(members.length){
-      setError('Kelas tidak dapat dihapus karena masih memiliki '+members.length+' santri. Pindahkan santri ke kelompok lain terlebih dahulu.');
-      return;
-    }
-    const confirmed=window.confirm('Hapus kelas "'+item.name+'" secara permanen? Tindakan ini tidak dapat dibatalkan. Jika kelas memiliki riwayat pembelajaran atau penugasan, sistem akan menolak penghapusan agar data historis tetap aman.');
-    if(!confirmed)return;
+    if(!window.confirm('Hapus permanen kelas "'+item.name+'"? '+members.length+' santri yang masih terhubung akan dilepaskan dari kelas ini. Jadwal, penugasan, pertemuan, progres materi, serta riwayat perpindahan/ujian khusus kelas ini akan dihapus. Riwayat evaluasi santri tetap dipertahankan tanpa keterkaitan kelas. Tindakan ini tidak dapat dibatalkan.'))return;
+    const confirmation=window.prompt('Untuk konfirmasi akhir, ketik HAPUS KELAS '+item.name);
+    if(confirmation!=='HAPUS KELAS '+item.name){setNotice('Penghapusan kelas dibatalkan. Teks konfirmasi tidak cocok.');return;}
     setBusy(true);setError('');setNotice('');
-    const {error:e}=await supabase.from('academic_classes').delete().eq('id',item.id).eq('institution_id',institutionId);
-    if(e){
-      setError('Kelas tidak dapat dihapus karena masih terkait dengan data akademik/riwayat. Nonaktifkan kelas jika ingin menyimpannya tanpa digunakan. Detail: '+e.message);
-    }else{
+    try{
+      const {error:e}=await supabase.rpc('academic_delete_class',{p_institution_id:institutionId,p_class_id:item.id});
+      if(e)throw e;
       if(editingClass?.id===item.id){setEditingClass(null);setClassForm({name:'',level:'Iqro',gender:'',teacher_name:''});}
       setNotice('Kelas "'+item.name+'" berhasil dihapus.');
       await loadAll();
-    }
-    setBusy(false);
+    }catch(e){setError('Penghapusan kelas gagal dan transaksi dibatalkan: '+(e?.message||String(e)));}
+    finally{setBusy(false);}
   }
   async function removeAssignment(item) {
     if(!window.confirm('Hapus penugasan guru dari kelas ini? Riwayat pembelajaran tidak dihapus.'))return;
@@ -326,41 +322,21 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     }catch(e){setError('Data santri belum tersimpan: '+(e?.message||String(e)));}finally{setBusy(false);}
   }
   async function deleteStudent(item){
-    const relatedTables=[
-      'academic_evaluations',
-      'academic_attendance_summaries',
-      'academic_attendance_records',
-      'academic_reading_evaluations',
-      'academic_level_exam_results',
-      'academic_level_history',
-      'academic_student_class_history',
-      'academic_student_status_history'
-    ];
+    if(!window.confirm('Hapus permanen data santri "'+item.full_name+'" beserta seluruh riwayat akademik, presensi, penilaian, dan histori status/kelas? Tindakan ini tidak dapat dibatalkan.'))return;
+    const confirmation=window.prompt('Untuk konfirmasi akhir, ketik HAPUS '+item.full_name);
+    if(confirmation!=='HAPUS '+item.full_name){setNotice('Penghapusan dibatalkan. Teks konfirmasi tidak cocok.');return;}
     setBusy(true);setError('');setNotice('');
     try{
-      const checks=await Promise.all(relatedTables.map(async table=>{
-        const {data,error}=await supabase.from(table).select('id').eq('student_id',item.id).limit(1);
-        if(error)throw new Error('Pemeriksaan riwayat pada '+table+' gagal: '+error.message);
-        return {table,hasRecord:(data||[]).length>0};
-      }));
-      const protectedRecords=checks.filter(x=>x.hasRecord).map(x=>x.table);
-      if(protectedRecords.length){
-        setError('Data santri "'+item.full_name+'" tidak dapat dihapus karena masih memiliki riwayat akademik ('+protectedRecords.join(', ')+'). Riwayat harus dipertahankan. Gunakan status Off / Cuti agar data dan histori tetap aman.');
-        return;
-      }
-      const confirmation='Hapus permanen data santri "'+item.full_name+'"? Pemeriksaan riwayat tidak menemukan catatan akademik terkait. Penghapusan tidak dapat dikembalikan.';
-      if(!window.confirm(confirmation))return;
-      const {error:e}=await supabase.from('academic_students').delete().eq('id',item.id).eq('institution_id',institutionId);
+      const {error:e}=await supabase.rpc('academic_delete_student',{p_institution_id:institutionId,p_student_id:item.id});
       if(e)throw e;
       if(editingStudent?.id===item.id)resetStudentForm();
       if(profileStudent?.id===item.id)setProfileStudent(null);
       if(statusDialog?.id===item.id)setStatusDialog(null);
       if(evalForm.student_id===item.id)setEvalForm(old=>({...old,student_id:''}));
-      setNotice('Data santri "'+item.full_name+'" berhasil dihapus.');
+      setNotice('Data santri "'+item.full_name+'" beserta seluruh riwayat terkait berhasil dihapus.');
       await loadAll();
-    }catch(e){
-      setError('Penghapusan dibatalkan demi keamanan data: '+(e?.message||String(e)));
-    }finally{setBusy(false);}
+    }catch(e){setError('Penghapusan gagal dan transaksi dibatalkan: '+(e?.message||String(e)));}
+    finally{setBusy(false);}
   }
   function toggleStudentActive(item){setStatusReason('');setStatusDate(new Date().toISOString().slice(0,10));setStatusDialog(item);}
   async function submitStudentStatus(){
@@ -693,7 +669,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <button style={{...btn,alignSelf:'end'}} disabled={busy}>{editingClass?'Perbarui kelas':'Simpan kelas'}</button>
         {editingClass&&<button type="button" style={softBtn} onClick={()=>{setEditingClass(null);setClassForm({name:'',level:'Iqro',gender:'',teacher_name:''});}}>Batal edit</button>}
       </form>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:10,marginTop:14}}>{classes.map(item=>{const members=students.filter(x=>x.class_id===item.id);const activeMembers=members.filter(x=>x.active!==false).length;return <div key={item.id} style={{...panel,background:'#f9fcf9',opacity:item.active!==false?1:.65}}><b>{item.name}</b><div style={{fontSize:12,color:'#68796d',marginTop:5}}>Jenjang: <b>{item.level}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Jenis kelompok: <b>{item.gender==='L'?'Laki-laki':item.gender==='P'?'Perempuan':'Belum ditentukan'}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Pengajar: {item.teacher_name||'Belum ditentukan'}</div><div style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:8}}><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#eaf4ed',color:'#246b48'}}>{activeMembers} santri aktif</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#f0f2f0',color:'#607267'}}>{members.length} total anggota</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:item.active!==false?'#eaf4ed':'#fceeee',color:item.active!==false?'#246b48':'#a33b32'}}>{item.active!==false?'Kelompok aktif':'Nonaktif'}</span></div><div style={{display:'flex',gap:6,marginTop:10}}><button style={softBtn} onClick={()=>{setEditingClass(item);setClassForm({name:item.name,level:item.level,gender:item.gender||'',teacher_name:item.teacher_name||''});}}>Edit</button><button style={softBtn} disabled={busy} onClick={()=>toggleClass(item)}>{item.active!==false?'Nonaktifkan':'Aktifkan'}</button><button style={{...softBtn,color:'#a33b32',borderColor:'#efceca'}} disabled={busy||members.length>0} title={members.length?'Pindahkan seluruh santri sebelum menghapus kelas':'Hapus kelas'} onClick={()=>deleteClass(item)}>Hapus kelas</button></div></div>})}</div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:10,marginTop:14}}>{classes.map(item=>{const members=students.filter(x=>x.class_id===item.id);const activeMembers=members.filter(x=>x.active!==false).length;return <div key={item.id} style={{...panel,background:'#f9fcf9',opacity:item.active!==false?1:.65}}><b>{item.name}</b><div style={{fontSize:12,color:'#68796d',marginTop:5}}>Jenjang: <b>{item.level}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Jenis kelompok: <b>{item.gender==='L'?'Laki-laki':item.gender==='P'?'Perempuan':'Belum ditentukan'}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Pengajar: {item.teacher_name||'Belum ditentukan'}</div><div style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:8}}><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#eaf4ed',color:'#246b48'}}>{activeMembers} santri aktif</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#f0f2f0',color:'#607267'}}>{members.length} total anggota</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:item.active!==false?'#eaf4ed':'#fceeee',color:item.active!==false?'#246b48':'#a33b32'}}>{item.active!==false?'Kelompok aktif':'Nonaktif'}</span></div><div style={{display:'flex',gap:6,marginTop:10}}><button style={softBtn} onClick={()=>{setEditingClass(item);setClassForm({name:item.name,level:item.level,gender:item.gender||'',teacher_name:item.teacher_name||''});}}>Edit</button><button style={softBtn} disabled={busy} onClick={()=>toggleClass(item)}>{item.active!==false?'Nonaktifkan':'Aktifkan'}</button><button style={{...softBtn,color:'#a33b32',borderColor:'#efceca'}} disabled={busy} title="Hapus kelas dan data terkait dengan konfirmasi berlapis" onClick={()=>deleteClass(item)}>Hapus kelas</button></div></div>})}</div>
     </div>}
     {tab==='teachers' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Data pengajar MQKU</h3>
