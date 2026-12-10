@@ -243,7 +243,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     }else if(!window.confirm('Aktifkan kembali '+item.full_name+'? Riwayat Off/Cuti sebelumnya tetap tersimpan.'))return;
     const effectiveDate=window.prompt('Tanggal berlaku (YYYY-MM-DD):',new Date().toISOString().slice(0,10));
     if(effectiveDate===null)return;
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(effectiveDate)){window.alert('Format tanggal harus YYYY-MM-DD.');return;}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate.trim())){window.alert('Format tanggal harus YYYY-MM-DD.');return;}
     setBusy(true);setError('');setNotice('');
     try{
       const {data,error:e}=await supabase.rpc('set_academic_student_status',{p_institution_id:institutionId,p_student_id:item.id,p_active:!item.active,p_effective_date:effectiveDate,p_reason:reason});
