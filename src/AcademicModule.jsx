@@ -241,7 +241,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function submitStudentStatus(){
     const item=statusDialog;if(!item)return;const reason=item.active?statusReason.trim():null;
     if(item.active&&!reason){setError('Catatan / alasan Off-Cuti wajib diisi.');return;}
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(statusDate)){setError('Tanggal harus diisi dengan benar.');return;}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(statusDate)){setError('Tanggal harus diisi dengan benar.');return;}
     setBusy(true);setError('');setNotice('');
     try{
       const {data,error:e}=await supabase.rpc('set_academic_student_status',{p_institution_id:institutionId,p_student_id:item.id,p_active:!item.active,p_effective_date:statusDate,p_reason:reason});
