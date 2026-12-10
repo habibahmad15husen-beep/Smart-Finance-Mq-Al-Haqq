@@ -74,7 +74,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [subjectItems,setSubjectItems]=useState({});
   const [subjectProgress,setSubjectProgress]=useState({});
   const [subjectNotes,setSubjectNotes]=useState({});
-  const [curriculumForm,setCurriculumForm]=useState({period_id:'',level:'Iqro',subject:'Doa & Adab',item_title:'',description:''});
+  const [curriculumForm,setCurriculumForm]=useState({period_id:'',level:'Iqro',subject:'Doa & Adab',item_title:'',description:'',material_type:'regular',cycle_code:'A',record_mode:'class_progress'});
   const [teacherUserId, setTeacherUserId] = useState('');
   const [assignmentClassId, setAssignmentClassId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -112,7 +112,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', gender: '', teacher_name: '' });
-  const [periodForm, setPeriodForm] = useState({ name: 'Semester Ganjil 2026/2027', start_date: '2026-07-01', end_date: '2026-12-31' });
+  const [periodForm, setPeriodForm] = useState({ name: '', start_date: '', end_date: '', cycle_iqro:'A', cycle_quran:'A' });
   const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', iqra_jilid_start:'', iqra_jilid_end:'', iqra_start_date:'', iqra_end_date:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
   const [scores, setScores] = useState({});
   const [notes, setNotes] = useState({});
@@ -530,7 +530,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const dailyStudents=students.filter(x=>x.class_id===dailyClassId&&x.active!==false);
   const dailyLevel=String(dailyClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
   const dailySubjects=(dailyLevel.includes('iqra')||dailyLevel.includes('iqro'))?['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek']:(dailyLevel.includes('praalquran')||dailyLevel.includes('praquran'))?["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:(dailyLevel.includes('qiraatulquran')||dailyLevel.includes('qiroatulquran'))?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
-  const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&x.level===dailyClass?.level&&dailySubjects.includes(x.subject));
+  const selectedDailyPeriod=periods.find(x=>x.id===dailyPeriodId);
+  const dailyCycle=(dailyLevel.includes('iqra')||dailyLevel.includes('iqro'))?selectedDailyPeriod?.cycle_iqro:selectedDailyPeriod?.cycle_quran;
+  const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&x.level===dailyClass?.level&&dailySubjects.includes(x.subject)&&(x.material_type!=='regular'||!x.cycle_code||x.cycle_code===dailyCycle));
   async function openDailyMeeting(){
     if(!dailyClassId||!dailyPeriodId||!dailyDate){setError('Pilih kelompok kelas, periode, dan tanggal.');return;}
     setDailyLoading(true);setError('');setNotice('');
@@ -867,10 +869,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     </div>}
     {tab==='periods' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Periode penilaian</h3>
-      <form onSubmit={e=>{e.preventDefault();submitRow('academic_periods',{...periodForm,active:true},'Periode berhasil dibuat.',()=>{});}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
-        <label><span style={labelStyle}>Nama periode</span><input style={fieldStyle} required value={periodForm.name} onChange={e=>setPeriodForm({...periodForm,name:e.target.value})}/></label>
-        <label><span style={labelStyle}>Tanggal mulai</span><input style={fieldStyle} type="date" required value={periodForm.start_date} onChange={e=>setPeriodForm({...periodForm,start_date:e.target.value})}/></label>
-        <label><span style={labelStyle}>Tanggal selesai</span><input style={fieldStyle} type="date" required value={periodForm.end_date} onChange={e=>setPeriodForm({...periodForm,end_date:e.target.value})}/></label>
+      <form onSubmit={e=>{e.preventDefault();if(periodForm.end_date<=periodForm.start_date){setError('Tanggal selesai harus setelah tanggal mulai.');return;}submitRow('academic_periods',{...periodForm,active:true},'Periode berhasil dibuat.',()=>setPeriodForm({name:'',start_date:'',end_date:'',cycle_iqro:'A',cycle_quran:'A'}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+        <label><span style={labelStyle}>Nama periode *</span><input style={fieldStyle} required value={periodForm.name} onChange={e=>setPeriodForm({...periodForm,name:e.target.value})} placeholder="Januari–Juni 2027"/></label>
+        <label><span style={labelStyle}>Tanggal mulai *</span><input style={fieldStyle} type="date" required value={periodForm.start_date} onChange={e=>setPeriodForm({...periodForm,start_date:e.target.value})}/></label>
+        <label><span style={labelStyle}>Tanggal selesai *</span><input style={fieldStyle} type="date" required value={periodForm.end_date} onChange={e=>setPeriodForm({...periodForm,end_date:e.target.value})}/></label>
+        <label><span style={labelStyle}>Siklus Iqro *</span><select style={fieldStyle} value={periodForm.cycle_iqro} onChange={e=>setPeriodForm({...periodForm,cycle_iqro:e.target.value})}>{['A','B','C'].map(x=><option key={x} value={x}>Siklus {x}</option>)}</select></label>
+        <label><span style={labelStyle}>Siklus Pra Quran & Qiroatul Quran *</span><select style={fieldStyle} value={periodForm.cycle_quran} onChange={e=>setPeriodForm({...periodForm,cycle_quran:e.target.value})}>{['A','B','C'].map(x=><option key={x} value={x}>Siklus {x}</option>)}</select></label>
         <button style={{...btn,alignSelf:'end'}} disabled={busy}>Buat periode</button>
       </form>
       {periods.map(p=><div key={p.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9'}}><b>{p.name}</b><div style={{fontSize:12,color:'#68796d'}}>{p.start_date} s.d. {p.end_date} {p.active?'· Aktif':''}</div></div>)}
@@ -878,10 +882,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
     {tab==='curriculum' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Bank materi semester</h3><p style={{fontSize:13,color:'#718075'}}>Admin mengatur daftar materi per periode dan jenjang. Guru hanya memilih materi yang sudah diajarkan.</p>
-      <form onSubmit={e=>{e.preventDefault();submitRow('academic_curriculum_items',{...curriculumForm,sort_order:curriculumItems.filter(x=>x.period_id===curriculumForm.period_id&&x.level===curriculumForm.level&&x.subject===curriculumForm.subject).length+1},'Materi berhasil ditambahkan.',()=>setCurriculumForm({...curriculumForm,item_title:'',description:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+      <form onSubmit={e=>{e.preventDefault();const payload={...curriculumForm,cycle_code:curriculumForm.material_type==='regular'?curriculumForm.cycle_code:null,sort_order:curriculumItems.filter(x=>x.period_id===curriculumForm.period_id&&x.level===curriculumForm.level&&x.subject===curriculumForm.subject).length+1};submitRow('academic_curriculum_items',payload,'Materi berhasil ditambahkan.',()=>setCurriculumForm({...curriculumForm,item_title:'',description:''}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Periode *</span><select required style={fieldStyle} value={curriculumForm.period_id} onChange={e=>setCurriculumForm({...curriculumForm,period_id:e.target.value})}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label><span style={labelStyle}>Jenjang *</span><select style={fieldStyle} value={curriculumForm.level} onChange={e=>setCurriculumForm({...curriculumForm,level:e.target.value})}>{LEVELS.map(x=><option key={x}>{x}</option>)}</select></label>
         <label><span style={labelStyle}>Mata pelajaran *</span><select style={fieldStyle} value={curriculumForm.subject} onChange={e=>setCurriculumForm({...curriculumForm,subject:e.target.value})}>{['Bacaan Iqra',"Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab','Tahfizh','Teori Ilmu Tajwid'].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span style={labelStyle}>Kategori materi *</span><select style={fieldStyle} value={curriculumForm.material_type} onChange={e=>setCurriculumForm({...curriculumForm,material_type:e.target.value,cycle_code:e.target.value==='regular'?'A':null})}><option value="mandatory">Wajib</option><option value="semi_mandatory">Semi Wajib</option><option value="regular">Reguler / Pendukung</option></select></label>
+        {curriculumForm.material_type==='regular'&&<label><span style={labelStyle}>Siklus materi *</span><select style={fieldStyle} value={curriculumForm.cycle_code||'A'} onChange={e=>setCurriculumForm({...curriculumForm,cycle_code:e.target.value})}>{['A','B','C'].map(x=><option key={x} value={x}>Siklus {x}</option>)}</select></label>}
+        <label><span style={labelStyle}>Cara pencatatan *</span><select style={fieldStyle} value={curriculumForm.record_mode} onChange={e=>setCurriculumForm({...curriculumForm,record_mode:e.target.value})}><option value="class_progress">Materi kelas / progres</option><option value="teacher_talaqqi">Talaqqi bersama guru</option><option value="individual_reading">Privat bacaan & nilai per santri</option><option value="topic_page_only">Topik dan halaman saja (tanpa nilai individu)</option></select></label>
         <label><span style={labelStyle}>Nama materi / doa *</span><input required style={fieldStyle} value={curriculumForm.item_title} onChange={e=>setCurriculumForm({...curriculumForm,item_title:e.target.value})} placeholder="Contoh: Doa sebelum belajar"/></label>
         <label><span style={labelStyle}>Keterangan (opsional)</span><input style={fieldStyle} value={curriculumForm.description} onChange={e=>setCurriculumForm({...curriculumForm,description:e.target.value})}/></label>
         <button style={{...btn,alignSelf:'end'}} disabled={busy}>Tambah ke bank materi</button>
