@@ -219,6 +219,25 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setBusy(true);setError('');const {error:e}=await supabase.from('academic_classes').update({active:!item.active}).eq('id',item.id).eq('institution_id',institutionId);
     if(e)setError(e.message);else{setNotice(item.active?'Kelas dinonaktifkan; riwayat belajar tetap tersimpan.':'Kelas diaktifkan kembali.');await loadAll();}setBusy(false);
   }
+  async function deleteClass(item) {
+    const members=students.filter(x=>x.class_id===item.id);
+    if(members.length){
+      setError('Kelas tidak dapat dihapus karena masih memiliki '+members.length+' santri. Pindahkan santri ke kelompok lain terlebih dahulu.');
+      return;
+    }
+    const confirmed=window.confirm('Hapus kelas "'+item.name+'" secara permanen? Tindakan ini tidak dapat dibatalkan. Jika kelas memiliki riwayat pembelajaran atau penugasan, sistem akan menolak penghapusan agar data historis tetap aman.');
+    if(!confirmed)return;
+    setBusy(true);setError('');setNotice('');
+    const {error:e}=await supabase.from('academic_classes').delete().eq('id',item.id).eq('institution_id',institutionId);
+    if(e){
+      setError('Kelas tidak dapat dihapus karena masih terkait dengan data akademik/riwayat. Nonaktifkan kelas jika ingin menyimpannya tanpa digunakan. Detail: '+e.message);
+    }else{
+      if(editingClass?.id===item.id){setEditingClass(null);setClassForm({name:'',level:'Iqro',gender:'',teacher_name:''});}
+      setNotice('Kelas "'+item.name+'" berhasil dihapus.');
+      await loadAll();
+    }
+    setBusy(false);
+  }
   async function removeAssignment(item) {
     if(!window.confirm('Hapus penugasan guru dari kelas ini? Riwayat pembelajaran tidak dihapus.'))return;
     setBusy(true);setError('');const {error:e}=await supabase.from('academic_class_assignments').delete().eq('id',item.id).eq('institution_id',institutionId);
@@ -635,9 +654,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <label><span style={labelStyle}>Jenis kelompok / gender *</span><select required style={fieldStyle} value={classForm.gender} onChange={e=>setClassForm({...classForm,gender:e.target.value})}><option value="">Pilih jenis kelompok</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select><small style={{display:'block',fontSize:11,color:'#718075',marginTop:4}}>Kelompok hanya menerima santri dengan jenis kelamin yang sama.</small></label>
         <label><span style={labelStyle}>Nama pengajar</span><select style={fieldStyle} value={classForm.teacher_name} onChange={e=>setClassForm({...classForm,teacher_name:e.target.value})}><option value="">Belum ditentukan</option>{teachers.filter(t=>t.active).map(t=><option key={t.id} value={t.full_name}>{t.full_name}</option>)}</select></label>
         <button style={{...btn,alignSelf:'end'}} disabled={busy}>{editingClass?'Perbarui kelas':'Simpan kelas'}</button>
-        {editingClass&&<button type="button" style={softBtn} onClick={()=>{setEditingClass(null);setClassForm({name:'',level:'Iqro',teacher_name:''});}}>Batal edit</button>}
+        {editingClass&&<button type="button" style={softBtn} onClick={()=>{setEditingClass(null);setClassForm({name:'',level:'Iqro',gender:'',teacher_name:''});}}>Batal edit</button>}
       </form>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:10,marginTop:14}}>{classes.map(item=>{const members=students.filter(x=>x.class_id===item.id);const activeMembers=members.filter(x=>x.active!==false).length;return <div key={item.id} style={{...panel,background:'#f9fcf9',opacity:item.active!==false?1:.65}}><b>{item.name}</b><div style={{fontSize:12,color:'#68796d',marginTop:5}}>Jenjang: <b>{item.level}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Jenis kelompok: <b>{item.gender==='L'?'Laki-laki':item.gender==='P'?'Perempuan':'Belum ditentukan'}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Pengajar: {item.teacher_name||'Belum ditentukan'}</div><div style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:8}}><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#eaf4ed',color:'#246b48'}}>{activeMembers} santri aktif</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#f0f2f0',color:'#607267'}}>{members.length} total anggota</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:item.active!==false?'#eaf4ed':'#fceeee',color:item.active!==false?'#246b48':'#a33b32'}}>{item.active!==false?'Kelompok aktif':'Nonaktif'}</span></div><div style={{display:'flex',gap:6,marginTop:10}}><button style={softBtn} onClick={()=>{setEditingClass(item);setClassForm({name:item.name,level:item.level,gender:item.gender||'',teacher_name:item.teacher_name||''});}}>Edit</button><button style={softBtn} disabled={busy} onClick={()=>toggleClass(item)}>{item.active!==false?'Nonaktifkan':'Aktifkan'}</button></div></div>})}</div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:10,marginTop:14}}>{classes.map(item=>{const members=students.filter(x=>x.class_id===item.id);const activeMembers=members.filter(x=>x.active!==false).length;return <div key={item.id} style={{...panel,background:'#f9fcf9',opacity:item.active!==false?1:.65}}><b>{item.name}</b><div style={{fontSize:12,color:'#68796d',marginTop:5}}>Jenjang: <b>{item.level}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Jenis kelompok: <b>{item.gender==='L'?'Laki-laki':item.gender==='P'?'Perempuan':'Belum ditentukan'}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Pengajar: {item.teacher_name||'Belum ditentukan'}</div><div style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:8}}><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#eaf4ed',color:'#246b48'}}>{activeMembers} santri aktif</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#f0f2f0',color:'#607267'}}>{members.length} total anggota</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:item.active!==false?'#eaf4ed':'#fceeee',color:item.active!==false?'#246b48':'#a33b32'}}>{item.active!==false?'Kelompok aktif':'Nonaktif'}</span></div><div style={{display:'flex',gap:6,marginTop:10}}><button style={softBtn} onClick={()=>{setEditingClass(item);setClassForm({name:item.name,level:item.level,gender:item.gender||'',teacher_name:item.teacher_name||''});}}>Edit</button><button style={softBtn} disabled={busy} onClick={()=>toggleClass(item)}>{item.active!==false?'Nonaktifkan':'Aktifkan'}</button><button style={{...softBtn,color:'#a33b32',borderColor:'#efceca'}} disabled={busy||members.length>0} title={members.length?'Pindahkan seluruh santri sebelum menghapus kelas':'Hapus kelas'} onClick={()=>deleteClass(item)}>Hapus kelas</button></div></div>})}</div>
     </div>}
     {tab==='teachers' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Data pengajar MQKU</h3>
