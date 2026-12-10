@@ -20,7 +20,7 @@ const menuActionStyle = { display:'block', width:'100%', textAlign:'left', borde
 export default function AcademicModule({ supabase, institutionId, institutionName, role = 'admin' }) {
   const [memberRole,setMemberRole]=useState(role);
   const isTeacher = role === 'teacher' || memberRole === 'teacher';
-  const [tab, setTab] = useState('students');
+  const [tab, setTab] = useState('dashboard');
   const [attendanceForm,setAttendanceForm]=useState({student_id:'',period_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0});
   const [students, setStudents] = useState([]);
   const [studentSearch,setStudentSearch]=useState('');
