@@ -223,20 +223,64 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   async function saveStudent(event) {
-    event.preventDefault();setBusy(true);setError('');setNotice('');
-    const payload={full_name:studentForm.full_name.trim(),gender:studentForm.gender,level:studentForm.level,birth_place:studentForm.birth_place||null,birth_date:studentForm.birth_date||null,address:studentForm.address||null,father_name:studentForm.father_name||null,father_whatsapp:studentForm.father_whatsapp||null,mother_name:studentForm.mother_name||null,mother_whatsapp:studentForm.mother_whatsapp||null,class_id:studentForm.class_id||null,updated_at:new Date().toISOString()};
-    let saveError=null;
-    if(editingStudent){
-      const result=await supabase.from('academic_students').update(payload).eq('id',editingStudent.id).eq('institution_id',institutionId);
-      saveError=result.error;
-      if(!saveError){setNotice('Data santri berhasil diperbarui. Nomor induk tetap: '+(editingStudent.student_number||editingStudent.student_code||'-'));resetStudentForm();await loadAll();}
-    }else{
-      const {data:generatedNumber,error}=await supabase.rpc('create_academic_student',{p_institution_id:institutionId,p_full_name:studentForm.full_name.trim(),p_gender:studentForm.gender,p_level:studentForm.level,p_entry_year:Number(studentForm.entry_year),p_birth_place:studentForm.birth_place||null,p_birth_date:studentForm.birth_date||null,p_address:studentForm.address||null,p_father_name:studentForm.father_name||null,p_father_whatsapp:studentForm.father_whatsapp||null,p_mother_name:studentForm.mother_name||null,p_mother_whatsapp:studentForm.mother_whatsapp||null,p_class_id:studentForm.class_id||null});
-      saveError=error;
-      if(!saveError){const {error:dateError}=await supabase.from('academic_students').update({joined_date:studentForm.joined_date||null}).eq('institution_id',institutionId).eq('student_number',generatedNumber);if(dateError)saveError=dateError;else{setNotice('Santri berhasil ditambahkan dengan nomor induk '+generatedNumber+'.');resetStudentForm();await loadAll();}}
+    event.preventDefault();
+    setError('');setNotice('');
+    const name=studentForm.full_name.trim();
+    const gender=studentForm.gender;
+    const level=studentForm.level;
+    const entryYear=Number(studentForm.entry_year);
+    const joinedDate=studentForm.joined_date||'';
+    const normalizePhone=value=>String(value||'').trim().replace(/[\\s().-]/g,'');
+    const fatherPhone=normalizePhone(studentForm.father_whatsapp);
+    const motherPhone=normalizePhone(studentForm.mother_whatsapp);
+    const validPhone=value=>!value||(/^\\+?\\d{8,15}$/.test(value));
+    const validDate=value=>!value||(/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00'))&&new Date(value+'T00:00:00').toISOString().slice(0,10)===value);
+    if(!name){setError('Nama lengkap wajib diisi.');return;}
+    if(!['L','P'].includes(gender)){setError('Pilih jenis kelamin yang benar.');return;}
+    if(!LEVELS.includes(level)){setError('Pilih jenjang santri yang benar.');return;}
+    if(!Number.isInteger(entryYear)||entryYear<2000||entryYear>2100){setError('Tahun masuk MQKU harus antara 2000–2100.');return;}
+    if(!validDate(joinedDate)){setError('Tanggal bergabung tidak valid.');return;}
+    if(!validDate(studentForm.birth_date)){setError('Tanggal lahir tidak valid.');return;}
+    if(studentForm.birth_date&&studentForm.birth_date>new Date().toISOString().slice(0,10)){setError('Tanggal lahir tidak boleh di masa depan.');return;}
+    if(!validPhone(fatherPhone)||!validPhone(motherPhone)){setError('Nomor WhatsApp harus 8–15 digit; boleh diawali tanda +.');return;}
+    if(studentForm.class_id){
+      const chosenClass=classes.find(x=>x.id===studentForm.class_id);
+      if(!chosenClass||chosenClass.level!==level){setError('Kelas yang dipilih harus sesuai dengan jenjang santri.');return;}
     }
-    if(saveError)setError('Data santri belum tersimpan: '+saveError.message);
-    setBusy(false);
+    setBusy(true);
+    const payload={full_name:name,gender,level,birth_place:studentForm.birth_place.trim()||null,birth_date:studentForm.birth_date||null,address:studentForm.address.trim()||null,father_name:studentForm.father_name.trim()||null,father_whatsapp:fatherPhone||null,mother_name:studentForm.mother_name.trim()||null,mother_whatsapp:motherPhone||null,class_id:studentForm.class_id||null,joined_date:joinedDate,entry_year:entryYear,updated_at:new Date().toISOString()};
+    try{
+      const nameCheck=await supabase.from('academic_students').select('id,full_name,student_number').eq('institution_id',institutionId).ilike('full_name',name).limit(10);
+      if(nameCheck.error)throw new Error('Pemeriksaan nama ganda gagal: '+nameCheck.error.message);
+      const duplicateIds=new Set((nameCheck.data||[]).filter(x=>x.id!==editingStudent?.id).map(x=>x.id));
+      if(fatherPhone){
+        const check=await supabase.from('academic_students').select('id,full_name,student_number').eq('institution_id',institutionId).eq('father_whatsapp',fatherPhone).limit(10);
+        if(check.error)throw new Error('Pemeriksaan WhatsApp ayah gagal: '+check.error.message);
+        (check.data||[]).filter(x=>x.id!==editingStudent?.id).forEach(x=>duplicateIds.add(x.id));
+      }
+      if(motherPhone){
+        const check=await supabase.from('academic_students').select('id,full_name,student_number').eq('institution_id',institutionId).eq('mother_whatsapp',motherPhone).limit(10);
+        if(check.error)throw new Error('Pemeriksaan WhatsApp ibu gagal: '+check.error.message);
+        (check.data||[]).filter(x=>x.id!==editingStudent?.id).forEach(x=>duplicateIds.add(x.id));
+      }
+      if(duplicateIds.size){
+        const matches=[...(nameCheck.data||[]),...students.filter(x=>duplicateIds.has(x.id))].filter((x,i,arr)=>arr.findIndex(y=>y.id===x.id)===i&&x.id!==editingStudent?.id);
+        const summary=matches.slice(0,5).map(x=>x.full_name+' ('+(x.student_number||'tanpa nomor')+')').join('\\n');
+        if(!window.confirm('Ditemukan kemungkinan data santri ganda berdasarkan nama atau WhatsApp.\\n'+summary+'\\n\\nTetap lanjutkan penyimpanan?')){setBusy(false);return;}
+      }
+      if(editingStudent){
+        const result=await supabase.from('academic_students').update(payload).eq('id',editingStudent.id).eq('institution_id',institutionId);
+        if(result.error)throw result.error;
+        setNotice('Data santri berhasil diperbarui. Nomor induk tetap: '+(editingStudent.student_number||editingStudent.student_code||'-'));
+      }else{
+        const {data:generatedNumber,error:generatedError}=await supabase.rpc('create_academic_student',{p_institution_id:institutionId,p_full_name:name,p_gender:gender,p_level:level,p_entry_year:entryYear,p_birth_place:payload.birth_place,p_birth_date:payload.birth_date,p_address:payload.address,p_father_name:payload.father_name,p_father_whatsapp:fatherPhone||null,p_mother_name:payload.mother_name,p_mother_whatsapp:motherPhone||null,p_class_id:payload.class_id});
+        if(generatedError)throw generatedError;
+        const {error:dateError}=await supabase.from('academic_students').update({joined_date:joinedDate}).eq('institution_id',institutionId).eq('student_number',generatedNumber);
+        if(dateError)throw dateError;
+        setNotice('Santri berhasil ditambahkan dengan nomor induk '+generatedNumber+'.');
+      }
+      resetStudentForm();await loadAll();
+    }catch(e){setError('Data santri belum tersimpan: '+(e?.message||String(e)));}finally{setBusy(false);}
   }
   function toggleStudentActive(item){setStatusReason('');setStatusDate(new Date().toISOString().slice(0,10));setStatusDialog(item);}
   async function submitStudentStatus(){
