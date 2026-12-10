@@ -79,6 +79,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [profileClassHistory,setProfileClassHistory]=useState([]);
   const [profileStatusHistory,setProfileStatusHistory]=useState([]);
   const [showMoveForm,setShowMoveForm]=useState(false);
+  const [statusDialog,setStatusDialog]=useState(null);
+  const [statusReason,setStatusReason]=useState('');
+  const [statusDate,setStatusDate]=useState(new Date().toISOString().slice(0,10));
+  const [showClassOptions,setShowClassOptions]=useState(false);
   const [moveForm,setMoveForm]=useState({to_class_id:'',effective_date:new Date().toISOString().slice(0,10),reason:''});
   async function openStudentProfile(student){
     setProfileStudent(student);setProfileLoading(true);setProfileData({evaluations:[],attendance:[],readings:[]});setError('');
@@ -210,7 +214,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(!target){setError('Kelas tujuan tidak ditemukan.');return;}
     const currentLevel=profileStudent.level||classes.find(x=>x.id===profileStudent.class_id)?.level||'';
     if(target.level!==currentLevel){setError('Perpindahan kelas hanya dapat dilakukan pada jenjang yang sama. Untuk perubahan jenjang, gunakan proses ujian/kenaikan jenjang.');return;}
-    if(!window.confirm('Pindahkan '+profileStudent.full_name+' ke kelas '+target.name+' mulai '+moveForm.effective_date+'?'))return;
     setBusy(true);setError('');setNotice('');
     const {error:e}=await supabase.rpc('move_academic_student_class',{p_institution_id:institutionId,p_student_id:profileStudent.id,p_to_class_id:moveForm.to_class_id,p_effective_date:moveForm.effective_date,p_movement_type:'class_transfer',p_reason:moveForm.reason.trim()||null});
     if(e)setError('Perpindahan kelas gagal disimpan: '+e.message);
@@ -234,36 +237,21 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(saveError)setError('Data santri belum tersimpan: '+saveError.message);
     setBusy(false);
   }
-  async function toggleStudentActive(item){
-    let reason=null;
-    if(item.active){
-      reason=window.prompt('Tuliskan catatan / alasan Off / Cuti untuk '+item.full_name+':','');
-      if(reason===null)return;
-      reason=reason.trim();
-      if(!reason){window.alert('Catatan / alasan Off-Cuti wajib diisi.');return;}
-      if(!window.confirm('Ubah '+item.full_name+' menjadi Off / Cuti? Riwayat belajar tetap disimpan.'))return;
-    }else if(!window.confirm('Aktifkan kembali '+item.full_name+'? Riwayat Off/Cuti sebelumnya tetap tersimpan.'))return;
-    const effectiveDate=window.prompt('Tanggal berlaku (YYYY-MM-DD):',new Date().toISOString().slice(0,10));
-    if(effectiveDate===null)return;
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate.trim())){window.alert('Format tanggal harus YYYY-MM-DD.');return;}
+  function toggleStudentActive(item){setStatusReason('');setStatusDate(new Date().toISOString().slice(0,10));setStatusDialog(item);}
+  async function submitStudentStatus(){
+    const item=statusDialog;if(!item)return;const reason=item.active?statusReason.trim():null;
+    if(item.active&&!reason){setError('Catatan / alasan Off-Cuti wajib diisi.');return;}
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(statusDate)){setError('Tanggal harus diisi dengan benar.');return;}
     setBusy(true);setError('');setNotice('');
     try{
-      const {data,error:e}=await supabase.rpc('set_academic_student_status',{p_institution_id:institutionId,p_student_id:item.id,p_active:!item.active,p_effective_date:effectiveDate,p_reason:reason});
-      if(e)throw e;
-      if(!data)throw new Error('Database tidak mengembalikan tanda penyimpanan. Status belum dapat dipastikan.');
+      const {data,error:e}=await supabase.rpc('set_academic_student_status',{p_institution_id:institutionId,p_student_id:item.id,p_active:!item.active,p_effective_date:statusDate,p_reason:reason});
+      if(e)throw e;if(!data)throw new Error('Database tidak mengembalikan tanda penyimpanan.');
       const {data:verified,error:verifyError}=await supabase.from('academic_students').select('id,active,off_reason').eq('institution_id',institutionId).eq('id',item.id).single();
       if(verifyError)throw new Error('Perubahan tersimpan, tetapi verifikasi status gagal: '+verifyError.message);
-      if(verified.active===item.active || (!verified.active && verified.off_reason!==reason)){
-        throw new Error('Verifikasi tidak cocok. Status/alasan belum berubah sesuai permintaan. Silakan muat ulang dan periksa data.');
-      }
-      setNotice(verified.active?'Santri berhasil diaktifkan kembali.':'Santri berhasil diubah menjadi Off / Cuti. Alasan tersimpan.');
-      await loadAll();
-      if(profileStudent?.id===item.id)await openStudentProfile({...item,...verified});
-      else window.alert(verified.active?'Santri berhasil diaktifkan kembali.':'Santri berhasil di-Off/Cuti-kan dan alasannya tersimpan.');
-    }catch(e){
-      const message='Status santri gagal disimpan: '+(e?.message||String(e));
-      setError(message);window.alert(message);
-    }finally{setBusy(false);}
+      if(verified.active!==!item.active||(item.active&&verified.off_reason!==reason)||(!item.active&&verified.off_reason))throw new Error('Verifikasi status/alasan tidak cocok.');
+      setNotice(verified.active?'Berhasil! Santri aktif kembali.':'Berhasil! Status Off / Cuti dan alasannya tersimpan.');
+      setStatusDialog(null);await loadAll();if(profileStudent?.id===item.id)await openStudentProfile({...item,...verified});
+    }catch(e){setError('Status santri gagal disimpan: '+(e?.message||String(e)));}finally{setBusy(false);}
   }
 
   async function saveEvaluation(event) {
@@ -438,7 +426,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div><div style={{ fontSize: 11, letterSpacing: 1.2, color: '#a27d35', fontWeight: 800 }}>MODUL AKADEMIK MQKU</div><h2 style={{ margin: '5px 0', fontSize: 21 }}>Evaluasi & Rapor Santri</h2><div style={{ fontSize: 12, color: '#708074' }}>{institutionName} · Data akademik terpisah dari keuangan</div></div>
       <button style={softBtn} onClick={loadAll}>↻ Muat ulang</button>
     </div>
-    {error && <div role="alert" style={{ ...panel, marginTop: 12, borderColor: '#edc9c5', color: '#a33b32' }}>{error}</div>}
+    {statusDialog&&<div style={{position:'fixed',inset:0,zIndex:1000,background:'rgba(20,48,34,.42)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}><form onSubmit={e=>{e.preventDefault();submitStudentStatus();}} style={{...panel,width:'100%',maxWidth:430,borderRadius:18,boxShadow:'0 16px 48px rgba(20,48,34,.22)',padding:20}}><div style={{fontSize:11,letterSpacing:1,color:'#a27d35',fontWeight:800}}>AKADEMIK MQKU</div><h3 style={{margin:'5px 0 8px',color:'#174c35'}}>{statusDialog.active?'Off / Cuti Santri':'Aktifkan Kembali Santri'}</h3><p style={{fontSize:14,color:'#607267',marginTop:0}}>{statusDialog.full_name}</p>{statusDialog.active&&<label style={{display:'block',marginBottom:12}}><span style={labelStyle}>Catatan / alasan Off / Cuti *</span><textarea required rows={3} style={{...fieldStyle,resize:'vertical'}} value={statusReason} onChange={e=>setStatusReason(e.target.value)} placeholder="Tuliskan alasan Off / Cuti"/></label>}<label style={{display:'block'}}><span style={labelStyle}>Tanggal berlaku *</span><input required type="date" style={fieldStyle} value={statusDate} onChange={e=>setStatusDate(e.target.value)}/></label><div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:18}}><button type="button" style={softBtn} disabled={busy} onClick={()=>setStatusDialog(null)}>Batal</button><button type="submit" style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan perubahan'}</button></div></form></div>}
+{error && <div role="alert" style={{ ...panel, marginTop: 12, borderColor: '#edc9c5', color: '#a33b32' }}>{error}</div>}
     {notice && <div role="status" style={{ ...panel, marginTop: 12, borderColor: '#cfe2d2', color: '#276443' }}>{notice}</div>}
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, padding: '12px 0', alignItems: 'stretch' }}>{tabs.map(([key,title]) => <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn), flex: '1 1 auto', minWidth: 0, whiteSpace:'normal', fontSize:12, lineHeight:1.3 }}>{title}</button>)}</div>
 
@@ -479,7 +468,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <button type="button" style={softBtn} onClick={()=>setProfileStudent(null)}>Tutup ✕</button>
           </div>
           {!isTeacher&&<div style={{display:'flex',justifyContent:'flex-end',marginTop:10}}><button type="button" style={btn} onClick={()=>setShowMoveForm(v=>!v)}>↗ Pindahkan kelas</button></div>}
-          {showMoveForm&&!isTeacher&&<form onSubmit={moveStudentClass} style={{...panel,marginTop:10,borderColor:'#cbdccf'}}><b>Perpindahan kelas</b><p style={{fontSize:12,color:'#68796d',margin:'5px 0 10px'}}>Kelas saat ini: {classes.find(x=>x.id===profileStudent.class_id)?.name||'Belum ada kelas'} · Jenjang: {profileStudent.level||classes.find(x=>x.id===profileStudent.class_id)?.level||'-'}. Pilihan hanya menampilkan kelas dalam jenjang yang sama.</p><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:9}}><label><span style={labelStyle}>Kelas tujuan *</span><select required style={fieldStyle} value={moveForm.to_class_id} onChange={e=>setMoveForm({...moveForm,to_class_id:e.target.value})}><option value="">Pilih kelas tujuan</option>{classes.filter(x=>x.active!==false&&x.id!==profileStudent.class_id&&x.level===(profileStudent.level||classes.find(c=>c.id===profileStudent.class_id)?.level)).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label><span style={labelStyle}>Tanggal efektif *</span><input required type="date" style={fieldStyle} value={moveForm.effective_date} onChange={e=>setMoveForm({...moveForm,effective_date:e.target.value})}/></label><label style={{gridColumn:'1/-1'}}><span style={labelStyle}>Alasan / catatan perpindahan</span><input style={fieldStyle} value={moveForm.reason} onChange={e=>setMoveForm({...moveForm,reason:e.target.value})} placeholder="Contoh: penyesuaian kelompok kelas"/></label></div><div style={{display:'flex',gap:8,marginTop:10}}><button style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan perpindahan'}</button><button type="button" style={softBtn} onClick={()=>setShowMoveForm(false)}>Batal</button></div></form>}
+          {showMoveForm&&!isTeacher&&<form onSubmit={moveStudentClass} style={{...panel,marginTop:10,borderColor:'#cbdccf'}}><b>Perpindahan kelas</b><p style={{fontSize:12,color:'#68796d',margin:'5px 0 10px'}}>Kelas saat ini: {classes.find(x=>x.id===profileStudent.class_id)?.name||'Belum ada kelas'} · Jenjang: {profileStudent.level||classes.find(x=>x.id===profileStudent.class_id)?.level||'-'}. Pilihan hanya menampilkan kelas dalam jenjang yang sama.</p><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:9}}><label style={{position:'relative'}}><span style={labelStyle}>Kelas tujuan *</span><button type="button" style={{...fieldStyle,textAlign:'left',display:'flex',justifyContent:'space-between',alignItems:'center',background:'#fff'}} onClick={()=>setShowClassOptions(v=>!v)}>{classes.find(x=>x.id===moveForm.to_class_id)?.name||'Pilih kelas tujuan'} <span>⌄</span></button>{showClassOptions&&<div style={{position:'absolute',zIndex:30,top:'100%',left:0,right:0,marginTop:4,background:'#fff',border:'1px solid #d8e2da',borderRadius:12,boxShadow:'0 8px 24px rgba(25,60,40,.14)',maxHeight:220,overflowY:'auto'}}>{classes.filter(x=>x.active!==false&&x.id!==profileStudent.class_id&&x.level===(profileStudent.level||classes.find(c=>c.id===profileStudent.class_id)?.level)).map(x=><button key={x.id} type="button" onClick={()=>{setMoveForm({...moveForm,to_class_id:x.id});setShowClassOptions(false);}} style={{display:'block',width:'100%',padding:'12px',textAlign:'left',border:0,borderBottom:'1px solid #edf1ed',background:moveForm.to_class_id===x.id?'#edf5ef':'#fff',color:'#234a35',fontSize:14}}>{x.name}</button>)}</div>}</label><label><span style={labelStyle}>Tanggal efektif *</span><input required type="date" style={fieldStyle} value={moveForm.effective_date} onChange={e=>setMoveForm({...moveForm,effective_date:e.target.value})}/></label><label style={{gridColumn:'1/-1'}}><span style={labelStyle}>Alasan / catatan perpindahan</span><input style={fieldStyle} value={moveForm.reason} onChange={e=>setMoveForm({...moveForm,reason:e.target.value})} placeholder="Contoh: penyesuaian kelompok kelas"/></label></div><div style={{display:'flex',gap:8,marginTop:10}}><button style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan perpindahan'}</button><button type="button" style={softBtn} onClick={()=>setShowMoveForm(false)}>Batal</button></div></form>}
           <div style={{display:'flex',gap:7,flexWrap:'wrap',margin:'12px 0'}}><span style={{...softBtn,cursor:'default',background:profileStudent.active===false?'#fceeee':'#eaf5ed',color:profileStudent.active===false?'#a33b32':'#246b48'}}>{profileStudent.active===false?'Off / Cuti':'Aktif'}</span><span style={{...softBtn,cursor:'default'}}>{profileStudent.level||classes.find(x=>x.id===profileStudent.class_id)?.level||'Jenjang belum diisi'}</span><span style={{...softBtn,cursor:'default'}}>{classes.find(x=>x.id===profileStudent.class_id)?.name||'Belum ada kelas'}</span></div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10}}>
             <div style={panel}><b>Identitas</b><div style={{fontSize:13,lineHeight:1.9,marginTop:7}}>Jenis kelamin: {profileStudent.gender==='L'?'Laki-laki':profileStudent.gender==='P'?'Perempuan':profileStudent.gender||'-'}<br/>Tempat lahir: {profileStudent.birth_place||'-'}<br/>Tanggal lahir: {profileStudent.birth_date||'-'}<br/>Tahun masuk: {profileStudent.entry_year||'-'}<br/>Alamat: {profileStudent.address||'-'}</div></div>
