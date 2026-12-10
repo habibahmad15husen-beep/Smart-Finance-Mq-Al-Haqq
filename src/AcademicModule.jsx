@@ -353,6 +353,55 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setTab('assessment');
   }
 
+  function studentExportValue(value) {
+    return String(value ?? '').replace(/\r?\n/g, ' ').trim();
+  }
+
+  function exportStudentsCsv() {
+    const headers = ['Nama santri','Nomor induk','Tanggal bergabung','Tempat lahir','Tanggal lahir','Jenjang','Kelas','Jenis kelamin','Nama ayah','WhatsApp ayah','Nama ibu','WhatsApp ibu','Alamat','Status','Catatan / Alasan Off-Cuti'];
+    const rows = visibleStudents.map(s => [
+      s.full_name, s.student_number || s.student_code, s.joined_date, s.birth_place, s.birth_date,
+      s.level || classes.find(c => c.id === s.class_id)?.level, classes.find(c => c.id === s.class_id)?.name,
+      s.gender === 'L' ? 'Laki-laki' : s.gender === 'P' ? 'Perempuan' : s.gender,
+      s.father_name, s.father_whatsapp, s.mother_name, s.mother_whatsapp, s.address,
+      s.active === false ? 'Off / Cuti' : 'Aktif', s.off_reason
+    ]);
+    const csvCell = value => '"' + studentExportValue(value).replace(/"/g, '""') + '"';
+    const csv = '\\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\\r\\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'data-santri-akademik-mqku.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setNotice('Data ' + visibleStudents.length + ' santri berhasil diekspor ke CSV yang dapat dibuka di Excel.');
+  }
+
+  function printStudentList() {
+    const rows = visibleStudents.map((s, i) => {
+      const values = [
+        i + 1, s.full_name, s.student_number || s.student_code || '-',
+        s.joined_date ? new Date(s.joined_date + 'T00:00:00').toLocaleDateString('id-ID') : '-',
+        [s.birth_place, s.birth_date ? new Date(s.birth_date + 'T00:00:00').toLocaleDateString('id-ID') : ''].filter(Boolean).join(', ') || '-',
+        s.level || classes.find(c => c.id === s.class_id)?.level || '-',
+        classes.find(c => c.id === s.class_id)?.name || '-',
+        s.gender === 'L' ? 'Laki-laki' : s.gender === 'P' ? 'Perempuan' : s.gender || '-',
+        s.father_name || '-', s.father_whatsapp || '-', s.mother_name || '-', s.mother_whatsapp || '-',
+        s.address || '-', s.active === false ? 'Off / Cuti' : 'Aktif', s.off_reason || '-'
+      ];
+      return '<tr>' + values.map(value => '<td>' + escapeHtml(value) + '</td>').join('') + '</tr>';
+    }).join('');
+    const popup = window.open('', '_blank');
+    if (!popup) { setError('Jendela cetak diblokir browser. Izinkan pop-up untuk aplikasi ini, lalu coba lagi.'); return; }
+    popup.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Data Santri Akademik MQKU</title><style>
+      @page{size:landscape;margin:12mm}body{font-family:Arial,sans-serif;color:#203c2c;margin:0}h1{font-size:18px;text-align:center;margin:0 0 4px}p{text-align:center;font-size:11px;margin:0 0 14px}table{width:100%;border-collapse:collapse;font-size:9px}th,td{border:1px solid #9eafa3;padding:5px;text-align:left;vertical-align:top}th{background:#e8f0eb}tr{break-inside:avoid} @media screen{body{padding:18px}}
+      </style></head><body><h1>MARKAZ QURAN KHAIRU UMMAH</h1><h1>DATA SANTRI AKADEMIK</h1><p>Menampilkan ${visibleStudents.length} dari ${students.length} santri · Dicetak ${new Date().toLocaleString('id-ID')}</p><table><thead><tr>${['No','Nama santri','Nomor induk','Tanggal bergabung','Tempat, tanggal lahir','Jenjang','Kelas','Gender','Nama ayah','WA ayah','Nama ibu','WA ibu','Alamat','Status','Catatan / Alasan Off-Cuti'].map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`);
+    popup.document.close();
+  }
+
   function printReport(item) {
     const student = students.find(s => s.id === item.student_id);
     const journey = rubrics.find(r=>r.id===item.rubric_id)?.title==='Bacaan Iqra' ? iqraJourney(item) : null;
@@ -507,6 +556,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <select aria-label="Filter kelas" style={{...fieldStyle,padding:'8px 9px',fontSize:13}} value={studentClassFilter} onChange={e=>setStudentClassFilter(e.target.value)}><option value="all">Semua kelas</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
       </div>}
       <div style={{fontSize:11,color:'#64766a',marginBottom:7}}>Menampilkan {visibleStudents.length} dari {students.length} santri</div>
+      {!isTeacher&&<div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'8px 0 12px'}}>
+        <button type="button" style={{...btn,flex:'1 1 150px'}} onClick={exportStudentsCsv}>⬇ Unduh Excel (CSV)</button>
+        <button type="button" style={{...softBtn,flex:'1 1 130px'}} onClick={printStudentList}>🖨 Cetak Data Santri</button>
+      </div>}
       {!isTeacher&&<div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10,margin:'10px 0 14px'}}><div style={{...panel,padding:13,borderLeft:'4px solid #16804a'}}><div style={{fontSize:12,color:'#64766a'}}>Santri Aktif</div><div style={{fontSize:25,fontWeight:800,color:'#16804a'}}>{students.filter(x=>x.active).length}</div></div><div style={{...panel,padding:13,borderLeft:'4px solid #dc3545'}}><div style={{fontSize:12,color:'#64766a'}}>Santri Off / Cuti</div><div style={{fontSize:25,fontWeight:800,color:'#dc3545'}}>{students.filter(x=>!x.active).length}</div></div></div>}
       {profileStudent&&<div role="dialog" aria-modal="true" aria-label="Profil lengkap santri" style={{position:'fixed',inset:0,zIndex:1000,background:'rgba(10,30,18,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:12}} onClick={e=>{if(e.target===e.currentTarget)setProfileStudent(null);}}>
         <div style={{background:'#f6faf6',width:'100%',maxWidth:850,maxHeight:'92vh',overflowY:'auto',borderRadius:16,padding:16,boxShadow:'0 18px 60px rgba(0,0,0,.25)'}}>
