@@ -239,7 +239,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(!['L','P'].includes(gender)){setError('Pilih jenis kelamin yang benar.');return;}
     if(!LEVELS.includes(level)){setError('Pilih jenjang santri yang benar.');return;}
     if(!Number.isInteger(entryYear)||entryYear<2000||entryYear>2100){setError('Tahun masuk MQKU harus antara 2000–2100.');return;}
-    if(!validDate(joinedDate)){setError('Tanggal bergabung tidak valid.');return;}
+    if(joinedDate&&!validDate(joinedDate)){setError('Tanggal bergabung tidak valid.');return;}
+    if(!editingStudent&&!joinedDate){setError('Tanggal bergabung wajib diisi.');return;}
     if(!validDate(studentForm.birth_date)){setError('Tanggal lahir tidak valid.');return;}
     if(studentForm.birth_date&&studentForm.birth_date>new Date().toISOString().slice(0,10)){setError('Tanggal lahir tidak boleh di masa depan.');return;}
     if(!validPhone(fatherPhone)||!validPhone(motherPhone)){setError('Nomor WhatsApp harus 8–15 digit; boleh diawali tanda +.');return;}
@@ -484,7 +485,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <label><span style={labelStyle}>Tempat lahir</span><input style={fieldStyle} value={studentForm.birth_place} onChange={e=>setStudentForm({...studentForm,birth_place:e.target.value})}/></label>
         <label><span style={labelStyle}>Tanggal lahir</span><input type="date" style={fieldStyle} value={studentForm.birth_date} onChange={e=>setStudentForm({...studentForm,birth_date:e.target.value})}/></label>
         <label><span style={labelStyle}>Jenjang *</span><select required disabled={!!editingStudent} style={fieldStyle} value={studentForm.level} onChange={e=>setStudentForm({...studentForm,level:e.target.value,class_id:''})}>{LEVELS.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
-        <label><span style={labelStyle}>Tanggal bergabung *</span><input type="date" required style={fieldStyle} value={studentForm.joined_date} onChange={e=>setStudentForm({...studentForm,joined_date:e.target.value,entry_year:e.target.value?e.target.value.slice(0,4):studentForm.entry_year})}/></label>
+        <label><span style={labelStyle}>Tanggal bergabung *</span><input type="date" required={!editingStudent} style={fieldStyle} value={studentForm.joined_date} onChange={e=>setStudentForm({...studentForm,joined_date:e.target.value,entry_year:e.target.value?e.target.value.slice(0,4):studentForm.entry_year})}/></label>
          <label><span style={labelStyle}>Tahun masuk MQKU *</span><input type="number" min="2000" max="2100" required style={fieldStyle} value={studentForm.entry_year} onChange={e=>setStudentForm({...studentForm,entry_year:e.target.value})}/></label>
         <label><span style={labelStyle}>Kelas {editingStudent?'(ubah melalui profil santri)':''}</span><select disabled={!!editingStudent} style={fieldStyle} value={studentForm.class_id} onChange={e=>setStudentForm({...studentForm,class_id:e.target.value})}><option value="">Pilih kelas</option>{classes.filter(c=>c.level===studentForm.level || (studentForm.level==='Pra Qur’an'&&c.level==='Pra-Qur’an')).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label><span style={labelStyle}>Nama ayah</span><input style={fieldStyle} value={studentForm.father_name} onChange={e=>setStudentForm({...studentForm,father_name:e.target.value})}/></label>
