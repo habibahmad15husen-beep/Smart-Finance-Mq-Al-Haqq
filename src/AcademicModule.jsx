@@ -230,11 +230,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const level=studentForm.level;
     const entryYear=Number(studentForm.entry_year);
     const joinedDate=studentForm.joined_date||'';
-    const normalizePhone=value=>String(value||'').trim().replace(/[\\s().-]/g,'');
+    const normalizePhone=value=>String(value||'').trim().replace(/[\s().-]/g,'');
     const fatherPhone=normalizePhone(studentForm.father_whatsapp);
     const motherPhone=normalizePhone(studentForm.mother_whatsapp);
-    const validPhone=value=>!value||(/^\\+?\\d{8,15}$/.test(value));
-    const validDate=value=>!value||(/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00'))&&new Date(value+'T00:00:00').toISOString().slice(0,10)===value);
+    const validPhone=value=>!value||(/^\+?\d{8,15}$/.test(value));
+    const validDate=value=>!value||(/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00'))&&new Date(value+'T00:00:00').toISOString().slice(0,10)===value);
     if(!name){setError('Nama lengkap wajib diisi.');return;}
     if(!['L','P'].includes(gender)){setError('Pilih jenis kelamin yang benar.');return;}
     if(!LEVELS.includes(level)){setError('Pilih jenjang santri yang benar.');return;}
@@ -265,8 +265,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       }
       if(duplicateIds.size){
         const matches=[...(nameCheck.data||[]),...students.filter(x=>duplicateIds.has(x.id))].filter((x,i,arr)=>arr.findIndex(y=>y.id===x.id)===i&&x.id!==editingStudent?.id);
-        const summary=matches.slice(0,5).map(x=>x.full_name+' ('+(x.student_number||'tanpa nomor')+')').join('\\n');
-        if(!window.confirm('Ditemukan kemungkinan data santri ganda berdasarkan nama atau WhatsApp.\\n'+summary+'\\n\\nTetap lanjutkan penyimpanan?')){setBusy(false);return;}
+        const summary=matches.slice(0,5).map(x=>x.full_name+' ('+(x.student_number||'tanpa nomor')+')').join('\n');
+        if(!window.confirm('Ditemukan kemungkinan data santri ganda berdasarkan nama atau WhatsApp.\n'+summary+'\n\nTetap lanjutkan penyimpanan?')){setBusy(false);return;}
       }
       if(editingStudent){
         const result=await supabase.from('academic_students').update(payload).eq('id',editingStudent.id).eq('institution_id',institutionId);
