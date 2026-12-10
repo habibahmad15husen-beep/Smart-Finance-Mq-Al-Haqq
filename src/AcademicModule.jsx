@@ -40,6 +40,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [meetings,setMeetings]=useState([]);
   const [teachers,setTeachers]=useState([]);
   const [openTeacherMenu,setOpenTeacherMenu]=useState(null);
+  const [teacherStatusDialog,setTeacherStatusDialog]=useState(null);
+  const [teacherStatusDate,setTeacherStatusDate]=useState(new Date().toISOString().slice(0,10));
+  const [teacherStatusReason,setTeacherStatusReason]=useState('');
   const emptyTeacherForm={full_name:'',birth_place:'',birth_date:'',gender:'',phone:'',email:'',address:'',status:'active'};
   const [teacherForm,setTeacherForm]=useState(emptyTeacherForm);
   const [editingTeacher,setEditingTeacher]=useState(null);
@@ -193,9 +196,20 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     else {setNotice(editingTeacher?'Data pengajar diperbarui.':'Pengajar berhasil ditambahkan.');setTeacherForm(emptyTeacherForm);setEditingTeacher(null);await loadAll();}
     setBusy(false);
   }
-  async function setTeacherStatus(item,status) {
-    setBusy(true);setError('');const {error:e}=await supabase.from('academic_teachers').update({status,active:status==='active',updated_at:new Date().toISOString()}).eq('id',item.id).eq('institution_id',institutionId);
-    if(e)setError(e.message);else{setNotice('Status '+item.full_name+' diubah menjadi '+({active:'Aktif',off:'Off',leave:'Cuti'}[status])+'.');await loadAll();}setBusy(false);
+  function setTeacherStatus(item,status) { setTeacherStatusDate(new Date().toISOString().slice(0,10));setTeacherStatusReason('');setTeacherStatusDialog({item,status}); }
+  async function submitTeacherStatus(){
+    if(!teacherStatusDialog)return;
+    const {item,status}=teacherStatusDialog;
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(teacherStatusDate)){setError('Tanggal status pengajar wajib diisi.');return;}
+    if(status!=='active'&&!teacherStatusReason.trim()){setError('Alasan Off/Cuti wajib diisi.');return;}
+    setBusy(true);setError('');setNotice('');
+    const payload={status,active:status==='active',updated_at:new Date().toISOString()};
+    if(status==='active'){payload.reactivated_date=teacherStatusDate;payload.off_reason=null;}
+    else{payload.off_date=teacherStatusDate;payload.reactivated_date=null;payload.off_reason=teacherStatusReason.trim();}
+    const {error:e}=await supabase.from('academic_teachers').update(payload).eq('id',item.id).eq('institution_id',institutionId);
+    if(e)setError('Perubahan status gagal disimpan: '+e.message);
+    else{setNotice('Status '+item.full_name+' berhasil diubah menjadi '+({active:'Aktif',off:'Off',leave:'Cuti'}[status])+'.');setTeacherStatusDialog(null);await loadAll();}
+    setBusy(false);
   }
   async function saveClass(event) {
     event.preventDefault();
@@ -606,6 +620,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     : [['dashboard','Dashboard'],['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
+    {teacherStatusDialog&&<div onClick={e=>e.stopPropagation()} style={{position:'fixed',inset:0,zIndex:2147483000,background:'rgba(20,48,34,.42)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}><div role="dialog" aria-modal="true" style={{...panel,width:'100%',maxWidth:430,borderRadius:18,padding:20}}>
+      <div style={{fontSize:11,letterSpacing:1,color:'#a27d35',fontWeight:800}}>AKADEMIK MQKU</div>
+      <h3 style={{margin:'5px 0 8px',color:'#174c35'}}>{teacherStatusDialog.status==='active'?'Aktifkan Kembali Pengajar':teacherStatusDialog.status==='leave'?'Tetapkan Cuti Pengajar':'Tetapkan Off Pengajar'}</h3>
+      <p style={{fontSize:14,color:'#607267',marginTop:0}}>{teacherStatusDialog.item.full_name}</p>
+      <label style={{display:'block',marginBottom:12}}><span style={labelStyle}>{teacherStatusDialog.status==='active'?'Tanggal aktif kembali':'Tanggal mulai Off / Cuti'} *</span><input required type="date" style={fieldStyle} value={teacherStatusDate} onChange={e=>setTeacherStatusDate(e.target.value)}/></label>
+      {teacherStatusDialog.status!=='active'&&<label style={{display:'block'}}><span style={labelStyle}>Catatan / alasan *</span><textarea rows={3} required style={{...fieldStyle,resize:'vertical'}} value={teacherStatusReason} onChange={e=>setTeacherStatusReason(e.target.value)} placeholder="Tuliskan alasan Off / Cuti"/></label>}
+      <div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:18}}><button type="button" style={softBtn} disabled={busy} onClick={()=>setTeacherStatusDialog(null)}>Batal</button><button type="button" style={btn} disabled={busy} onClick={submitTeacherStatus}>{busy?'Menyimpan...':'Simpan perubahan'}</button></div>
+    </div></div>}
     {statusDialog&&<div onClick={e=>e.stopPropagation()} style={{position:'fixed',inset:0,zIndex:2147483000,background:'rgba(20,48,34,.42)',display:'flex',alignItems:'center',justifyContent:'center',padding:18,pointerEvents:'auto',isolation:'isolate'}}><div role="dialog" aria-modal="true" style={{...panel,position:'relative',zIndex:1,pointerEvents:'auto',width:'100%',maxWidth:430,borderRadius:18,boxShadow:'0 16px 48px rgba(20,48,34,.22)',padding:20}}><div style={{fontSize:11,letterSpacing:1,color:'#a27d35',fontWeight:800}}>AKADEMIK MQKU</div><h3 style={{margin:'5px 0 8px',color:'#174c35'}}>{statusDialog.active?'Off / Cuti Santri':'Aktifkan Kembali Santri'}</h3><p style={{fontSize:14,color:'#607267',marginTop:0}}>{statusDialog.full_name}</p>{statusDialog.active&&<label style={{display:'block',marginBottom:12}}><span style={labelStyle}>Catatan / alasan Off / Cuti *</span><textarea required rows={3} style={{...fieldStyle,resize:'vertical'}} value={statusReason} onChange={e=>setStatusReason(e.target.value)} placeholder="Tuliskan alasan Off / Cuti"/></label>}<label style={{display:'block'}}><span style={labelStyle}>Tanggal berlaku *</span><input required type="date" style={fieldStyle} value={statusDate} onChange={e=>setStatusDate(e.target.value)}/></label><div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:18}}><button type="button" style={softBtn} disabled={busy} onClick={()=>setStatusDialog(null)}>Batal</button><button type="button" style={btn} disabled={busy} onClick={submitStudentStatus}>{busy?'Menyimpan...':'Simpan perubahan'}</button></div></div></div>}
 {error && <div role="alert" style={{ ...panel, marginTop: 12, borderColor: '#edc9c5', color: '#a33b32' }}>{error}</div>}
     {notice && <div role="status" aria-live="polite" style={{position:'fixed',top:'max(16px, env(safe-area-inset-top))',left:16,right:16,zIndex:2147483001,maxWidth:560,margin:'0 auto',padding:'14px 18px',border:'1px solid #c7dfce',borderRadius:16,background:'#f4fbf5',color:'#205b3d',boxShadow:'0 10px 30px rgba(25,60,40,.18)',display:'flex',alignItems:'center',gap:10,fontWeight:700,fontSize:14}}><span style={{width:25,height:25,borderRadius:99,background:'#26724d',color:'#fff',display:'inline-flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>✓</span><span>{notice}</span><button type="button" aria-label="Tutup pemberitahuan" onClick={()=>setNotice('')} style={{marginLeft:'auto',border:0,background:'transparent',color:'#205b3d',fontSize:20,cursor:'pointer'}}>×</button></div>}
@@ -829,6 +851,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <span>{[t.birth_place,t.birth_date?new Date(t.birth_date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(', ')||'Tanggal lahir belum diisi'}</span>
         </div>
         <div style={{fontSize:11,color:'#53695a',marginTop:5,lineHeight:1.45}}>Alamat: {t.address||'-'}</div>
+        <div style={{display:'flex',flexWrap:'wrap',gap:'4px 12px',fontSize:11,color:'#53695a',marginTop:5,lineHeight:1.45}}>
+          <span>Tanggal Off/Cuti: {t.off_date?new Date(t.off_date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):'-'}</span>
+          <span>Aktif kembali: {t.reactivated_date?new Date(t.reactivated_date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):'-'}</span>
+        </div>
+        {t.off_reason&&<div style={{fontSize:11,color:'#68796d',marginTop:3}}>Catatan: {t.off_reason}</div>}
         <div style={{fontSize:11,color:'#28583d',marginTop:5,fontWeight:700}}>Kelas: {taughtClasses.length?taughtClasses.map(c=>c.name).join(', '):'Belum ditentukan'}</div>
       </div>;})}
       </div>
