@@ -915,7 +915,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <h3 style={{marginTop:0}}>Bank Materi Reguler</h3>
         <p style={{fontSize:13,color:'#718075'}}>Pilih periode materi. Setiap periode memiliki daftar tersendiri. Materi yang Anda tambahkan akan tersimpan sesuai urutan input dan ditampilkan berurutan pada Pembelajaran Harian.</p>
         <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8,marginBottom:14}}>
-          {['A','B','C'].map(c=><button key={c} type="button" onClick={()=>setBankCycle(c)} style={{...bankCycle===c?btn:softBtn,padding:'13px 8px',fontSize:15}}>Periode {c}<small style={{display:'block',fontWeight:500,marginTop:3}}>{curriculumItems.filter(x=>x.material_type==='regular'&&x.cycle_code===c&&x.active!==false).length} materi</small></button>)}
+          {['A','B','C'].map(c=><button key={c} type="button" onClick={()=>setBankCycle(c)} style={{...(bankCycle===c?btn:softBtn),padding:'13px 8px',fontSize:15}}>Periode {c}<small style={{display:'block',fontWeight:500,marginTop:3}}>{curriculumItems.filter(x=>x.material_type==='regular'&&x.cycle_code===c&&x.active!==false).length} materi</small></button>)}
         </div>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10,marginBottom:14}}>
           <label><span style={labelStyle}>Jenjang</span><select style={fieldStyle} value={bankLevel} onChange={e=>setBankLevel(e.target.value)}>{LEVELS.slice(0,3).map(x=><option key={x} value={x}>{x}</option>)}</select></label>
