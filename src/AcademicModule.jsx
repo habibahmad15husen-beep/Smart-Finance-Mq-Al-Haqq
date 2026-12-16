@@ -76,7 +76,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [subjectProgress,setSubjectProgress]=useState({});
   const [subjectNotes,setSubjectNotes]=useState({});
   const [curriculumForm,setCurriculumForm]=useState({period_id:'',level:'Iqro',subject:'Doa & Adab',item_title:'',description:'',material_type:'regular',cycle_code:'A',record_mode:'class_progress'});
-  const [bulkCurriculumForm,setBulkCurriculumForm]=useState({period_id:'',level:'Iqro',subject:'Fiqih',cycle_code:'A',schedule_day:'1',items:''});
+  const [bankCycle,setBankCycle]=useState('A');
+  const [bankLevel,setBankLevel]=useState('Iqro');
+  const [bankSubject,setBankSubject]=useState('Hafalan Surah Pendek');
+  const [bankPeriodId,setBankPeriodId]=useState('');
+  const [bankItemTitle,setBankItemTitle]=useState('');
   const [teacherUserId, setTeacherUserId] = useState('');
   const [assignmentClassId, setAssignmentClassId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -187,22 +191,24 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setBusy(false);
   }
 
-  async function saveBulkCurriculum(event) {
+  async function saveBankMaterial(event) {
     event.preventDefault();
-    if (busy) return;
-    const period=periods.find(x=>x.id===bulkCurriculumForm.period_id);
-    const lines=bulkCurriculumForm.items.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+    if(busy)return;
+    const period=periods.find(x=>x.id===bankPeriodId);
+    const title=bankItemTitle.trim();
     if(!period){setError('Pilih periode terlebih dahulu.');return;}
-    if(!lines.length){setError('Masukkan minimal satu materi, satu baris untuk satu materi.');return;}
-    const existing=new Set(curriculumItems.filter(x=>x.period_id===period.id&&x.level===bulkCurriculumForm.level&&x.subject===bulkCurriculumForm.subject&&x.material_type==='regular'&&x.cycle_code===bulkCurriculumForm.cycle_code&&Number(x.schedule_day||0)===Number(bulkCurriculumForm.schedule_day)).map(x=>String(x.item_title||'').trim().toLocaleLowerCase('id')));
-    const unique=[...new Set(lines.filter(x=>!existing.has(x.toLocaleLowerCase('id'))))];
-    if(!unique.length){setError('Semua materi tersebut sudah ada pada kelompok hari dan siklus ini.');return;}
+    if(!title){setError('Isi nama materi terlebih dahulu.');return;}
+    const same=curriculumItems.filter(x=>x.period_id===period.id&&x.level===bankLevel&&x.material_type==='regular'&&x.cycle_code===bankCycle);
+    if(same.some(x=>String(x.item_title||'').trim().toLocaleLowerCase('id')===title.toLocaleLowerCase('id'))){setError('Materi tersebut sudah ada pada periode dan jenjang ini.');return;}
     setBusy(true);setError('');setNotice('');
-    const baseOrder=curriculumItems.filter(x=>x.period_id===period.id&&x.level===bulkCurriculumForm.level&&x.subject===bulkCurriculumForm.subject&&x.material_type==='regular'&&x.cycle_code===bulkCurriculumForm.cycle_code&&Number(x.schedule_day||0)===Number(bulkCurriculumForm.schedule_day)).length;
-    const payload=unique.map((title,index)=>({institution_id:institutionId,period_id:period.id,level:bulkCurriculumForm.level,subject:bulkCurriculumForm.subject,item_title:title,description:null,material_type:'regular',cycle_code:bulkCurriculumForm.cycle_code,record_mode:'class_progress',schedule_day:Number(bulkCurriculumForm.schedule_day),sort_order:baseOrder+index+1,active:true}));
-    const {error:e}=await supabase.from('academic_curriculum_items').insert(payload);
-    if(e)setError('Materi massal gagal disimpan: '+e.message);
-    else{setNotice(unique.length+' materi berhasil dimasukkan ke Bank Materi. '+(lines.length-unique.length?'Materi duplikat dilewati.':''));setBulkCurriculumForm(v=>({...v,items:''}));await loadAll();}
+    const nextOrder=same.reduce((max,x)=>Math.max(max,Number(x.sort_order)||0),0)+1;
+    const {error:e}=await supabase.from('academic_curriculum_items').insert({
+      institution_id:institutionId,period_id:period.id,level:bankLevel,subject:bankSubject,
+      item_title:title,description:null,material_type:'regular',cycle_code:bankCycle,
+      record_mode:'class_progress',sort_order:nextOrder,active:true
+    });
+    if(e)setError('Materi gagal disimpan: '+e.message);
+    else{setNotice('Materi berhasil ditambahkan pada urutan ke-'+nextOrder+'.');setBankItemTitle('');await loadAll();}
     setBusy(false);
   }
 
@@ -553,7 +559,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const dailySubjects=(dailyLevel.includes('iqra')||dailyLevel.includes('iqro'))?['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek']:(dailyLevel.includes('praalquran')||dailyLevel.includes('praquran'))?["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:(dailyLevel.includes('qiraatulquran')||dailyLevel.includes('qiroatulquran'))?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
   const selectedDailyPeriod=periods.find(x=>x.id===dailyPeriodId);
   const dailyCycle=(dailyLevel.includes('iqra')||dailyLevel.includes('iqro'))?selectedDailyPeriod?.cycle_iqro:selectedDailyPeriod?.cycle_quran;
-  const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&x.level===dailyClass?.level&&dailySubjects.includes(x.subject)&&(x.material_type!=='regular'||!x.cycle_code||x.cycle_code===dailyCycle));
+  const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&x.level===dailyClass?.level&&dailySubjects.includes(x.subject)&&(x.material_type!=='regular'||!x.cycle_code||x.cycle_code===dailyCycle)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
   async function openDailyMeeting(){
     if(!dailyClassId||!dailyPeriodId||!dailyDate){setError('Pilih kelompok kelas, periode, dan tanggal.');return;}
     setDailyLoading(true);setError('');setNotice('');
@@ -906,29 +912,31 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
     {tab==='curriculum' && !isTeacher && <div style={{display:'grid',gap:14}}>
       <div style={panel}>
-        <h3 style={{marginTop:0}}>Bank Materi Reguler · Pengisian Massal</h3>
-        <p style={{fontSize:13,color:'#718075'}}>Pilih periode, jenjang, mata pelajaran, siklus dan hari. Tempel atau ketik banyak materi sekaligus: satu baris untuk satu materi. Materi wajib dan semi-wajib tetap ditampilkan langsung pada Pembelajaran Harian, bukan diisi di sini.</p>
-        <form onSubmit={saveBulkCurriculum} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
-          <label><span style={labelStyle}>Periode *</span><select required style={fieldStyle} value={bulkCurriculumForm.period_id} onChange={e=>setBulkCurriculumForm({...bulkCurriculumForm,period_id:e.target.value})}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label><span style={labelStyle}>Jenjang *</span><select style={fieldStyle} value={bulkCurriculumForm.level} onChange={e=>setBulkCurriculumForm({...bulkCurriculumForm,level:e.target.value})}>{LEVELS.slice(0,3).map(x=><option key={x}>{x}</option>)}</select></label>
-          <label><span style={labelStyle}>Mata pelajaran *</span><select style={fieldStyle} value={bulkCurriculumForm.subject} onChange={e=>setBulkCurriculumForm({...bulkCurriculumForm,subject:e.target.value})}>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Tauhid'].map(x=><option key={x}>{x}</option>)}</select></label>
-          <label><span style={labelStyle}>Siklus materi *</span><select style={fieldStyle} value={bulkCurriculumForm.cycle_code} onChange={e=>setBulkCurriculumForm({...bulkCurriculumForm,cycle_code:e.target.value})}>{['A','B','C'].map(x=><option key={x} value={x}>Siklus {x}</option>)}</select></label>
-          <label><span style={labelStyle}>Hari pelaksanaan *</span><select style={fieldStyle} value={bulkCurriculumForm.schedule_day} onChange={e=>setBulkCurriculumForm({...bulkCurriculumForm,schedule_day:e.target.value})}>{[['1','Senin'],['2','Selasa'],['3','Rabu'],['4','Kamis'],['5','Jumat'],['6','Sabtu'],['7','Ahad']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-          <label style={{gridColumn:'1/-1'}}><span style={labelStyle}>Daftar materi (satu materi per baris) *</span><textarea required rows={9} style={{...fieldStyle,minHeight:180,resize:'vertical'}} value={bulkCurriculumForm.items} onChange={e=>setBulkCurriculumForm({...bulkCurriculumForm,items:e.target.value})} placeholder={'Contoh:\nRukun Islam\nBersuci\nWudhu\nAdab masuk masjid'}/></label>
-          <div style={{gridColumn:'1/-1',fontSize:12,color:'#718075'}}>Jumlah baris materi: <b>{bulkCurriculumForm.items.split(/\\r?\\n/).filter(x=>x.trim()).length}</b>. Materi duplikat pada periode, jenjang, pelajaran, siklus, dan hari yang sama akan dilewati.</div>
-          <button style={{...btn,justifySelf:'start'}} disabled={busy||!bulkCurriculumForm.period_id||!bulkCurriculumForm.items.trim()}>{busy?'Menyimpan...':'Simpan semua materi'}</button>
+        <h3 style={{marginTop:0}}>Bank Materi Reguler</h3>
+        <p style={{fontSize:13,color:'#718075'}}>Pilih periode materi. Setiap periode memiliki daftar tersendiri. Materi yang Anda tambahkan akan tersimpan sesuai urutan input dan ditampilkan berurutan pada Pembelajaran Harian.</p>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8,marginBottom:14}}>
+          {['A','B','C'].map(c=><button key={c} type="button" onClick={()=>setBankCycle(c)} style={{...bankCycle===c?btn:softBtn,padding:'13px 8px',fontSize:15}}>Periode {c}<small style={{display:'block',fontWeight:500,marginTop:3}}>{curriculumItems.filter(x=>x.material_type==='regular'&&x.cycle_code===c&&x.active!==false).length} materi</small></button>)}
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10,marginBottom:14}}>
+          <label><span style={labelStyle}>Jenjang</span><select style={fieldStyle} value={bankLevel} onChange={e=>setBankLevel(e.target.value)}>{LEVELS.slice(0,3).map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+          <label><span style={labelStyle}>Mata pelajaran</span><select style={fieldStyle} value={bankSubject} onChange={e=>setBankSubject(e.target.value)}>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Tauhid'].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+          <label><span style={labelStyle}>Periode akademik</span><select style={fieldStyle} value={bankPeriodId} onChange={e=>setBankPeriodId(e.target.value)}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        </div>
+        <form onSubmit={saveBankMaterial} style={{display:'grid',gap:9}}>
+          <label><span style={labelStyle}>Nama materi berikutnya · Periode {bankCycle}</span><input required style={fieldStyle} value={bankItemTitle} onChange={e=>setBankItemTitle(e.target.value)} placeholder="Contoh: An-Nas ayat 1–3"/></label>
+          <div style={{fontSize:12,color:'#718075'}}>Materi baru otomatis mendapat nomor urut terakhir pada Periode {bankCycle} untuk jenjang {bankLevel}.</div>
+          <button style={{...btn,justifySelf:'start'}} disabled={busy||!bankPeriodId||!bankItemTitle.trim()}>{busy?'Menyimpan...':'Tambah materi'}</button>
         </form>
       </div>
       <div style={panel}>
-        <h3 style={{marginTop:0}}>Daftar Bank Materi</h3>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginBottom:12}}>
-          {['A','B','C'].map(c=><div key={c} style={{padding:10,border:'1px solid #e1e9e2',borderRadius:10,background:'#f7faf7'}}><b>Siklus {c}</b><div style={{fontSize:12,color:'#718075'}}>{curriculumItems.filter(x=>x.material_type==='regular'&&x.cycle_code===c).length} materi tersimpan</div></div>)}
-        </div>
-        {curriculumItems.filter(x=>x.material_type==='regular').sort((a,b)=>Number(a.schedule_day||8)-Number(b.schedule_day||8)||Number(a.sort_order||0)-Number(b.sort_order||0)).map(x=><div key={x.id} style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',padding:'10px 0',borderBottom:'1px solid #e8eee9'}}>
-          <div><b>{x.item_title}</b><div style={{fontSize:12,color:'#718075'}}>{x.level} · {x.subject} · Siklus {x.cycle_code||'-'} · {['','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Ahad'][Number(x.schedule_day)]||'Hari belum ditentukan'} · {periods.find(p=>p.id===x.period_id)?.name||''}</div></div>
-          <button type="button" style={softBtn} onClick={async()=>{const {error:delError}=await supabase.from('academic_curriculum_items').update({active:false}).eq('id',x.id);if(delError)setError(delError.message);else{setNotice('Materi dinonaktifkan.');await loadAll();}}}>Nonaktifkan</button>
+        <h3 style={{marginTop:0}}>Daftar Materi · Periode {bankCycle}</h3>
+        <p style={{fontSize:12,color:'#718075'}}>Urutan ini akan menjadi urutan materi yang muncul pada Pembelajaran Harian. Pilih jenjang untuk melihat daftar masing-masing.</p>
+        {curriculumItems.filter(x=>x.material_type==='regular'&&x.cycle_code===bankCycle&&x.level===bankLevel&&x.active!==false&&(!bankPeriodId||x.period_id===bankPeriodId)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)).map((x,i)=><div key={x.id} style={{display:'flex',gap:10,alignItems:'center',padding:'11px 0',borderBottom:'1px solid #e8eee9'}}>
+          <b style={{width:26,height:26,flexShrink:0,borderRadius:8,background:'#edf5ee',display:'grid',placeItems:'center',color:'#246b48'}}>{i+1}</b>
+          <div style={{flex:1,minWidth:0}}><b>{x.subject}</b><div style={{fontSize:13,marginTop:3}}>{x.item_title}</div><small style={{color:'#718075'}}>{periods.find(p=>p.id===x.period_id)?.name||''}</small></div>
+          <button type="button" style={softBtn} onClick={async()=>{const {error:de}=await supabase.from('academic_curriculum_items').update({active:false}).eq('id',x.id);if(de)setError(de.message);else{setNotice('Materi dinonaktifkan.');await loadAll();}}}>Nonaktifkan</button>
         </div>)}
-        {!curriculumItems.some(x=>x.material_type==='regular')&&<p style={{fontSize:13,color:'#718075'}}>Belum ada materi reguler yang dimasukkan.</p>}
+        {!curriculumItems.some(x=>x.material_type==='regular'&&x.cycle_code===bankCycle&&x.level===bankLevel&&x.active!==false&&(!bankPeriodId||x.period_id===bankPeriodId))&&<p style={{fontSize:13,color:'#718075'}}>Belum ada materi pada periode dan jenjang ini. Silakan mulai mengisi dari urutan pertama.</p>}
       </div>
     </div>}
 
