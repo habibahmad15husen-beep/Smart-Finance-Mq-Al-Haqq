@@ -570,7 +570,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function openDailyMeeting(){
     if(!dailyClassId||!dailyPeriodId||!dailyDate){setError('Pilih kelompok kelas, periode, dan tanggal.');return;}
     setDailyLoading(true);setError('');setNotice('');
-    const {data:meeting,error:meetingError}=await supabase.from('academic_meetings').upsert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:(await supabase.auth.getUser()).data.user?.id||null},{onConflict:'class_id,meeting_date'}).select('*').single();
+    const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
+    if(existingError){setError(existingError.message);setDailyLoading(false);return;}
+    let meeting=existingMeeting;let meetingError=null;
+    if(!meeting){const uid=(await supabase.auth.getUser()).data.user?.id||null;const regularTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||uid;const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:regularTeacher}).select('*').single();meeting=created.data;meetingError=created.error;}
+    else if(meeting.period_id!==dailyPeriodId){const changed=await supabase.from('academic_meetings').update({period_id:dailyPeriodId}).eq('id',meeting.id).select('*').single();meeting=changed.data;meetingError=changed.error;}
     if(meetingError){setError(meetingError.message);setDailyLoading(false);return;}
     const [att,reads,done,history,materialDetails]=await Promise.all([
       supabase.from('academic_attendance_records').select('*').eq('meeting_id',meeting.id),
