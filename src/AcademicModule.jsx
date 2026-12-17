@@ -40,6 +40,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [meetings,setMeetings]=useState([]);
   const [teachers,setTeachers]=useState([]);
   const [substitutionRequests,setSubstitutionRequests]=useState([]);
+  const [absenceRequests,setAbsenceRequests]=useState([]);
+  const [absenceStartDate,setAbsenceStartDate]=useState(new Date().toISOString().slice(0,10));
+  const [absenceEndDate,setAbsenceEndDate]=useState(new Date().toISOString().slice(0,10));
+  const [absenceClassIds,setAbsenceClassIds]=useState([]);
+  const [absenceReason,setAbsenceReason]=useState('');
   const [substituteTeacherId,setSubstituteTeacherId]=useState('');
   const [substitutionReason,setSubstitutionReason]=useState('');
   const [adminSubstituteId,setAdminSubstituteId]=useState('');
@@ -170,7 +175,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_teachers').select('*').eq('institution_id',institutionId).order('full_name'),
       supabase.from('academic_attendance_summaries').select('student_id,meetings_total,meetings_present,meetings_excused,meetings_sick,meetings_absent,period_id').eq('institution_id',institutionId),
       supabase.from('academic_meetings').select('id,class_id,meeting_date,status,teaching_mode,online_meeting_url,teacher_user_id,substitute_teacher_user_id,substitution_request_id').eq('institution_id',institutionId).order('meeting_date',{ascending:false}).limit(500),
-      supabase.from('academic_teacher_substitution_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100)
+      supabase.from('academic_teacher_substitution_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100),
+      supabase.from('academic_teacher_absence_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100)
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -186,6 +192,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setAttendanceSummaries(tasks[9].data || []);
     setMeetings(tasks[10].data || []);
     setSubstitutionRequests(tasks[11].data || []);
+    setAbsenceRequests(tasks[12].data || []);
   }
 
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
@@ -613,6 +620,42 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     await openDailyMeeting();setDailyLoading(false);
   }
 
+  async function submitTeacherAbsenceRequest(e){
+    e.preventDefault();
+    const uid=(await supabase.auth.getUser()).data.user?.id||null;
+    const ownClassIds=[...new Set(assignments.filter(a=>a.teacher_user_id===uid).map(a=>a.class_id))];
+    const selected=absenceClassIds.filter(id=>ownClassIds.includes(id));
+    if(!selected.length){setError('Pilih minimal satu kelas yang Anda ajar.');return;}
+    if(!absenceStartDate||!absenceEndDate||absenceEndDate<absenceStartDate){setError('Rentang tanggal izin tidak valid.');return;}
+    if(!absenceReason.trim()){setError('Tuliskan alasan izin.');return;}
+    setBusy(true);setError('');setNotice('');
+    const {error:e1}=await supabase.from('academic_teacher_absence_requests').insert({
+      institution_id:institutionId,requested_by:uid,start_date:absenceStartDate,end_date:absenceEndDate,
+      class_ids:selected,reason:absenceReason.trim(),status:'pending'
+    });
+    if(e1)setError('Pengajuan izin gagal: '+e1.message);
+    else{setNotice('Pengajuan izin berhasil dikirim kepada admin. Penggantian kelas bersifat opsional.');setAbsenceReason('');setAbsenceClassIds([]);await loadAll();}
+    setBusy(false);
+  }
+  async function reviewTeacherAbsence(r,resolution){
+    const uid=(await supabase.auth.getUser()).data.user?.id||null;
+    setBusy(true);setError('');setNotice('');
+    const {error:e1}=await supabase.from('academic_teacher_absence_requests').update({
+      status:'approved',resolution,reviewed_by:uid,reviewed_at:new Date().toISOString()
+    }).eq('id',r.id).eq('status','pending');
+    if(e1){setError('Persetujuan izin gagal: '+e1.message);setBusy(false);return;}
+    if(resolution==='no_replacement'){
+      const {data:existing,error:findError}=await supabase.from('academic_meetings').select('id').in('class_id',r.class_ids||[]).gte('meeting_date',r.start_date).lte('meeting_date',r.end_date);
+      if(findError){setError('Izin disetujui, tetapi status pertemuan belum diperbarui: '+findError.message);setBusy(false);await loadAll();return;}
+      const ids=(existing||[]).map(x=>x.id);
+      if(ids.length){
+        const {error:upError}=await supabase.from('academic_meetings').update({session_outcome:'cancelled_no_replacement',absence_request_id:r.id,status:'draft'}).in('id',ids);
+        if(upError){setError('Izin disetujui, tetapi penandaan pertemuan gagal: '+upError.message);setBusy(false);await loadAll();return;}
+      }
+    }
+    setNotice(resolution==='no_replacement'?'Izin disetujui tanpa penggantian. Pertemuan yang tidak terlaksana dihitung 0.':'Izin disetujui. Silakan lanjutkan pengaturan pengganti atau jadwal ulang pada pengajuan ini.');
+    await loadAll();setBusy(false);
+  }
   async function submitSubstitutionRequest(e){
     e.preventDefault();const uid=(await supabase.auth.getUser()).data.user?.id||null;const assigned=assignments.find(a=>a.class_id===dailyClassId);
     if(!assigned||assigned.teacher_user_id!==uid){setError('Pengajuan hanya dapat dibuat oleh guru utama kelas tersebut.');return;}
@@ -997,6 +1040,31 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <button style={{...btn,alignSelf:'end'}} disabled={dailyLoading} onClick={openDailyMeeting}>{dailyLoading?'Memuat...':'Buka / Lanjutkan Pertemuan'}</button>
         </div>
         {dailyClass&&<div style={{marginTop:12,padding:12,background:'#f4f8f4',border:'1px solid #dfe9e0',borderRadius:10,fontSize:13}}><b>{dailyClass.name}</b> · {dailyClass.level} · Pengajar: {dailyClass.teacher_name||'Lihat penugasan guru'} · {dailyStudents.length} santri</div>}
+        {isTeacher&&<div style={{...panel,marginTop:12,border:'1px solid #dfe9e0'}}>
+          <h3 style={{marginTop:0}}>Pengajuan Izin Guru</h3>
+          <p style={{fontSize:13,color:'#718075'}}>Ajukan izin untuk satu atau beberapa kelas sekaligus. Penggantian tidak wajib; admin dapat menyetujui izin tanpa penggantian.</p>
+          <form onSubmit={submitTeacherAbsenceRequest} style={{display:'grid',gap:10}}>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:9}}>
+              <label><span style={labelStyle}>Tanggal mulai *</span><input type="date" required style={fieldStyle} value={absenceStartDate} onChange={e=>setAbsenceStartDate(e.target.value)}/></label>
+              <label><span style={labelStyle}>Tanggal selesai *</span><input type="date" required min={absenceStartDate} style={fieldStyle} value={absenceEndDate} onChange={e=>setAbsenceEndDate(e.target.value)}/></label>
+            </div>
+            <div><span style={labelStyle}>Kelas yang ditinggalkan *</span><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:7,marginTop:7}}>
+              {classes.filter(x=>assignments.some(a=>a.class_id===x.id&&a.teacher_user_id===teachers.find(t=>t.user_id===t.user_id)?.user_id)).length===0
+                ? assignments.filter(a=>a.teacher_user_id).filter(a=>classes.some(c=>c.id===a.class_id)).map(a=>classes.find(c=>c.id===a.class_id)).filter((x,i,a)=>x&&a.findIndex(y=>y.id===x.id)===i).map(x=><label key={x.id} style={{display:'flex',gap:7,alignItems:'center',fontSize:13}}><input type="checkbox" checked={absenceClassIds.includes(x.id)} onChange={e=>setAbsenceClassIds(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.name} · {x.level}</label>)
+                : classes.filter(x=>assignments.some(a=>a.class_id===x.id)).map(x=><label key={x.id} style={{display:'flex',gap:7,alignItems:'center',fontSize:13}}><input type="checkbox" checked={absenceClassIds.includes(x.id)} onChange={e=>setAbsenceClassIds(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.name} · {x.level}</label>)}
+            </div></div>
+            <label><span style={labelStyle}>Alasan izin *</span><textarea required rows={2} style={fieldStyle} value={absenceReason} onChange={e=>setAbsenceReason(e.target.value)} placeholder="Contoh: sakit"/></label>
+            <button style={btn} disabled={busy}>Kirim Pengajuan Izin</button>
+          </form>
+        </div>}
+        {!isTeacher&&<div style={{...panel,marginTop:12}}>
+          <h3 style={{marginTop:0}}>Persetujuan Izin Guru</h3>
+          {absenceRequests.filter(x=>x.status==='pending').length===0?<p style={{fontSize:13,color:'#718075'}}>Tidak ada pengajuan izin yang menunggu.</p>:absenceRequests.filter(x=>x.status==='pending').map(r=><div key={r.id} style={{padding:'10px 0',borderBottom:'1px solid #e5ece6'}}>
+            <b>{teachers.find(t=>t.user_id===r.requested_by)?.full_name||'Guru'} · {r.start_date} s.d. {r.end_date}</b>
+            <div style={{fontSize:12,color:'#68796d',margin:'5px 0'}}>{(r.class_ids||[]).map(id=>classes.find(c=>c.id===id)?.name||'Kelas').join(', ')} · {r.reason}</div>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={btn} disabled={busy} onClick={()=>reviewTeacherAbsence(r,'no_replacement')}>Setujui tanpa pengganti (0 pertemuan)</button><button type="button" style={softBtn} disabled={busy} onClick={()=>reviewTeacherAbsence(r,'substitute')}>Setujui, atur guru pengganti</button><button type="button" style={softBtn} disabled={busy} onClick={()=>reviewTeacherAbsence(r,'reschedule')}>Setujui, jadwalkan ulang</button></div>
+          </div>)}
+        </div>}
         <div style={{marginTop:14,paddingTop:12,borderTop:'1px solid #e1e9e2'}}><h3 style={{margin:'0 0 8px',fontSize:18}}>Pergantian Guru</h3>{isTeacher&&<div style={panel}><h3 style={{marginTop:0}}>Ajukan Guru Pengganti</h3><p style={{fontSize:13,color:'#718075'}}>Hanya untuk pertemuan pada tanggal yang dipilih; jadwal reguler kelas tidak berubah.</p><form onSubmit={submitSubstitutionRequest} style={{display:'grid',gap:9}}><label><span style={labelStyle}>Guru pengganti *</span><select required style={fieldStyle} value={substituteTeacherId} onChange={e=>setSubstituteTeacherId(e.target.value)}><option value=''>Pilih pengajar yang sudah terhubung akun</option>{teachers.filter(t=>t.active!==false&&t.user_id&&t.user_id!==assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id).map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</select></label><label><span style={labelStyle}>Alasan *</span><textarea required rows={2} style={fieldStyle} value={substitutionReason} onChange={e=>setSubstitutionReason(e.target.value)}/></label><button style={btn} disabled={busy||!dailyClassId||!dailyPeriodId}>Kirim Pengajuan</button></form><small style={{color:'#718075'}}>Pengajuan tanggal ini: {substitutionRequests.filter(r=>r.class_id===dailyClassId&&r.meeting_date===dailyDate).map(r=>r.status==='pending'?'Menunggu':r.status==='approved'?'Disetujui':'Ditolak').join(', ')||'Belum ada'}</small></div>}
 {!isTeacher&&<div style={panel}><h3 style={{marginTop:0}}>Penugasan Langsung oleh Admin</h3><p style={{fontSize:12,color:'#718075'}}>Gunakan kelas, periode, dan tanggal yang sudah dipilih di bagian Pembelajaran Harian.</p><label><span style={labelStyle}>Guru pengganti</span><select style={fieldStyle} value={adminSubstituteId} onChange={e=>setAdminSubstituteId(e.target.value)}><option value=''>Pilih guru berakun</option>{teachers.filter(t=>t.active!==false&&t.user_id).map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</select></label><label style={{display:'block',marginTop:8}}><span style={labelStyle}>Catatan admin (opsional)</span><input style={fieldStyle} value={adminSubstitutionReason} onChange={e=>setAdminSubstitutionReason(e.target.value)} placeholder='Alasan penugasan'/></label><button type='button' style={{...btn,marginTop:10}} disabled={busy||!dailyClassId||!dailyPeriodId||!dailyDate} onClick={assignSubstituteByAdmin}>Tetapkan Guru Pengganti</button></div>}
 {!isTeacher&&<div style={panel}><h3 style={{marginTop:0}}>Persetujuan Guru Pengganti</h3>{substitutionRequests.filter(r=>r.status==='pending').length===0?<p style={{fontSize:13,color:'#718075'}}>Tidak ada pengajuan menunggu.</p>:substitutionRequests.filter(r=>r.status==='pending').map(r=><div key={r.id} style={{padding:'10px 0',borderBottom:'1px solid #e5ece6'}}><b>{classes.find(c=>c.id===r.class_id)?.name||'Kelas'} · {r.meeting_date}</b><div style={{fontSize:12,color:'#68796d'}}>Calon pengganti: {teachers.find(t=>t.user_id===r.proposed_teacher_user_id)?.full_name||'Akun pengajar'} · {r.reason}</div><div style={{display:'flex',gap:8,marginTop:8}}><button type='button' style={btn} disabled={busy} onClick={()=>reviewSubstitutionRequest(r,true)}>Setujui</button><button type='button' style={softBtn} disabled={busy} onClick={()=>reviewSubstitutionRequest(r,false)}>Tolak</button></div></div>)}</div>}</div>
