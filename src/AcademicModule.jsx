@@ -685,8 +685,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(detailRows.length){const {error:e}=await supabase.from('academic_meeting_material_details').upsert(detailRows,{onConflict:'meeting_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const {error:me}=await supabase.from('academic_meetings').update({status:complete?'completed':'draft',session_outcome:complete?'held':(dailyMeeting.session_outcome||'scheduled'),last_taught_by_user_id:uid,teaching_mode:dailyTeachingMode,online_meeting_url:dailyTeachingMode==='online'?(dailyMeetingUrl.trim()||null):null,updated_at:new Date().toISOString()}).eq('id',dailyMeeting.id);
     if(me){setError(me.message);setDailyLoading(false);return;}
-    setNotice(complete?'Pertemuan berhasil disimpan dan ditandai selesai.':'Perubahan pertemuan berhasil disimpan.');
-    await openDailyMeeting();setDailyLoading(false);
+    await openDailyMeeting();
+    setDailyLoading(false);
+    setError('');
+    setNotice(complete?'✓ Berhasil! Pertemuan, absensi, penilaian, dan materi telah tersimpan serta pertemuan ditandai selesai.':'✓ Draft berhasil disimpan. Absensi, penilaian, dan materi telah tersimpan.');
   }
 
   async function submitTeacherAbsenceRequest(e){
