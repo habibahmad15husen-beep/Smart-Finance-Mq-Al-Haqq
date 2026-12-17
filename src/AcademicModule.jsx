@@ -1070,8 +1070,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <div style={{display:'flex',gap:10,alignItems:'center'}}>
               <b style={{width:30,height:30,flexShrink:0,borderRadius:9,background:'#edf5ee',display:'grid',placeItems:'center',color:'#246b48'}}>{x.sort_order||i+1}</b>
               <div style={{flex:1,minWidth:0}}><b>{x.item_title}</b><div style={{fontSize:12,color:'#718075',marginTop:3}}>{x.subject}</div></div>
-              <button type="button" style={softBtn} onClick={()=>startEditBankItem(x)}>Edit</button>
-              <button type="button" style={{...softBtn,color:'#a4473f',borderColor:'#efd5d1'}} disabled={busy} onClick={()=>removeBankItem(x)}>Hapus</button>
+              <div style={{display:'flex',gap:6,flexShrink:0}}>
+                <button type="button" style={{...softBtn,padding:'8px 12px',fontWeight:800,color:'#245b3b',borderColor:'#c9ddce'}} onClick={()=>startEditBankItem(x)}>✎ Edit</button>
+                <button type="button" style={{...softBtn,padding:'8px 12px',fontWeight:800,color:'#a4473f',borderColor:'#efd5d1'}} disabled={busy} onClick={()=>removeBankItem(x)}>Hapus</button>
+              </div>
             </div>
             {editingBankItem?.id===x.id&&<form onSubmit={updateBankItem} style={{display:'grid',gap:9,marginTop:12,padding:12,borderRadius:10,background:'#f5f8f5'}}>
               <label><span style={labelStyle}>Nama materi</span><input required style={fieldStyle} value={bankEditForm.item_title} onChange={e=>setBankEditForm(v=>({...v,item_title:e.target.value}))}/></label>
