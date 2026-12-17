@@ -8,6 +8,8 @@ const GRADE = [
   { grade: 'C', min: 0 }
 ];
 const gradeFor = value => GRADE.find(x => Number(value) >= x.min)?.grade || 'C';
+const iqroGradeFor = value => { const n=Number(value); return n>=91?'A':n>=81?'B':n>=76?'C':n>=70?'C-':'D'; };
+const iqroDecisionFor = value => Number(value)>=70?'LANJUT':'ULANGI';
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
 const escapeHtml = value => String(value ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fieldStyle = { width: '100%', padding: '11px 12px', border: '1px solid #d8e2da', borderRadius: 10, background: '#fff', color: '#203c2c', fontSize: 14, boxSizing: 'border-box' };
@@ -635,7 +637,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setDailyMeeting(meeting);
     setDailyTeachingMode(meeting.teaching_mode||'offline');setDailyMeetingUrl(meeting.online_meeting_url||'');
     setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,att.data?.find(x=>x.student_id===s.id)?.status||'present'])));
-    setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);const previous=history.data?.find(x=>x.student_id===s.id)?.current_position||'';return [s.id,{previous_position:row?.previous_position||previous,current_position:row?.current_position||'',score:row?.score??'',correction_note:row?.correction_note||'',teacher_note:row?.teacher_note||''}]})));
+    setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);const previousRow=history.data?.find(x=>x.student_id===s.id&&x.meeting_id!==meeting.id);const previous=previousRow?.current_position||'';const repeating=!!(previousRow&&previousRow.score!==null&&previousRow.score!==undefined&&Number(previousRow.score)<70);return [s.id,{previous_position:row?.previous_position||previous,current_position:row?.current_position||(repeating?previous:''),score:row?.score??'',correction_note:row?.correction_note||'',teacher_note:row?.teacher_note||'',repeat_required:repeating,repeat_position:repeating?previous:''}]})));
     setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught([]);setDailyMaterialDetails(Object.fromEntries((materialDetails.data||[]).map(x=>[x.curriculum_item_id,{topic:x.topic||'',page_reference:x.page_reference||'',teacher_note:x.teacher_note||''}])));
     setDailyHistory(history.data||[]);
     setDailyLoading(false);
@@ -1139,12 +1141,16 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <p style={{fontSize:13,color:'#718075'}}>Catatan hanya untuk santri hadir. Riwayat bacaan terakhir ditampilkan sebagai acuan.</p>
           {dailyStudents.filter(s=>dailyAttendance[s.id]==='present').map((s,i)=>{const v=dailyReadings[s.id]||{};const hist=dailyHistory.find(h=>h.student_id===s.id);return <div key={s.id} style={{padding:'13px 0',borderBottom:'1px solid #e2e9e3'}}>
             <b>{i+1}. {s.full_name}</b><div style={{fontSize:12,color:'#718075',margin:'4px 0 10px'}}>Riwayat terakhir: {hist?.current_position||'Belum ada catatan sebelumnya'}</div>
+            {dailyLevel.includes('iqro')||dailyLevel.includes('iqra') ? <div style={{padding:11,borderRadius:10,marginBottom:10,background:v.repeat_required?'#fff2e9':'#f0f6f1',border:'1px solid '+(v.repeat_required?'#efc6a9':'#dce9de'),color:v.repeat_required?'#91451f':'#315f42'}}>
+              <b>{v.repeat_required?'⚠ MENGULANG MATERI':'Status pembelajaran Iqro’'}</b>
+              <div style={{fontSize:12,marginTop:4}}>{v.repeat_required?'Nilai pertemuan sebelumnya di bawah 70. Santri harus mengulang materi: '+(v.repeat_position||'posisi terakhir')+'. Jangan berikan materi baru sebelum memenuhi standar.':'Penilaian dilakukan setiap pertemuan. Nilai 70 ke atas: LANJUT; nilai di bawah 70: ULANGI.'}</div>
+            </div>:null}
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8}}>
-              <label><span style={labelStyle}>Posisi bacaan hari ini</span><input style={fieldStyle} value={v.current_position||''} placeholder="Jilid 2 hlm. 11 / Al-Baqarah ayat 5" onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,current_position:e.target.value}}))}/></label>
-              <label><span style={labelStyle}>Nilai (0–100)</span><input type="number" min="0" max="100" style={fieldStyle} value={v.score??''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,score:e.target.value}}))}/></label>
-              <label><span style={labelStyle}>Koreksian bacaan</span><input style={fieldStyle} value={v.correction_note||''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,correction_note:e.target.value}}))}/></label>
+              <label><span style={labelStyle}>Posisi bacaan / materi hari ini</span><input style={fieldStyle} value={v.current_position||''} placeholder="Jilid 2 halaman 11" onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,current_position:e.target.value}}))}/></label>
+              <label><span style={labelStyle}>Nilai (0–100)</span><input type="number" min="0" max="100" step="1" style={fieldStyle} value={v.score??''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,score:e.target.value}}))}/></label>
               <label><span style={labelStyle}>Catatan pengajar</span><input style={fieldStyle} value={v.teacher_note||''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,teacher_note:e.target.value}}))}/></label>
             </div>
+            {dailyLevel.includes('iqro')||dailyLevel.includes('iqra') ? (v.score!==''&&v.score!==null&&Number(v.score)>=0&&Number(v.score)<=100 ? <div style={{marginTop:8,padding:9,borderRadius:9,background:Number(v.score)>=70?'#edf6ef':'#fff0ed',color:Number(v.score)>=70?'#27613c':'#a13f32',fontWeight:800,fontSize:13}}>Predikat {iqroGradeFor(v.score)} · {iqroDecisionFor(v.score)}</div>:null) : <label style={{display:'block',marginTop:8}}><span style={labelStyle}>Koreksian bacaan</span><input style={fieldStyle} value={v.correction_note||''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,correction_note:e.target.value}}))}/></label>}
           </div>})}
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
