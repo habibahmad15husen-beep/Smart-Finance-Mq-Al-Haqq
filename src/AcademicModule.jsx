@@ -644,6 +644,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
   async function saveDailyMeeting(complete=false){
     if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dibatalkan karena izin tanpa penggantian dan tidak dapat disimpan sebagai pertemuan terlaksana.');return;}
+    const isIqroClass=dailyLevel.includes('iqro')||dailyLevel.includes('iqra');
+    if(isIqroClass){const missing=dailyStudents.filter(s=>dailyAttendance[s.id]==='present'&&(dailyReadings[s.id]?.score===''||dailyReadings[s.id]?.score===null||dailyReadings[s.id]?.score===undefined||!Number.isInteger(Number(dailyReadings[s.id]?.score))||Number(dailyReadings[s.id]?.score)<0||Number(dailyReadings[s.id]?.score)>100));if(missing.length){setError('Nilai pembelajaran Iqro’ wajib diisi 0–100 untuk setiap santri yang hadir: '+missing.map(s=>s.full_name).join(', '));return;}}
     setDailyLoading(true);setError('');setNotice('');
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
     const attendanceRows=dailyStudents.map(s=>({institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,status:dailyAttendance[s.id]||'present',recorded_by_user_id:uid}));
