@@ -175,7 +175,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_curriculum_items').select('*').eq('institution_id',institutionId).eq('active',true).order('sort_order').order('item_title'),
       supabase.from('academic_teachers').select('*').eq('institution_id',institutionId).order('full_name'),
       supabase.from('academic_attendance_summaries').select('student_id,meetings_total,meetings_present,meetings_excused,meetings_sick,meetings_absent,period_id').eq('institution_id',institutionId),
-      supabase.from('academic_meetings').select('id,class_id,meeting_date,status,teaching_mode,online_meeting_url,teacher_user_id,substitute_teacher_user_id,substitution_request_id').eq('institution_id',institutionId).order('meeting_date',{ascending:false}).limit(500),
+      supabase.from('academic_meetings').select('id,class_id,meeting_date,status,teaching_mode,online_meeting_url,teacher_user_id,substitute_teacher_user_id,substitution_request_id,session_outcome,last_taught_by_user_id,absence_request_id').eq('institution_id',institutionId).order('meeting_date',{ascending:false}).limit(500),
       supabase.from('academic_teacher_substitution_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100),
       supabase.from('academic_teacher_absence_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100)
     ]);
@@ -583,9 +583,15 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
     let meeting=existingMeeting;let meetingError=null;
-    if(!meeting){const uid=(await supabase.auth.getUser()).data.user?.id||null;const regularTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||uid;const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:regularTeacher}).select('*').single();meeting=created.data;meetingError=created.error;}
-    else if(meeting.period_id!==dailyPeriodId){const changed=await supabase.from('academic_meetings').update({period_id:dailyPeriodId}).eq('id',meeting.id).select('*').single();meeting=changed.data;meetingError=changed.error;}
+    const {data:absence}=await supabase.from('academic_teacher_absence_requests').select('id,requested_by,resolution,status').eq('institution_id',institutionId).eq('status','approved').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).eq('resolution','no_replacement').maybeSingle();
+    if(!meeting){const uid=(await supabase.auth.getUser()).data.user?.id||null;const regularTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||uid;const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:regularTeacher,...(absence?{absence_request_id:absence.id,session_outcome:'cancelled_no_replacement',status:'draft'}:{})}).select('*').single();meeting=created.data;meetingError=created.error;}
+    else {
+      const patch={...(meeting.period_id!==dailyPeriodId?{period_id:dailyPeriodId}:{})};
+      if(absence){patch.absence_request_id=absence.id;patch.session_outcome='cancelled_no_replacement';patch.status='draft';}
+      if(Object.keys(patch).length){const changed=await supabase.from('academic_meetings').update(patch).eq('id',meeting.id).select('*').single();meeting=changed.data;meetingError=changed.error;}
+    }
     if(meetingError){setError(meetingError.message);setDailyLoading(false);return;}
+    if(meeting.session_outcome==='cancelled_no_replacement'){setDailyMeeting(meeting);setError('Pertemuan ini tercatat tidak terlaksana karena guru izin. Tidak ada pengganti; perhitungan gaji pertemuan ini 0.');setDailyLoading(false);return;}
     const [att,reads,done,history,materialDetails]=await Promise.all([
       supabase.from('academic_attendance_records').select('*').eq('meeting_id',meeting.id),
       supabase.from('academic_reading_evaluations').select('*').eq('meeting_id',meeting.id),
@@ -604,7 +610,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setDailyLoading(false);
   }
   async function saveDailyMeeting(complete=false){
-    if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}
+    if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dibatalkan karena izin tanpa penggantian dan tidak dapat disimpan sebagai pertemuan terlaksana.');return;}
     setDailyLoading(true);setError('');setNotice('');
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
     const attendanceRows=dailyStudents.map(s=>({institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,status:dailyAttendance[s.id]||'present',recorded_by_user_id:uid}));
