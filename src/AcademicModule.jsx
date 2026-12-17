@@ -633,6 +633,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function openDailyMeeting(){
     if(!dailyClassId||!dailyPeriodId||!dailyDate){setError('Pilih kelompok kelas, periode, dan tanggal.');return;}
     setDailyLoading(true);setError('');setNotice('');
+    try {
     const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
     let meeting=existingMeeting;let meetingError=null;
@@ -661,6 +662,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught([]);setDailyMaterialDetails(Object.fromEntries((materialDetails.data||[]).map(x=>[x.curriculum_item_id,{topic:x.topic||'',page_reference:x.page_reference||'',teacher_note:x.teacher_note||''}])));
     setDailyHistory(history.data||[]);
     setDailyLoading(false);
+    } catch (err) {
+      console.error('Gagal membuka Pembelajaran Harian:', err);
+      setError(err?.message || 'Terjadi kesalahan saat memuat pertemuan. Silakan coba lagi.');
+    } finally {
+      setDailyLoading(false);
+    }
   }
   async function saveDailyMeeting(complete=false){
     if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dibatalkan karena izin tanpa penggantian dan tidak dapat disimpan sebagai pertemuan terlaksana.');return;}
