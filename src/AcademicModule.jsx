@@ -19,6 +19,7 @@ const menuActionStyle = { display:'block', width:'100%', textAlign:'left', borde
 
 export default function AcademicModule({ supabase, institutionId, institutionName, role = 'admin' }) {
   const [memberRole,setMemberRole]=useState(role);
+  const [currentUserId,setCurrentUserId]=useState('');
   const isTeacher = role === 'teacher' || memberRole === 'teacher';
   const [tab, setTab] = useState('dashboard');
   const [attendanceForm,setAttendanceForm]=useState({student_id:'',period_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0});
@@ -195,7 +196,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setAbsenceRequests(tasks[12].data || []);
   }
 
-  useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
+  useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
 
   async function submitRow(table, values, successText, reset) {
     setBusy(true); setError(''); setNotice('');
@@ -614,7 +615,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(pendingIds.length){const progressRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,curriculum_item_id,meeting_id:dailyMeeting.id,recorded_by_user_id:uid}));const {error:e}=await supabase.from('academic_class_material_progress').upsert(progressRows,{onConflict:'class_id,period_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const detailRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_id:dailyMeeting.id,recorded_by_user_id:uid,curriculum_item_id,...(dailyMaterialDetails[curriculum_item_id]||{})})).map(({topic,page_reference,teacher_note,...base})=>({...base,topic:topic||null,page_reference:page_reference||null,teacher_note:teacher_note||null}));
     if(detailRows.length){const {error:e}=await supabase.from('academic_meeting_material_details').upsert(detailRows,{onConflict:'meeting_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
-    const {error:me}=await supabase.from('academic_meetings').update({status:complete?'completed':'draft',last_taught_by_user_id:uid,teaching_mode:dailyTeachingMode,online_meeting_url:dailyTeachingMode==='online'?(dailyMeetingUrl.trim()||null):null,updated_at:new Date().toISOString()}).eq('id',dailyMeeting.id);
+    const {error:me}=await supabase.from('academic_meetings').update({status:complete?'completed':'draft',session_outcome:complete?'held':(dailyMeeting.session_outcome||'scheduled'),last_taught_by_user_id:uid,teaching_mode:dailyTeachingMode,online_meeting_url:dailyTeachingMode==='online'?(dailyMeetingUrl.trim()||null):null,updated_at:new Date().toISOString()}).eq('id',dailyMeeting.id);
     if(me){setError(me.message);setDailyLoading(false);return;}
     setNotice(complete?'Pertemuan berhasil disimpan dan ditandai selesai.':'Perubahan pertemuan berhasil disimpan.');
     await openDailyMeeting();setDailyLoading(false);
@@ -1049,9 +1050,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
               <label><span style={labelStyle}>Tanggal selesai *</span><input type="date" required min={absenceStartDate} style={fieldStyle} value={absenceEndDate} onChange={e=>setAbsenceEndDate(e.target.value)}/></label>
             </div>
             <div><span style={labelStyle}>Kelas yang ditinggalkan *</span><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:7,marginTop:7}}>
-              {classes.filter(x=>assignments.some(a=>a.class_id===x.id&&a.teacher_user_id===teachers.find(t=>t.user_id===t.user_id)?.user_id)).length===0
-                ? assignments.filter(a=>a.teacher_user_id).filter(a=>classes.some(c=>c.id===a.class_id)).map(a=>classes.find(c=>c.id===a.class_id)).filter((x,i,a)=>x&&a.findIndex(y=>y.id===x.id)===i).map(x=><label key={x.id} style={{display:'flex',gap:7,alignItems:'center',fontSize:13}}><input type="checkbox" checked={absenceClassIds.includes(x.id)} onChange={e=>setAbsenceClassIds(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.name} · {x.level}</label>)
-                : classes.filter(x=>assignments.some(a=>a.class_id===x.id)).map(x=><label key={x.id} style={{display:'flex',gap:7,alignItems:'center',fontSize:13}}><input type="checkbox" checked={absenceClassIds.includes(x.id)} onChange={e=>setAbsenceClassIds(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.name} · {x.level}</label>)}
+              {classes.filter(x=>assignments.some(a=>a.class_id===x.id&&a.teacher_user_id===currentUserId)).map(x=><label key={x.id} style={{display:'flex',gap:7,alignItems:'center',fontSize:13}}><input type="checkbox" checked={absenceClassIds.includes(x.id)} onChange={e=>setAbsenceClassIds(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.name} · {x.level}</label>)}
             </div></div>
             <label><span style={labelStyle}>Alasan izin *</span><textarea required rows={2} style={fieldStyle} value={absenceReason} onChange={e=>setAbsenceReason(e.target.value)} placeholder="Contoh: sakit"/></label>
             <button style={btn} disabled={busy}>Kirim Pengajuan Izin</button>
