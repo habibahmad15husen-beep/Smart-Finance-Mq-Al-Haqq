@@ -1623,13 +1623,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     {tab==='evaluations' && <div style={panel}>
       <h3 style={{marginTop:0}}>Rekap evaluasi dan rapor</h3>
       <div style={{padding:13,marginBottom:14,border:'1px solid #dce9df',borderRadius:13,background:'#f6faf6'}}>
-        <h4 style={{margin:'0 0 5px',color:'#28583d'}}>Cetak Rapor Iqro’ 6 Bulan</h4>
-        <p style={{fontSize:12,color:'#68796d',margin:'0 0 10px'}}>Pilih santri dan periode untuk membuat rapor lengkap. Rapor tetap dapat dicetak meskipun sebagian nilai ujian semester belum diisi.</p>
+        <h4 style={{margin:'0 0 5px',color:'#28583d'}}>Cetak Rapor Semester</h4>
+        <p style={{fontSize:12,color:'#68796d',margin:'0 0 10px'}}>Pilih santri Iqro’, Pra Quran, atau Qiroatul Quran. Nilai akhir ujian menunggu kelengkapan tiga hari dan rincian materi ditampilkan satu per satu.</p>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:9}}>
-          <label><span style={labelStyle}>Santri Iqro’</span><select style={fieldStyle} value={iqroReportStudentId} onChange={e=>setIqroReportStudentId(e.target.value)}><option value="">Pilih santri</option>{students.filter(s=>{const lv=String(classes.find(c=>c.id===s.class_id)?.level||s.level||'').toLowerCase();return lv.includes('iqro')||lv.includes('iqra');}).map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
+          <label><span style={labelStyle}>Santri</span><select style={fieldStyle} value={iqroReportStudentId} onChange={e=>setIqroReportStudentId(e.target.value)}><option value="">Pilih santri</option>{students.filter(s=>{const lv=String(classes.find(c=>c.id===s.class_id)?.level||s.level||'').toLowerCase().replace(/[^a-z]/g,'');return lv.includes('iqro')||lv.includes('iqra')||lv.includes('praquran')||lv.includes('praalquran')||lv.includes('qiroatulquran')||lv.includes('qiraatulquran');}).map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
           <label><span style={labelStyle}>Periode akademik</span><select style={fieldStyle} value={iqroReportPeriodId} onChange={e=>setIqroReportPeriodId(e.target.value)}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         </div>
-        <button type="button" style={{...btn,marginTop:10}} disabled={busy||!iqroReportStudentId||!iqroReportPeriodId} onClick={()=>{const s=students.find(x=>x.id===iqroReportStudentId);printIqroSemesterReport({student_id:iqroReportStudentId,period_id:iqroReportPeriodId,class_id:s?.class_id});}}>Cetak / Simpan Rapor Iqro’ PDF</button>
+        <button type="button" style={{...btn,marginTop:10}} disabled={busy||!iqroReportStudentId||!iqroReportPeriodId} onClick={()=>{const s=students.find(x=>x.id===iqroReportStudentId);printIqroSemesterReport({student_id:iqroReportStudentId,period_id:iqroReportPeriodId,class_id:s?.class_id});}}>Cetak / Simpan Rapor Semester PDF</button>
       </div>
       {!evaluations.length && <p style={{color:'#6d7d71'}}>Belum ada evaluasi yang tersimpan.</p>}
       {evaluations.map(item=><div key={item.id} style={{padding:'13px 0',borderBottom:'1px solid #e6ede7'}}>
