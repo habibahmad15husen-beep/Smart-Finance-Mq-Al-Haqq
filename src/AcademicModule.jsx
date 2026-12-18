@@ -96,6 +96,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [curriculumForm,setCurriculumForm]=useState({period_id:'',level:'Iqro',subject:'Doa & Adab',item_title:'',description:'',material_type:'regular',cycle_code:'A',record_mode:'class_progress'});
   const [bankCycle,setBankCycle]=useState('A');
   const [bankLevel,setBankLevel]=useState('Iqro');
+  const bankLevelAliases = bankLevel==='Pra-Qur’an' ? ['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'] : bankLevel==='Iqro' ? ['Iqro','Iqra'] : ['Iqro','Iqra','Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'];
+  const bankVisibleItems = curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.active!==false&&x.cycle_code===bankCycle&&bankLevelAliases.includes(x.level)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
   const [bankSubject,setBankSubject]=useState('Hafalan Surah Pendek');
   const [bankPeriodId,setBankPeriodId]=useState('');
   const [bankItemTitle,setBankItemTitle]=useState('');
@@ -224,7 +226,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const title=bankItemTitle.trim();
     if(!period){setError('Pilih folder periode akademik terlebih dahulu.');return;}
     if(!title){setError('Isi nama materi terlebih dahulu.');return;}
-    const same=curriculumItems.filter(x=>x.period_id===period.id&&x.level===bankLevel&&x.material_type==='regular'&&x.cycle_code===bankCycle);
+    if(bankLevel==='Pra Tahfizh'){setError('Pra Tahfizh merupakan kumpulan materi dan tidak menerima input materi baru.');return;}
+    const targetLevels=bankLevel==='Pra-Qur’an'?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:['Iqro','Iqra'];
+    const same=curriculumItems.filter(x=>x.period_id===period.id&&targetLevels.includes(x.level)&&x.material_type==='regular'&&x.cycle_code===bankCycle);
     if(same.some(x=>String(x.item_title||'').trim().toLocaleLowerCase('id')===title.toLocaleLowerCase('id'))){setError('Materi tersebut sudah ada pada folder periode dan jenjang ini.');return;}
     setBusy(true);setError('');setNotice('');
     const nextOrder=same.reduce((max,x)=>Math.max(max,Number(x.sort_order)||0),0)+1;
@@ -248,7 +252,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const title=bankEditForm.item_title.trim();
     const order=Number(bankEditForm.sort_order);
     if(!title||!Number.isInteger(order)||order<1){setError('Nama materi dan nomor urut yang valid wajib diisi.');return;}
-    const duplicate=curriculumItems.some(x=>x.id!==editingBankItem.id&&x.period_id===editingBankItem.period_id&&x.level===editingBankItem.level&&x.cycle_code===editingBankItem.cycle_code&&x.material_type==='regular'&&String(x.item_title||'').trim().toLocaleLowerCase('id')===title.toLocaleLowerCase('id'));
+    const sharedLevels=['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'];
+    const duplicate=curriculumItems.some(x=>x.id!==editingBankItem.id&&x.period_id===editingBankItem.period_id&&(sharedLevels.includes(editingBankItem.level)?sharedLevels.includes(x.level):x.level===editingBankItem.level)&&x.cycle_code===editingBankItem.cycle_code&&x.material_type==='regular'&&String(x.item_title||'').trim().toLocaleLowerCase('id')===title.toLocaleLowerCase('id'));
     if(duplicate){setError('Nama materi tersebut sudah ada di folder periode ini.');return;}
     setBusy(true);setError('');setNotice('');
     const {error:e}=await supabase.from('academic_curriculum_items').update({item_title:title,subject:bankEditForm.subject,sort_order:order,updated_at:new Date().toISOString()}).eq('id',editingBankItem.id).eq('institution_id',institutionId);
@@ -648,10 +653,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const dailyClass=classes.find(x=>x.id===dailyClassId);
   const dailyStudents=students.filter(x=>x.class_id===dailyClassId&&x.active!==false);
   const dailyLevel=String(dailyClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
-  const dailySubjects=(dailyLevel.includes('iqra')||dailyLevel.includes('iqro'))?['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek']:(dailyLevel.includes('praalquran')||dailyLevel.includes('praquran'))?["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:(dailyLevel.includes('qiraatulquran')||dailyLevel.includes('qiroatulquran'))?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
+  const isDailyIqro=dailyLevel.includes('iqra')||dailyLevel.includes('iqro');
+  const isDailyPraTahfizh=dailyLevel.includes('pratahfizh');
+  const isDailyQuranShared=dailyLevel.includes('praalquran')||dailyLevel.includes('praquran')||dailyLevel.includes('qiraatulquran')||dailyLevel.includes('qiroatulquran');
+  const dailySubjects=isDailyIqro?['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek']:isDailyPraTahfizh?['Bacaan Iqra',"Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:isDailyQuranShared?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
   const selectedDailyPeriod=periods.find(x=>x.id===dailyPeriodId);
-  const dailyCycle=(dailyLevel.includes('iqra')||dailyLevel.includes('iqro'))?selectedDailyPeriod?.cycle_iqro:selectedDailyPeriod?.cycle_quran;
-  const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&x.level===dailyClass?.level&&dailySubjects.includes(x.subject)&&(x.material_type!=='regular'||!x.cycle_code||x.cycle_code===dailyCycle)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
+  const dailyCycle=isDailyIqro?selectedDailyPeriod?.cycle_iqro:selectedDailyPeriod?.cycle_quran;
+  const dailySourceLevels=isDailyPraTahfizh?['Iqro','Iqra','Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:isDailyQuranShared?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:['Iqro','Iqra'];
+  const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&dailySourceLevels.includes(x.level)&&dailySubjects.includes(x.subject)&&(x.material_type!=='regular'||!x.cycle_code||isDailyPraTahfizh||x.cycle_code===dailyCycle)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
   async function openDailyMeeting(){
     if(!dailyClassId||!dailyPeriodId||!dailyDate){setError('Pilih kelompok kelas, periode, dan tanggal.');return;}
     setDailyLoading(true);setError('');setNotice('');
@@ -1107,24 +1116,25 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={panel}>
           <h3 style={{marginTop:0}}>Susunan Materi dalam Folder</h3>
           <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8,marginBottom:14}}>
-            {['A','B','C'].map(c=><button key={c} type="button" onClick={()=>{setBankCycle(c);setEditingBankItem(null);}} style={{...(bankCycle===c?btn:softBtn),padding:'13px 8px',fontSize:15}}>Periode {c}<small style={{display:'block',fontWeight:500,marginTop:3}}>{curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.cycle_code===c&&x.active!==false).length} materi</small></button>)}
+            {['A','B','C'].map(c=><button key={c} type="button" onClick={()=>{setBankCycle(c);setEditingBankItem(null);}} style={{...(bankCycle===c?btn:softBtn),padding:'13px 8px',fontSize:15}}>Periode {c}<small style={{display:'block',fontWeight:500,marginTop:3}}>{curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.cycle_code===c&&x.active!==false&&bankLevelAliases.includes(x.level)).length} materi</small></button>)}
           </div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10,marginBottom:14}}>
-            <label><span style={labelStyle}>Jenjang</span><select style={fieldStyle} value={bankLevel} onChange={e=>{setBankLevel(e.target.value);setEditingBankItem(null);}}>{LEVELS.slice(0,3).map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+            <label><span style={labelStyle}>Jenjang</span><select style={fieldStyle} value={bankLevel} onChange={e=>{setBankLevel(e.target.value);setEditingBankItem(null);}}>{[{value:'Iqro',label:'Iqra'},{value:'Pra-Qur’an',label:'Pra Quran & Qiroatul Quran'},{value:'Pra Tahfizh',label:'Pra Tahfizh (gabungan)'}].map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
             <label><span style={labelStyle}>Mata pelajaran</span><select style={fieldStyle} value={bankSubject} onChange={e=>setBankSubject(e.target.value)}>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Tauhid'].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
           </div>
-          <form onSubmit={saveBankMaterial} style={{display:'grid',gap:9}}>
+          {bankLevel!=='Pra Tahfizh'&&<form onSubmit={saveBankMaterial} style={{display:'grid',gap:9}}>
             <label><span style={labelStyle}>Nama materi berikutnya · Folder {periods.find(p=>p.id===bankPeriodId)?.name} · Siklus {bankCycle}</span><input required style={fieldStyle} value={bankItemTitle} onChange={e=>setBankItemTitle(e.target.value)} placeholder="Contoh: An-Nas ayat 1–3"/></label>
             <div style={{fontSize:12,color:'#718075'}}>Materi baru otomatis ditambahkan pada urutan terakhir untuk folder, siklus, dan jenjang yang dipilih.</div>
             <button style={{...btn,justifySelf:'start'}} disabled={busy||!bankItemTitle.trim()}>{busy?'Menyimpan...':'Tambah materi ke folder'}</button>
-          </form>
+          </form>}
+          {bankLevel==='Pra Tahfizh'&&<div style={{padding:11,background:'#f0f6f1',borderRadius:10,fontSize:12,color:'#315f42'}}>Materi Pra Tahfizh adalah gabungan seluruh materi Iqra dan Pra Quran/Qiroatul Quran. Daftar ini hanya untuk dilihat; perubahan dilakukan pada bank sumbernya.</div>}
         </div>
         <div style={panel}>
           <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-            <div><h3 style={{margin:'0 0 4px'}}>📂 ${periods.find(p=>p.id===bankPeriodId)?.name||'Folder periode'}</h3><p style={{fontSize:12,color:'#718075',margin:0}}>Siklus {bankCycle} · {bankLevel} · Urutan materi tersimpan</p></div>
-            <span style={{fontSize:12,color:'#607267'}}>{curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.cycle_code===bankCycle&&x.level===bankLevel&&x.material_type==='regular'&&x.active!==false).length} materi aktif</span>
+            <div><h3 style={{margin:'0 0 4px'}}>📂 ${periods.find(p=>p.id===bankPeriodId)?.name||'Folder periode'}</h3><p style={{fontSize:12,color:'#718075',margin:0}}>Siklus {bankCycle} · {bankLevel==='Pra-Qur’an'?'Pra Quran & Qiroatul Quran':bankLevel==='Pra Tahfizh'?'Gabungan Iqra + Pra Quran/Qiroatul Quran':'Iqra'} · Urutan materi tersimpan</p></div>
+            <span style={{fontSize:12,color:'#607267'}}>{bankVisibleItems.length} materi aktif</span>
           </div>
-          {curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.cycle_code===bankCycle&&x.level===bankLevel&&x.active!==false).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)).map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9'}}>
+          {bankVisibleItems.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9'}}>
             <div style={{display:'flex',gap:10,alignItems:'center'}}>
               <b style={{width:30,height:30,flexShrink:0,borderRadius:9,background:'#edf5ee',display:'grid',placeItems:'center',color:'#246b48'}}>{x.sort_order||i+1}</b>
               <div style={{flex:1,minWidth:0}}><b>{x.item_title}</b><div style={{fontSize:12,color:'#718075',marginTop:3}}>{x.subject}</div></div>
@@ -1142,7 +1152,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
               <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="submit" style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan perubahan'}</button><button type="button" style={softBtn} onClick={()=>setEditingBankItem(null)}>Batal</button></div>
             </form>}
           </div>)}
-          {!curriculumItems.some(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.cycle_code===bankCycle&&x.level===bankLevel&&x.active!==false)&&<p style={{fontSize:13,color:'#718075'}}>Folder ini belum memiliki materi untuk siklus dan jenjang yang dipilih.</p>}
+          {!bankVisibleItems.length&&<p style={{fontSize:13,color:'#718075'}}>Folder ini belum memiliki materi untuk siklus dan jenjang yang dipilih.</p>}
         </div>
       </>}
     </div>}
