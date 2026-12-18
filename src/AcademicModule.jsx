@@ -244,7 +244,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setClasses(tasks[1].data || []);
     setPeriods(tasks[2].data || []);
     if(!examClassId&&(tasks[1].data||[]).length)setExamClassId(tasks[1].data[0].id);
-    if(!examPeriodId){const activePeriod=(tasks[2].data||[]).find(p=>p.active===true)||(tasks[2].data||[])[0];if(activePeriod)setExamPeriodId(activePeriod.id);}
     setRubrics(tasks[3].data || []);
     setCriteria(tasks[4].data || []);
     setEvaluations(tasks[5].data || []);
@@ -259,7 +258,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setTeacherAccounts(tasks[13].data || []);
   }
 
-  useEffect(() => { if(examClassId&&examPeriodId){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,examPeriodId,institutionId]);
+  useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
   useEffect(()=>{if(!activePeriod?.id)return;setDailyPeriodId(activePeriod.id);setExamPeriodId(activePeriod.id);setAttendanceForm(old=>({...old,period_id:activePeriod.id}));setEvalForm(old=>({...old,period_id:activePeriod.id}));setIqroReportPeriodId(activePeriod.id);setDailyMeeting(null);setExamLoaded(false);setExamScheduleLoaded(false);setExamScores({});setExamStatuses({});setExamDates({'1':'','2':'','3':''});},[activePeriod?.id]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
 
@@ -672,16 +671,16 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if((period?.start_date&&dates.some(d=>d<period.start_date))||(period?.end_date&&dates.some(d=>d>period.end_date))){setError('Jadwal belum disimpan. Tanggal ujian harus berada dalam periode '+(period?.name||'yang dipilih')+' ('+(period?.start_date||'-')+' s.d. '+(period?.end_date||'-')+'). Periksa tanggal atau pilih periode yang sesuai.');return;}
     setBusy(true);setError('');setNotice('');
     const userId=(await supabase.auth.getUser()).data.user?.id||null;
-    const payload=targetClassIds.flatMap(class_id=>dates.map((exam_date,i)=>({institution_id:institutionId,class_id,period_id:examPeriodId,exam_day:i+1,exam_date,curriculum_item_ids:examMaterialItems.filter(item=>(plans[String(i+1)]||[]).includes(item.subject==='Doa & Adab'?'Doa Harian':item.subject)).map(item=>item.id),created_by:userId,updated_by:userId,updated_at:new Date().toISOString()})));
+    const payload=targetClassIds.flatMap(class_id=>dates.map((exam_date,i)=>({institution_id:institutionId,class_id,period_id:activePeriod.id,exam_day:i+1,exam_date,curriculum_item_ids:examMaterialItems.filter(item=>(plans[String(i+1)]||[]).includes(item.subject==='Doa & Adab'?'Doa Harian':item.subject)).map(item=>item.id),created_by:userId,updated_by:userId,updated_at:new Date().toISOString()})));
     const {error:e}=await supabase.from('academic_semester_exam_days').upsert(payload,{onConflict:'institution_id,class_id,period_id,exam_day'});
     if(e){setError('Jadwal ujian gagal disimpan: '+e.message);setBusy(false);return;}
     setExamSubjectPlans(plans);setNotice('Jadwal tanggal dan materi ujian berhasil diterapkan pada '+targetClassIds.length+' kelas.');await loadSemesterExamSchedule();setBusy(false);
   }
 
   async function loadSemesterExamRows(){
-    if(!examClassId||!examPeriodId){setError('Pilih kelas dan periode terlebih dahulu.');return;}
+    if(!examClassId||!activePeriod?.id){setError('Pilih kelas dan pastikan Admin telah mengaktifkan periode.');return;}
     setBusy(true);setError('');
-    const {data,error:e}=await supabase.from('academic_semester_exam_scores').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',examPeriodId);
+    const {data,error:e}=await supabase.from('academic_semester_exam_scores').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',activePeriod.id);
     if(e){setError('Data ujian semester gagal dimuat: '+e.message);setBusy(false);return;}
     const scoreMap={},statusMap={},makeupMap={},noteMap={};
     (data||[]).forEach(r=>{const k=r.student_id+':'+r.curriculum_item_id;scoreMap[k]=r.score===null?'':String(r.score);statusMap[k]=r.attendance_status;makeupMap[k]=r.attendance_status==='makeup_completed';noteMap[k]=r.teacher_note||'';});
@@ -689,11 +688,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   async function saveSemesterExamDay(){
-    if(!examClassId||!examPeriodId||!examDayItems.length){setError('Pilih kelas, periode, dan materi ujian hari ini.');return;}
+    if(!examClassId||!activePeriod?.id||!examDayItems.length){setError('Pilih kelas, pastikan periode aktif tersedia, dan pilih materi ujian hari ini.');return;}
     if(examSubjects.length>2){setError('Maksimal hanya 2 kelompok materi untuk setiap hari ujian.');return;}
     setBusy(true);setError('');setNotice('');
     const userId=(await supabase.auth.getUser()).data.user?.id||null;
-    const {data:existingRows,error:existingError}=await supabase.from('academic_semester_exam_scores').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',examPeriodId);
+    const {data:existingRows,error:existingError}=await supabase.from('academic_semester_exam_scores').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',activePeriod.id);
     if(existingError){setError('Riwayat nilai tidak dapat diperiksa: '+existingError.message);setBusy(false);return;}
     const payload=[];
     for(const student of examClassStudents){
@@ -707,7 +706,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         if(isMakeup&&score===null){setError('Nilai ujian susulan '+student.full_name+' untuk '+item.item_title+' belum diisi.');setBusy(false);return;}
         const previous=(existingRows||[]).find(r=>r.student_id===student.id&&r.curriculum_item_id===item.id);
         if(previous&&previous.exam_day&&Number(previous.exam_day)!==Number(examDay)){setError('Materi '+item.item_title+' untuk '+student.full_name+' sudah dijadwalkan pada Hari '+previous.exam_day+'. Periksa jadwal sebelumnya sebelum memindahkannya.');setBusy(false);return;}
-        payload.push({institution_id:institutionId,student_id:student.id,class_id:examClassId,period_id:examPeriodId,curriculum_item_id:item.id,subject:item.subject==='Doa & Adab'?'Doa Harian':item.subject,exam_day:Number(examDay),assessment_date:isMakeup?new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10):(examDates[String(examDay)]||new Date().toISOString().slice(0,10)),score,attendance_status:status,teacher_note:examNotes[key]||null,recorded_by:userId,updated_at:new Date().toISOString()});
+        payload.push({institution_id:institutionId,student_id:student.id,class_id:examClassId,period_id:activePeriod.id,curriculum_item_id:item.id,subject:item.subject==='Doa & Adab'?'Doa Harian':item.subject,exam_day:Number(examDay),assessment_date:isMakeup?new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10):(examDates[String(examDay)]||new Date().toISOString().slice(0,10)),score,attendance_status:status,teacher_note:examNotes[key]||null,recorded_by:userId,updated_at:new Date().toISOString()});
       }
     }
     const {error:e}=await supabase.from('academic_semester_exam_scores').upsert(payload,{onConflict:'institution_id,student_id,period_id,curriculum_item_id'});
@@ -1588,7 +1587,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{fontSize:12,color:'#6b7b70',marginTop:7}}>{isTeacher?'Guru mengikuti materi yang ditetapkan admin. Pilihan materi tidak dapat diubah.':'Materi hari ini: '+examSubjects.length+'/2 kelompok. Pilih maksimal 2 kelompok, lalu simpan seluruh jadwal 3 hari.'}</div>
       </div>}
       <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
-        <button type="button" style={btn} disabled={busy||!examClassId||!examPeriodId} onClick={loadSemesterExamRows}>{busy?'Memuat...':'Muat daftar santri & nilai'}</button>
+        <button type="button" style={btn} disabled={busy||!examClassId||!activePeriod?.id} onClick={loadSemesterExamRows}>{busy?'Memuat...':'Muat daftar santri & nilai'}</button>
       </div>
       {examLoaded&&<div style={{marginTop:16}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap',alignItems:'center'}}>
