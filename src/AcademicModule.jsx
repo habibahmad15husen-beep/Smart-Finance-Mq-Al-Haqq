@@ -239,6 +239,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setStudents([...(tasks[0].data || [])].sort((a,b)=>String(a.full_name||'').localeCompare(String(b.full_name||''),'id',{sensitivity:'base',numeric:true})));
     setClasses(tasks[1].data || []);
     setPeriods(tasks[2].data || []);
+    if(!examClassId&&(tasks[1].data||[]).length)setExamClassId(tasks[1].data[0].id);
+    if(!examPeriodId){const activePeriod=(tasks[2].data||[]).find(p=>p.active===true)||(tasks[2].data||[])[0];if(activePeriod)setExamPeriodId(activePeriod.id);}
     setRubrics(tasks[3].data || []);
     setCriteria(tasks[4].data || []);
     setEvaluations(tasks[5].data || []);
@@ -253,7 +255,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setTeacherAccounts(tasks[13].data || []);
   }
 
-  useEffect(() => { if(examClassId&&examPeriodId)loadSemesterExamSchedule(); }, [examClassId,examPeriodId,institutionId]);
+  useEffect(() => { if(examClassId&&examPeriodId){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,examPeriodId,institutionId]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
 
   async function submitRow(table, values, successText, reset) {
@@ -678,6 +680,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   async function saveSemesterExamDay(){
     if(!examClassId||!examPeriodId||!examDayItems.length){setError('Pilih kelas, periode, dan materi ujian hari ini.');return;}
+    if(examSubjects.length>2){setError('Maksimal hanya 2 kelompok materi untuk setiap hari ujian.');return;}
     setBusy(true);setError('');setNotice('');
     const userId=(await supabase.auth.getUser()).data.user?.id||null;
     const {data:existingRows,error:existingError}=await supabase.from('academic_semester_exam_scores').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',examPeriodId);
@@ -1555,12 +1558,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             const subjectItems=examMaterialItems.filter(x=>(x.subject==='Doa & Adab'?'Doa Harian':x.subject)===name);
             const usedOnOtherDay=subjectItems.some(item=>examSavedRows.some(row=>row.curriculum_item_id===item.id&&Number(row.exam_day)!==Number(examDay)));
             const locked=usedOnOtherDay;
-            return <label key={name} title={locked?'Materi kelompok ini sudah dijadwalkan pada hari ujian lain.':undefined} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,opacity:available&&!locked?1:.45}}>
-              <input type="checkbox" disabled={!available||locked} checked={examSubjects.includes(name)&&!locked} onChange={e=>setExamSubjects(old=>e.target.checked?[...old,name]:old.filter(x=>x!==name))}/>{name}{locked?' · sudah dijadwalkan':''}
+            const atLimit=examSubjects.length>=2&&!examSubjects.includes(name);
+            return <label key={name} title={locked?'Materi kelompok ini sudah dijadwalkan pada hari ujian lain.':atLimit?'Batas maksimal 2 kelompok materi per hari.':undefined} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,opacity:available&&!locked&&!atLimit?1:.45}}>
+              <input type="checkbox" disabled={!available||locked||atLimit} checked={examSubjects.includes(name)&&!locked} onChange={e=>setExamSubjects(old=>e.target.checked?(old.length<2?[...old,name]:old):old.filter(x=>x!==name))}/>{name}{locked?' · sudah dijadwalkan':atLimit?' · batas 2 materi':''}
             </label>;
           })}
         </div>
-        <div style={{fontSize:12,color:'#6b7b70',marginTop:7}}>Materi yang dipilih hari ini: {examDayItems.length} cabang materi. Pastikan lima kelompok dibagi ke Hari 1–3. Materi yang belum tersedia tidak akan diberi nilai otomatis.</div>
+        <div style={{fontSize:12,color:'#6b7b70',marginTop:7}}>Kelompok materi dipilih: {examSubjects.length}/2 (maksimal 2 kelompok per hari). Kelompok yang sudah dipakai pada hari lain akan terkunci. Materi yang belum tersedia tidak akan diberi nilai otomatis.</div>
       </div>}
       <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
         <button type="button" style={btn} disabled={busy||!examClassId||!examPeriodId} onClick={loadSemesterExamRows}>{busy?'Memuat...':'Muat daftar santri & nilai'}</button>
