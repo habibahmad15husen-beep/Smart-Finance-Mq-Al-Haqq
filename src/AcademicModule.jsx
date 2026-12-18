@@ -61,6 +61,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const emptyTeacherForm={full_name:'',birth_place:'',birth_date:'',gender:'',phone:'',email:'',address:'',status:'active',user_id:''};
   const [teacherForm,setTeacherForm]=useState(emptyTeacherForm);
   const [editingTeacher,setEditingTeacher]=useState(null);
+  const [teacherAccounts,setTeacherAccounts]=useState([]);
+  const [teacherAccountDialog,setTeacherAccountDialog]=useState(null);
+  const [teacherAccountForm,setTeacherAccountForm]=useState({username:'',password:''});
   const [editingClass,setEditingClass]=useState(null);
 
   const [dailyClassId,setDailyClassId]=useState('');
@@ -181,7 +184,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_attendance_summaries').select('student_id,meetings_total,meetings_present,meetings_excused,meetings_sick,meetings_absent,period_id').eq('institution_id',institutionId),
       supabase.from('academic_meetings').select('id,class_id,meeting_date,status,teaching_mode,online_meeting_url,teacher_user_id,substitute_teacher_user_id,substitution_request_id,session_outcome,last_taught_by_user_id,absence_request_id').eq('institution_id',institutionId).order('meeting_date',{ascending:false}).limit(500),
       supabase.from('academic_teacher_substitution_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100),
-      supabase.from('academic_teacher_absence_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100)
+      supabase.from('academic_teacher_absence_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100),
+      supabase.from('academic_teacher_accounts').select('id,teacher_id,username,user_id').eq('institution_id',institutionId)
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -198,6 +202,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setMeetings(tasks[10].data || []);
     setSubstitutionRequests(tasks[11].data || []);
     setAbsenceRequests(tasks[12].data || []);
+    setTeacherAccounts(tasks[13].data || []);
   }
 
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
@@ -272,6 +277,23 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(e)setError('Data pengajar gagal disimpan: '+e.message);
     else {setNotice(editingTeacher?'Data pengajar diperbarui.':'Pengajar berhasil ditambahkan.');setTeacherForm(emptyTeacherForm);setEditingTeacher(null);await loadAll();}
     setBusy(false);
+  }
+  async function submitTeacherAccount(event) {
+    event.preventDefault();
+    if (!teacherAccountDialog || busy) return;
+    const username=teacherAccountForm.username.trim().toLowerCase();
+    const password=teacherAccountForm.password;
+    if (!/^[a-z0-9._-]{3,24}$/.test(username)) { setError('Username harus 3–24 karakter, gunakan huruf kecil, angka, titik, _ atau -.'); return; }
+    if (password.length < 10) { setError('Password awal minimal 10 karakter.'); return; }
+    setBusy(true);setError('');setNotice('');
+    try {
+      const {data,error:invokeError}=await supabase.functions.invoke('academic-teacher-account',{body:{action:teacherAccountDialog.action,institution_id:institutionId,teacher_id:teacherAccountDialog.teacher.id,username,password}});
+      if(invokeError) throw invokeError;
+      if(data?.error) throw new Error(data.error);
+      setNotice((data.action==='created'?'Akun login berhasil dibuat untuk ':'Password akun berhasil direset untuk ')+data.teacher_name+'. Username: '+data.username+'. Berikan password awal secara pribadi kepada pengajar.');
+      setTeacherAccountDialog(null);setTeacherAccountForm({username:'',password:''});await loadAll();
+    } catch(e) { setError('Pengelolaan akun gagal: '+(e?.message||'Periksa koneksi dan hak akses admin.')); }
+    finally { setBusy(false); }
   }
   function setTeacherStatus(item,status) { setTeacherStatusDate(new Date().toISOString().slice(0,10));setTeacherStatusReason('');setTeacherStatusDialog({item,status}); }
   async function submitTeacherStatus(){
@@ -824,6 +846,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {teacherStatusDialog.status!=='active'&&<label style={{display:'block'}}><span style={labelStyle}>Catatan / alasan *</span><textarea rows={3} required style={{...fieldStyle,resize:'vertical'}} value={teacherStatusReason} onChange={e=>setTeacherStatusReason(e.target.value)} placeholder="Tuliskan alasan Off / Cuti"/></label>}
       {error&&<div role="alert" style={{marginTop:12,padding:10,borderRadius:9,background:'#fff1ef',color:'#a33b32',fontSize:12}}>{error}</div>}<div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:18}}><button type="button" style={softBtn} disabled={busy} onClick={()=>{setTeacherStatusDialog(null);setError('');}}>Batal</button><button type="button" style={{...btn,position:'relative',zIndex:2,pointerEvents:'auto'}} disabled={busy} onClick={submitTeacherStatus}>{busy?'Menyimpan...':'Simpan perubahan'}</button></div>
     </div></div>}
+    {teacherAccountDialog&&<div onClick={e=>e.stopPropagation()} style={{position:'fixed',inset:0,zIndex:2147483000,background:'rgba(20,48,34,.48)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}><form onSubmit={submitTeacherAccount} role='dialog' aria-modal='true' style={{...panel,width:'100%',maxWidth:430,borderRadius:18,padding:20,boxShadow:'0 16px 48px rgba(20,48,34,.22)'}}><div style={{fontSize:11,letterSpacing:1,color:'#a27d35',fontWeight:800}}>AKUN PENGAJAR MQKU</div><h3 style={{margin:'6px 0 4px',color:'#174c35'}}>{teacherAccountDialog.action==='create'?'Buat akun login':'Reset password akun'}</h3><p style={{fontSize:13,color:'#68796d',marginTop:0}}>{teacherAccountDialog.teacher.full_name}</p><label style={{display:'grid',gap:5,marginTop:12}}><span style={labelStyle}>Username *</span><input required minLength={3} maxLength={24} pattern='[a-z0-9._-]+' autoCapitalize='none' autoCorrect='off' style={{...fieldStyle,width:'100%',boxSizing:'border-box'}} value={teacherAccountForm.username} disabled={teacherAccountDialog.action==='reset'} onChange={e=>setTeacherAccountForm({...teacherAccountForm,username:e.target.value.toLowerCase()})} placeholder='contoh: abu.dzarr'/></label><label style={{display:'grid',gap:5,marginTop:12}}><span style={labelStyle}>Password awal / password baru *</span><input required type='password' minLength={10} autoComplete='new-password' style={{...fieldStyle,width:'100%',boxSizing:'border-box'}} value={teacherAccountForm.password} onChange={e=>setTeacherAccountForm({...teacherAccountForm,password:e.target.value})} placeholder='Minimal 10 karakter'/></label><p style={{fontSize:11,color:'#718075',lineHeight:1.5}}>Password hanya diproses oleh Supabase Auth. Jangan gunakan password yang sama dengan akun pribadi.</p><div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:16}}><button type='button' style={softBtn} disabled={busy} onClick={()=>setTeacherAccountDialog(null)}>Batal</button><button type='submit' style={btn} disabled={busy}>{busy?'Memproses...':teacherAccountDialog.action==='create'?'Buat akun':'Reset password'}</button></div></form></div>}
     {statusDialog&&<div onClick={e=>e.stopPropagation()} style={{position:'fixed',inset:0,zIndex:2147483000,background:'rgba(20,48,34,.42)',display:'flex',alignItems:'center',justifyContent:'center',padding:18,pointerEvents:'auto',isolation:'isolate'}}><div role="dialog" aria-modal="true" style={{...panel,position:'relative',zIndex:1,pointerEvents:'auto',width:'100%',maxWidth:430,borderRadius:18,boxShadow:'0 16px 48px rgba(20,48,34,.22)',padding:20}}><div style={{fontSize:11,letterSpacing:1,color:'#a27d35',fontWeight:800}}>AKADEMIK MQKU</div><h3 style={{margin:'5px 0 8px',color:'#174c35'}}>{statusDialog.active?'Off / Cuti Santri':'Aktifkan Kembali Santri'}</h3><p style={{fontSize:14,color:'#607267',marginTop:0}}>{statusDialog.full_name}</p>{statusDialog.active&&<label style={{display:'block',marginBottom:12}}><span style={labelStyle}>Catatan / alasan Off / Cuti *</span><textarea required rows={3} style={{...fieldStyle,resize:'vertical'}} value={statusReason} onChange={e=>setStatusReason(e.target.value)} placeholder="Tuliskan alasan Off / Cuti"/></label>}<label style={{display:'block'}}><span style={labelStyle}>Tanggal berlaku *</span><input required type="date" style={fieldStyle} value={statusDate} onChange={e=>setStatusDate(e.target.value)}/></label><div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:18}}><button type="button" style={softBtn} disabled={busy} onClick={()=>setStatusDialog(null)}>Batal</button><button type="button" style={btn} disabled={busy} onClick={submitStudentStatus}>{busy?'Menyimpan...':'Simpan perubahan'}</button></div></div></div>}
 {error && <div role="alert" style={{ ...panel, marginTop: 12, borderColor: '#edc9c5', color: '#a33b32' }}>{error}</div>}
     {notice && <div role="status" aria-live="polite" style={{position:'fixed',top:'max(16px, env(safe-area-inset-top))',left:16,right:16,zIndex:2147483001,maxWidth:560,margin:'0 auto',padding:'14px 18px',border:'1px solid #c7dfce',borderRadius:16,background:'#f4fbf5',color:'#205b3d',boxShadow:'0 10px 30px rgba(25,60,40,.18)',display:'flex',alignItems:'center',gap:10,fontWeight:700,fontSize:14}}><span style={{width:25,height:25,borderRadius:99,background:'#26724d',color:'#fff',display:'inline-flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>✓</span><span>{notice}</span><button type="button" aria-label="Tutup pemberitahuan" onClick={()=>setNotice('')} style={{marginLeft:'auto',border:0,background:'transparent',color:'#205b3d',fontSize:20,cursor:'pointer'}}>×</button></div>}
@@ -1032,6 +1055,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <div style={{minWidth:0,flex:1}}>
             <div style={{fontSize:14,fontWeight:800,color:'#244b36',lineHeight:1.35}}>{t.full_name}</div>
             <div style={{fontSize:11,color:'#68796d',marginTop:3,overflowWrap:'anywhere'}}>{t.phone||'Tanpa WhatsApp'}{t.email?' · '+t.email:''}</div>
+            <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:7}}><span style={{fontSize:11,color:teacherAccounts.some(a=>a.teacher_id===t.id)?'#247448':'#8a6b35',fontWeight:700}}>{teacherAccounts.some(a=>a.teacher_id===t.id)?'Akun: '+teacherAccounts.find(a=>a.teacher_id===t.id).username:'Belum memiliki akun login'}</span><button type='button' style={{...softBtn,padding:'5px 9px',fontSize:11}} disabled={busy||t.active===false} onClick={()=>{const account=teacherAccounts.find(a=>a.teacher_id===t.id);setTeacherAccountForm({username:account?.username||String(t.full_name||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\\.|\\.$/g,'').slice(0,24),password:''});setTeacherAccountDialog({teacher:t,action:account?'reset':'create'});setError('');}}>{teacherAccounts.some(a=>a.teacher_id===t.id)?'Reset password':'Buat akun login'}</button></div>
           </div>
           <div style={{position:'relative',flexShrink:0}}>
             <button type="button" style={{...softBtn,padding:'6px 10px',fontSize:11,display:'inline-flex',alignItems:'center',gap:5}} onClick={()=>setOpenTeacherMenu(openTeacherMenu===t.id?null:t.id)}>Kelola <span style={{fontSize:10}}>▾</span></button>
