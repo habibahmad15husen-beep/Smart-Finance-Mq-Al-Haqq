@@ -141,6 +141,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', gender: '', teacher_name: '' });
   const [periodForm, setPeriodForm] = useState({ name: '', start_date: '', end_date: '', cycle_iqro:'A', cycle_quran:'A' });
+  const [editingPeriod,setEditingPeriod]=useState(null);
   const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', iqra_jilid_start:'', iqra_jilid_end:'', iqra_start_date:'', iqra_end_date:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
   const [scores, setScores] = useState({});
   const [notes, setNotes] = useState({});
@@ -216,6 +217,48 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const { error: saveError } = await supabase.from(table).insert(payload);
     if (saveError) setError(saveError.message);
     else { setNotice(successText); reset?.(); await loadAll(); }
+    setBusy(false);
+  }
+
+  function startPeriodEdit(period) {
+    setEditingPeriod(period.id);
+    setPeriodForm({name:period.name||'',start_date:period.start_date||'',end_date:period.end_date||'',cycle_iqro:period.cycle_iqro||'A',cycle_quran:period.cycle_quran||'A'});
+    setError('');setNotice('');
+  }
+
+  async function savePeriod(event) {
+    event.preventDefault();
+    if(busy)return;
+    if(!periodForm.name.trim()){setError('Nama periode wajib diisi.');return;}
+    if(periodForm.end_date<=periodForm.start_date){setError('Tanggal selesai harus setelah tanggal mulai.');return;}
+    setBusy(true);setError('');setNotice('');
+    const {error:e}=await supabase.from('academic_periods').update({...periodForm,name:periodForm.name.trim()}).eq('id',editingPeriod).eq('institution_id',institutionId);
+    if(e)setError(e.message);
+    else{setNotice('Periode berhasil diperbarui.');setEditingPeriod(null);setPeriodForm({name:'',start_date:'',end_date:'',cycle_iqro:'A',cycle_quran:'A'});await loadAll();}
+    setBusy(false);
+  }
+
+  async function togglePeriodActive(period) {
+    if(busy)return;
+    setBusy(true);setError('');setNotice('');
+    const {error:e}=await supabase.from('academic_periods').update({active:period.active===false}).eq('id',period.id).eq('institution_id',institutionId);
+    if(e)setError(e.message);
+    else{setNotice(period.active===false?'Periode berhasil diaktifkan.':'Periode berhasil dinonaktifkan.');await loadAll();}
+    setBusy(false);
+  }
+
+  async function deletePeriod(period) {
+    if(busy)return;
+    const tables=['academic_evaluations','academic_meetings','academic_attendance_summaries','academic_teacher_substitution_requests','academic_curriculum_items','academic_class_material_progress','academic_meeting_material_details'];
+    setBusy(true);setError('');setNotice('');
+    for(const table of tables){
+      const {count,error:e}=await supabase.from(table).select('id',{count:'exact',head:true}).eq('institution_id',institutionId).eq('period_id',period.id);
+      if(e){setError('Tidak dapat memeriksa keterkaitan data periode: '+e.message);setBusy(false);return;}
+      if((count||0)>0){setError('Periode tidak dapat dihapus karena masih memiliki data terkait ('+table+'). Nonaktifkan periode ini agar riwayat tetap aman.');setBusy(false);return;}
+    }
+    const {error:e}=await supabase.from('academic_periods').delete().eq('id',period.id).eq('institution_id',institutionId);
+    if(e)setError(e.message);
+    else{setNotice('Periode berhasil dihapus.');if(editingPeriod===period.id){setEditingPeriod(null);setPeriodForm({name:'',start_date:'',end_date:'',cycle_iqro:'A',cycle_quran:'A'});}await loadAll();}
     setBusy(false);
   }
 
@@ -1093,15 +1136,23 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     </div>}
     {tab==='periods' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Periode penilaian</h3>
-      <form onSubmit={e=>{e.preventDefault();if(periodForm.end_date<=periodForm.start_date){setError('Tanggal selesai harus setelah tanggal mulai.');return;}submitRow('academic_periods',{...periodForm,active:true},'Periode berhasil dibuat.',()=>setPeriodForm({name:'',start_date:'',end_date:'',cycle_iqro:'A',cycle_quran:'A'}));}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+      <form onSubmit={e=>editingPeriod?savePeriod(e):(e.preventDefault(),periodForm.end_date<=periodForm.start_date?setError('Tanggal selesai harus setelah tanggal mulai.'):submitRow('academic_periods',{...periodForm,name:periodForm.name.trim(),active:true},'Periode berhasil dibuat.',()=>setPeriodForm({name:'',start_date:'',end_date:'',cycle_iqro:'A',cycle_quran:'A'})))} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Nama periode *</span><input style={fieldStyle} required value={periodForm.name} onChange={e=>setPeriodForm({...periodForm,name:e.target.value})} placeholder="Januari–Juni 2027"/></label>
         <label><span style={labelStyle}>Tanggal mulai *</span><input style={fieldStyle} type="date" required value={periodForm.start_date} onChange={e=>setPeriodForm({...periodForm,start_date:e.target.value})}/></label>
         <label><span style={labelStyle}>Tanggal selesai *</span><input style={fieldStyle} type="date" required value={periodForm.end_date} onChange={e=>setPeriodForm({...periodForm,end_date:e.target.value})}/></label>
         <label><span style={labelStyle}>Siklus Iqro *</span><select style={fieldStyle} value={periodForm.cycle_iqro} onChange={e=>setPeriodForm({...periodForm,cycle_iqro:e.target.value})}>{['A','B','C'].map(x=><option key={x} value={x}>Siklus {x}</option>)}</select></label>
         <label><span style={labelStyle}>Siklus Pra Quran & Qiroatul Quran *</span><select style={fieldStyle} value={periodForm.cycle_quran} onChange={e=>setPeriodForm({...periodForm,cycle_quran:e.target.value})}>{['A','B','C'].map(x=><option key={x} value={x}>Siklus {x}</option>)}</select></label>
-        <button style={{...btn,alignSelf:'end'}} disabled={busy}>Buat periode</button>
+        <div style={{display:'flex',gap:8,alignItems:'end',flexWrap:'wrap'}}><button style={btn} disabled={busy}>{editingPeriod?'Simpan perubahan':'Buat periode'}</button>{editingPeriod&&<button type="button" style={softBtn} disabled={busy} onClick={()=>{setEditingPeriod(null);setPeriodForm({name:'',start_date:'',end_date:'',cycle_iqro:'A',cycle_quran:'A'});}}>Batal edit</button>}</div>
       </form>
-      {periods.map(p=><div key={p.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9'}}><b>{p.name}</b><div style={{fontSize:12,color:'#68796d'}}>{p.start_date} s.d. {p.end_date} {p.active?'· Aktif':''}</div></div>)}
+      {periods.map(p=><div key={p.id} style={{padding:'13px 0',borderBottom:'1px solid #e8eee9'}}>
+        <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',flexWrap:'wrap'}}><b>{p.name}</b><span style={{fontSize:11,fontWeight:800,color:p.active===false?'#9a6a22':'#247448'}}>{p.active===false?'Nonaktif':'Aktif'}</span></div>
+        <div style={{fontSize:12,color:'#68796d',marginTop:3}}>{p.start_date} s.d. {p.end_date} · Siklus Iqra {p.cycle_iqro||'A'} · Siklus Quran {p.cycle_quran||'A'}</div>
+        <div style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:9}}>
+          <button type="button" style={softBtn} disabled={busy} onClick={()=>startPeriodEdit(p)}>Edit</button>
+          <button type="button" style={softBtn} disabled={busy} onClick={()=>togglePeriodActive(p)}>{p.active===false?'Aktifkan':'Nonaktifkan'}</button>
+          <button type="button" style={{...softBtn,background:'#fff1ef',color:'#a33d32',border:'1px solid #f0d1cc'}} disabled={busy} onClick={()=>{if(window.confirm('Hapus periode "'+p.name+'"? Periode hanya dapat dihapus jika belum memiliki data terkait.'))deletePeriod(p);}}>Hapus</button>
+        </div>
+      </div>)}
     </div>}
 
     {tab==='curriculum' && !isTeacher && <div style={{display:'grid',gap:14}}>
