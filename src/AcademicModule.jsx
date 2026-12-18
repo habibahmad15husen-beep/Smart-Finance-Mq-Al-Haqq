@@ -309,8 +309,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const duplicate=curriculumItems.some(x=>x.parent_item_id===parent.id&&x.active!==false&&String(x.item_title||'').trim().toLocaleLowerCase('id')===title.toLocaleLowerCase('id'));
     if(duplicate){setError('Pecahan materi tersebut sudah ada pada materi induk ini.');return;}
     setBusy(true);setError('');setNotice('');
+    let parentError=null;
+    if(parent.material_role!=='assessment_group'){
+      const promoted=await supabase.from('academic_curriculum_items').update({material_role:'assessment_group'}).eq('id',parent.id);
+      parentError=promoted.error;
+    }
+    if(parentError){setError('Materi induk gagal disiapkan: '+parentError.message);setBusy(false);return;}
     const {error:e}=await supabase.from('academic_curriculum_items').insert({institution_id:institutionId,period_id:parent.period_id,level:parent.level,subject:parent.subject,item_title:title,description:null,material_type:'regular',cycle_code:parent.cycle_code,material_role:'lesson_fragment',parent_item_id:parent.id,meeting_number:meeting,record_mode:'class_progress',sort_order:bankFragmentsFor(parent.id).length+1,active:true});
-    if(e)setError('Pecahan materi gagal disimpan: '+e.message); else{setNotice('Pecahan materi tersimpan. Nomor pertemuan bebas dan tidak harus berurutan.');setFragmentTitle('');setFragmentMeeting('');setFragmentParentId('');await loadAll();}
+    if(e)setError('Pecahan materi gagal disimpan: '+e.message); else{setNotice('Pecahan materi tersimpan. Materi sebelumnya otomatis dijadikan materi induk. Nomor pertemuan bebas dan tidak harus berurutan.');setFragmentTitle('');setFragmentMeeting('');setFragmentParentId('');await loadAll();}
     setBusy(false);
   }
   function startEditBankItem(item){
@@ -1220,7 +1226,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={panel}>
           <h3 style={{marginTop:0}}>Susunan Materi dalam Folder</h3>
           <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8,marginBottom:14}}>
-            {bankLevel!=='Pra Tahfizh'&&['A','B','C'].map(c=><button key={c} type="button" onClick={()=>{setBankCycle(c);setEditingBankItem(null);}} style={{...(bankCycle===c?btn:softBtn),padding:'13px 8px',fontSize:15}}>Periode {c}<small style={{display:'block',fontWeight:500,marginTop:3}}>{curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.cycle_code===c&&x.active!==false&&bankLevelAliases.includes(x.level)).length} materi</small></button>)}
+            {bankLevel!=='Pra Tahfizh'&&['A','B','C'].map(c=><button key={c} type="button" onClick={()=>{setBankCycle(c);setEditingBankItem(null);}} style={{...(bankCycle===c?btn:softBtn),padding:'13px 8px',fontSize:15}}>Periode {c}<small style={{display:'block',fontWeight:500,marginTop:3}}>{curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.material_role!=='lesson_fragment'&&x.cycle_code===c&&x.active!==false&&bankLevelAliases.includes(x.level)).length} materi</small></button>)}
           </div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10,marginBottom:14}}>
             <label><span style={labelStyle}>Jenjang</span><select style={fieldStyle} value={bankLevel} onChange={e=>{setBankLevel(e.target.value);setEditingBankItem(null);}}>{[{value:'Iqro',label:'Iqra'},{value:'Pra-Qur’an',label:'Pra Quran & Qiroatul Quran'},{value:'Pra Tahfizh',label:'Pra Tahfizh (gabungan)'}].map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
@@ -1255,7 +1261,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
               </div>
               <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="submit" style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan perubahan'}</button><button type="button" style={softBtn} onClick={()=>setEditingBankItem(null)}>Batal</button></div>
             </form>}
-            {x.material_role==='assessment_group'&&<div style={{margin:'10px 0 0 40px',padding:10,borderRadius:10,background:'#f7faf7'}}>
+            {x.material_role!=='lesson_fragment'&&<div style={{margin:'10px 0 0 40px',padding:10,borderRadius:10,background:'#f7faf7'}}>
               <b style={{fontSize:12,color:'#315f42'}}>PECAHAN MATERI PERTEMUAN</b>
               {bankFragmentsFor(x.id).map(fragment=><div key={fragment.id} style={{padding:'6px 0',fontSize:12,borderBottom:'1px solid #e5eee6'}}>{fragment.item_title}{fragment.meeting_number?' · Pertemuan '+fragment.meeting_number:' · Nomor pertemuan belum ditentukan'}</div>)}
               {fragmentParentId===x.id?<form onSubmit={e=>saveBankFragment(e,x)} style={{display:'grid',gap:8,marginTop:9}}>
