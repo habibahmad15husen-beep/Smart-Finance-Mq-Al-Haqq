@@ -843,7 +843,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const {data,error:e}=await supabase.from('academic_reading_evaluations').select('id,score,current_position,previous_position,teacher_note,created_at,academic_meetings(meeting_date)').eq('institution_id',institutionId).eq('student_id',item.student_id).eq('subject',readingSubject).order('created_at',{ascending:true});
     const {data:classMeetings,error:attendanceMeetingError}=await supabase.from('academic_meetings').select('id,session_outcome').eq('institution_id',institutionId).eq('class_id',student.class_id).eq('period_id',item.period_id).gte('meeting_date',period.start_date).lte('meeting_date',period.end_date);
     if(attendanceMeetingError){setBusy(false);setError('Jadwal pertemuan untuk rekap kehadiran gagal dimuat: '+attendanceMeetingError.message);return;}
-    const eligibleMeetings=(classMeetings||[]).filter(m=>m.session_outcome!=='cancelled_no_replacement');
+    const eligibleMeetings=(classMeetings||[]).filter(m=>m.status==='completed'&&m.session_outcome==='held');
     const meetingIds=eligibleMeetings.map(m=>m.id);
     const {data:attendanceRows,error:attendanceRowsError}=meetingIds.length?await supabase.from('academic_attendance_records').select('meeting_id,status').eq('institution_id',institutionId).eq('student_id',item.student_id).in('meeting_id',meetingIds):{data:[],error:null};
     if(attendanceRowsError){setBusy(false);setError('Rekap kehadiran santri gagal dimuat: '+attendanceRowsError.message);return;}
