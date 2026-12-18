@@ -1206,7 +1206,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           </div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10,marginBottom:14}}>
             <label><span style={labelStyle}>Jenjang</span><select style={fieldStyle} value={bankLevel} onChange={e=>{setBankLevel(e.target.value);setEditingBankItem(null);}}>{[{value:'Iqro',label:'Iqra'},{value:'Pra-Qur’an',label:'Pra Quran & Qiroatul Quran'},{value:'Pra Tahfizh',label:'Pra Tahfizh (gabungan)'}].map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
-            <label><span style={labelStyle}>Mata pelajaran</span><select style={fieldStyle} value={bankSubject} onChange={e=>setBankSubject(e.target.value)}>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Tauhid'].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+            <label><span style={labelStyle}>Mata pelajaran</span><select style={fieldStyle} value={bankSubject} onChange={e=>setBankSubject(e.target.value)}>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Tauhid','Kisah Islami'].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
           </div>
           {bankLevel!=='Pra Tahfizh'&&<form onSubmit={saveBankMaterial} style={{display:'grid',gap:9}}>
             <label><span style={labelStyle}>Nama materi berikutnya · Folder {periods.find(p=>p.id===bankPeriodId)?.name} · Siklus {bankCycle}</span><input required style={fieldStyle} value={bankItemTitle} onChange={e=>setBankItemTitle(e.target.value)} placeholder="Contoh: An-Nas ayat 1–3"/></label>
@@ -1232,7 +1232,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             {editingBankItem?.id===x.id&&<form onSubmit={updateBankItem} style={{display:'grid',gap:9,marginTop:12,padding:12,borderRadius:10,background:'#f5f8f5'}}>
               <label><span style={labelStyle}>Nama materi</span><input required style={fieldStyle} value={bankEditForm.item_title} onChange={e=>setBankEditForm(v=>({...v,item_title:e.target.value}))}/></label>
               <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 100px',gap:8}}>
-                <label><span style={labelStyle}>Mata pelajaran</span><select style={fieldStyle} value={bankEditForm.subject} onChange={e=>setBankEditForm(v=>({...v,subject:e.target.value}))}>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Tauhid'].map(v=><option key={v}>{v}</option>)}</select></label>
+                <label><span style={labelStyle}>Mata pelajaran</span><select style={fieldStyle} value={bankEditForm.subject} onChange={e=>setBankEditForm(v=>({...v,subject:e.target.value}))}>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Tauhid','Kisah Islami'].map(v=><option key={v}>{v}</option>)}</select></label>
                 <label><span style={labelStyle}>Urutan</span><input type="number" min="1" step="1" required style={fieldStyle} value={bankEditForm.sort_order} onChange={e=>setBankEditForm(v=>({...v,sort_order:e.target.value}))}/></label>
               </div>
               <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="submit" style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan perubahan'}</button><button type="button" style={softBtn} onClick={()=>setEditingBankItem(null)}>Batal</button></div>
