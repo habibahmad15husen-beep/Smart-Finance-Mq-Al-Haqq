@@ -50,9 +50,13 @@ export default function AcademicPortal() {
   }, []);
 
   async function login(e) {
-    e.preventDefault(); setBusy(true); setError('');
-    const {error: loginError} = await supabase.auth.signInWithPassword({email,password});
-    if (loginError) setError(loginError.message);
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const identifier = email.trim().toLowerCase();
+    const authEmail = identifier.includes('@') ? identifier : `${identifier}@teachers.mqku.internal`;
+    const {error: loginError} = await supabase.auth.signInWithPassword({email: authEmail,password});
+    if (loginError) setError('Username/email atau password tidak sesuai.');
     setBusy(false);
   }
 
@@ -68,8 +72,8 @@ export default function AcademicPortal() {
       <div style={{fontSize:12,letterSpacing:2,color:'#a27d35',fontWeight:800}}>MARKAZ QURAN KHAIRU UMMAH</div>
       <h1 style={{margin:'10px 0',color:'#15583d'}}>Akademik MQKU</h1>
       <p style={{color:'#68796d'}}>Portal khusus Admin dan Guru. Tidak menyediakan akses keuangan.</p>
-      <label style={styles.label}>Email akun</label>
-      <input style={styles.input} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/>
+      <label style={styles.label}>Username guru atau email admin</label>
+      <input style={styles.input} type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" required value={email} onChange={e=>setEmail(e.target.value)}/>
       <label style={styles.label}>Password</label>
       <input style={styles.input} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/>
       {error && <p role="alert" style={{color:'#a33b32',fontSize:13}}>{error}</p>}
