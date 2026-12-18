@@ -157,7 +157,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const selectedClass=classes.find(x=>x.id===selectedStudent?.class_id);
   const levelKey=String(selectedClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
   const subjectMap={
-    iqra:['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek'],
+    iqra:['Fiqih','Doa & Adab','Hafalan Surah Pendek','Kisah Islami'],
     praalquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab'],
     qiraatulquran:["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']
   };
@@ -699,7 +699,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const isDailyIqro=dailyLevel.includes('iqra')||dailyLevel.includes('iqro');
   const isDailyPraTahfizh=dailyLevel.includes('pratahfizh');
   const isDailyQuranShared=dailyLevel.includes('praalquran')||dailyLevel.includes('praquran')||dailyLevel.includes('qiraatulquran')||dailyLevel.includes('qiroatulquran');
-  const dailySubjects=isDailyIqro?['Bacaan Iqra','Tauhid','Doa & Adab','Hafalan Surah Pendek']:isDailyPraTahfizh?['Bacaan Iqra',"Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:isDailyQuranShared?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
+  const dailySubjects=isDailyIqro?[]:isDailyPraTahfizh?['Bacaan Iqra',"Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:isDailyQuranShared?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
   const selectedDailyPeriod=periods.find(x=>x.id===dailyPeriodId);
   const dailyCycle=isDailyIqro?selectedDailyPeriod?.cycle_iqro:selectedDailyPeriod?.cycle_quran;
   const dailySourceLevels=isDailyPraTahfizh?['Iqro','Iqra','Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:isDailyQuranShared?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:['Iqro','Iqra'];
@@ -751,7 +751,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
     const attendanceRows=dailyStudents.map(s=>({institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,status:dailyAttendance[s.id]||'present',recorded_by_user_id:uid}));
     if(attendanceRows.length){const {error:e}=await supabase.from('academic_attendance_records').upsert(attendanceRows,{onConflict:'meeting_id,student_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
-    const readingRows=dailyStudents.filter(s=>dailyAttendance[s.id]==='present').map(s=>{const v=dailyReadings[s.id]||{};return {institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,recorded_by_user_id:uid,subject:(String(dailyClass?.level||'').toLowerCase().includes('iqro')||String(dailyClass?.level||'').toLowerCase().includes('iqra'))?'Bacaan Iqra':"Bacaan Al-Qur'an",previous_position:v.previous_position||null,current_position:v.current_position||null,score:v.score===''||v.score===null||v.score===undefined?null:Number(v.score),correction_note:v.correction_note||null,teacher_note:v.teacher_note||null};});
+    const readingRows=dailyStudents.filter(s=>dailyAttendance[s.id]==='present').map(s=>{const v=dailyReadings[s.id]||{};return {institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,recorded_by_user_id:uid,subject:(String(dailyClass?.level||'').toLowerCase().includes('iqro')||String(dailyClass?.level||'').toLowerCase().includes('iqra'))?'Bacaan Iqra':"Bacaan Al-Qur'an",previous_position:v.previous_position||null,current_position:v.repeat_required?(v.repeat_position||v.previous_position||v.current_position||null):(v.current_position||null),score:v.score===''||v.score===null||v.score===undefined?null:Number(v.score),correction_note:v.correction_note||null,teacher_note:v.teacher_note||null};});
     if(readingRows.length){const {error:e}=await supabase.from('academic_reading_evaluations').upsert(readingRows,{onConflict:'meeting_id,student_id,subject'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const pendingIds=dailyTaught.filter(id=>!dailyDone.includes(id));
     if(pendingIds.length){const progressRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,curriculum_item_id,meeting_id:dailyMeeting.id,recorded_by_user_id:uid}));const {error:e}=await supabase.from('academic_class_material_progress').upsert(progressRows,{onConflict:'class_id,period_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
@@ -1266,7 +1266,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
               <div style={{fontSize:12,marginTop:4}}>{v.repeat_required?'Nilai pertemuan sebelumnya di bawah 70. Santri harus mengulang materi: '+(v.repeat_position||'posisi terakhir')+'. Jangan berikan materi baru sebelum memenuhi standar.':'Penilaian dilakukan setiap pertemuan. Nilai 70 ke atas: LANJUT; nilai di bawah 70: ULANGI.'}</div>
             </div>:null}
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8}}>
-              <label><span style={labelStyle}>Posisi bacaan / materi hari ini</span><input style={fieldStyle} value={v.current_position||''} placeholder="Jilid 2 halaman 11" onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,current_position:e.target.value}}))}/></label>
+              <label><span style={labelStyle}>Posisi bacaan / materi hari ini</span><input style={fieldStyle} value={v.current_position||''} placeholder="Jilid 2 halaman 11" disabled={!!v.repeat_required} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,current_position:e.target.value}}))}/></label>
               <label><span style={labelStyle}>Nilai (0–100)</span><input type="number" min="0" max="100" step="1" style={fieldStyle} value={v.score??''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,score:e.target.value}}))}/></label>
               <label><span style={labelStyle}>Catatan pengajar</span><input style={fieldStyle} value={v.teacher_note||''} onChange={e=>setDailyReadings(old=>({...old,[s.id]:{...v,teacher_note:e.target.value}}))}/></label>
             </div>
