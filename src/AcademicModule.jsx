@@ -106,10 +106,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [bankSubject,setBankSubject]=useState('Hafalan Surah Pendek');
   const [bankPeriodId,setBankPeriodId]=useState('');
   const bankLevelAliases = bankLevel==='Pra-Qur’an' ? ['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'] : bankLevel==='Iqro' ? ['Iqro','Iqra'] : ['Iqro','Iqra','Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'];
-  const bankVisibleItems = curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.active!==false&&(bankLevel==='Pra Tahfizh'||x.cycle_code===bankCycle)&&bankLevelAliases.includes(x.level)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
+  const bankVisibleItems = curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.active!==false&&x.material_role!=='lesson_fragment'&&(bankLevel==='Pra Tahfizh'||x.cycle_code===bankCycle)&&bankLevelAliases.includes(x.level)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
+  const bankFragmentsFor = parentId => curriculumItems.filter(x=>x.parent_item_id===parentId&&x.material_role==='lesson_fragment'&&x.active!==false).sort((a,b)=>Number(a.meeting_number||9999)-Number(b.meeting_number||9999));
   const [bankItemTitle,setBankItemTitle]=useState('');
   const [editingBankItem,setEditingBankItem]=useState(null);
   const [bankEditForm,setBankEditForm]=useState({item_title:'',subject:'',sort_order:1});
+  const [fragmentParentId,setFragmentParentId]=useState('');
+  const [fragmentTitle,setFragmentTitle]=useState('');
+  const [fragmentMeeting,setFragmentMeeting]=useState('');
   const [teacherUserId, setTeacherUserId] = useState('');
   const [assignmentClassId, setAssignmentClassId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -290,11 +294,23 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const nextOrder=same.reduce((max,x)=>Math.max(max,Number(x.sort_order)||0),0)+1;
     const {error:e}=await supabase.from('academic_curriculum_items').insert({
       institution_id:institutionId,period_id:period.id,level:bankLevel,subject:bankSubject,
-      item_title:title,description:null,material_type:'regular',cycle_code:bankCycle,
+      item_title:title,description:null,material_type:'regular',cycle_code:bankCycle,material_role:'assessment_group',parent_item_id:null,meeting_number:null,
       record_mode:'class_progress',sort_order:nextOrder,active:true
     });
     if(e)setError('Materi gagal disimpan: '+e.message);
     else{setNotice('Materi berhasil ditambahkan pada folder '+period.name+' · urutan '+nextOrder+'.');setBankItemTitle('');await loadAll();}
+    setBusy(false);
+  }
+  async function saveBankFragment(event,parent){
+    event.preventDefault(); if(busy)return;
+    const title=fragmentTitle.trim(), meeting=fragmentMeeting===''?null:Number(fragmentMeeting);
+    if(!title){setError('Isi nama pecahan materi terlebih dahulu.');return;}
+    if(fragmentMeeting!==''&&(!Number.isInteger(meeting)||meeting<1)){setError('Nomor pertemuan harus berupa bilangan bulat positif.');return;}
+    const duplicate=curriculumItems.some(x=>x.parent_item_id===parent.id&&x.active!==false&&String(x.item_title||'').trim().toLocaleLowerCase('id')===title.toLocaleLowerCase('id'));
+    if(duplicate){setError('Pecahan materi tersebut sudah ada pada materi induk ini.');return;}
+    setBusy(true);setError('');setNotice('');
+    const {error:e}=await supabase.from('academic_curriculum_items').insert({institution_id:institutionId,period_id:parent.period_id,level:parent.level,subject:parent.subject,item_title:title,description:null,material_type:'regular',cycle_code:parent.cycle_code,material_role:'lesson_fragment',parent_item_id:parent.id,meeting_number:meeting,record_mode:'class_progress',sort_order:bankFragmentsFor(parent.id).length+1,active:true});
+    if(e)setError('Pecahan materi gagal disimpan: '+e.message); else{setNotice('Pecahan materi tersimpan. Nomor pertemuan bebas dan tidak harus berurutan.');setFragmentTitle('');setFragmentMeeting('');setFragmentParentId('');await loadAll();}
     setBusy(false);
   }
   function startEditBankItem(item){
@@ -1239,6 +1255,16 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
               </div>
               <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="submit" style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan perubahan'}</button><button type="button" style={softBtn} onClick={()=>setEditingBankItem(null)}>Batal</button></div>
             </form>}
+            {x.material_role==='assessment_group'&&<div style={{margin:'10px 0 0 40px',padding:10,borderRadius:10,background:'#f7faf7'}}>
+              <b style={{fontSize:12,color:'#315f42'}}>PECAHAN MATERI PERTEMUAN</b>
+              {bankFragmentsFor(x.id).map(fragment=><div key={fragment.id} style={{padding:'6px 0',fontSize:12,borderBottom:'1px solid #e5eee6'}}>{fragment.item_title}{fragment.meeting_number?' · Pertemuan '+fragment.meeting_number:' · Nomor pertemuan belum ditentukan'}</div>)}
+              {fragmentParentId===x.id?<form onSubmit={e=>saveBankFragment(e,x)} style={{display:'grid',gap:8,marginTop:9}}>
+                <input required style={fieldStyle} value={fragmentTitle} onChange={e=>setFragmentTitle(e.target.value)} placeholder="Nama pecahan, contoh An-Nas ayat 1–3"/>
+                <label><span style={labelStyle}>Nomor pertemuan (opsional dan bebas)</span><input type="number" min="1" step="1" style={fieldStyle} value={fragmentMeeting} onChange={e=>setFragmentMeeting(e.target.value)} placeholder="Contoh 1, 5, atau 8"/></label>
+                <div style={{fontSize:11,color:'#718075'}}>Nomor pertemuan boleh melompat dan tidak harus berurutan.</div>
+                <div style={{display:'flex',gap:7}}><button type="submit" style={btn} disabled={busy||!fragmentTitle.trim()}>Simpan pecahan</button><button type="button" style={softBtn} onClick={()=>setFragmentParentId('')}>Batal</button></div>
+              </form>:<button type="button" style={{...softBtn,marginTop:8,fontSize:12}} onClick={()=>{setFragmentParentId(x.id);setFragmentTitle('');setFragmentMeeting('');}}>＋ Tambah pecahan pertemuan</button>}
+            </div>}
           </div>)}
           {!bankVisibleItems.length&&<p style={{fontSize:13,color:'#718075'}}>Folder ini belum memiliki materi untuk jenjang dan siklus yang dipilih.</p>}
         </div>
@@ -1414,7 +1440,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         const updateN=(k,v)=>setSubjectNotes(old=>({...old,[rubric.id]:{...(old[rubric.id]||{}),[k]:v}}));
         const evaluationLevel=String(levelName||'').toLowerCase().replace(/[^a-z]/g,'');
         const sharedQuranLevel=evaluationLevel.includes('praalquran')||evaluationLevel.includes('praquran')||evaluationLevel.includes('qiraatulquran')||evaluationLevel.includes('qiroatulquran');
-        const curriculum=curriculumItems.filter(x=>x.period_id===evalForm.period_id&&(sharedQuranLevel?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'].includes(x.level):x.level===levelName)&&x.subject===subject);
+        const curriculum=curriculumItems.filter(x=>x.period_id===evalForm.period_id&&x.material_role!=='lesson_fragment'&&(sharedQuranLevel?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'].includes(x.level):x.level===levelName)&&x.subject===subject);
         const total=cs.reduce((sum,c)=>sum+Number(sm[c.id]??80)*Number(c.weight)/100,0);
         return <div key={rubric.id} style={{...panel,marginTop:14}}>
           <h4 style={{margin:'0 0 10px',color:'#246b48'}}>{subject}</h4>
