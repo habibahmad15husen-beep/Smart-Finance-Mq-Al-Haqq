@@ -35,6 +35,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [showStudentFilters,setShowStudentFilters]=useState(false);
   const [classes, setClasses] = useState([]);
   const [periods, setPeriods] = useState([]);
+  const activePeriod = periods.find(p=>p.active===true) || null;
   const [rubrics, setRubrics] = useState([]);
   const [criteria, setCriteria] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
@@ -259,6 +260,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   useEffect(() => { if(examClassId&&examPeriodId){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,examPeriodId,institutionId]);
+  useEffect(()=>{if(!activePeriod?.id)return;setDailyPeriodId(activePeriod.id);setExamPeriodId(activePeriod.id);setAttendanceForm(old=>({...old,period_id:activePeriod.id}));setEvalForm(old=>({...old,period_id:activePeriod.id}));setIqroReportPeriodId(activePeriod.id);setDailyMeeting(null);setExamLoaded(false);setExamScheduleLoaded(false);setExamScores({});setExamStatuses({});setExamDates({'1':'','2':'','3':''});},[activePeriod?.id]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
 
   async function submitRow(table, values, successText, reset) {
@@ -647,8 +649,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
 
   async function loadSemesterExamSchedule(){
-    if(!examClassId||!examPeriodId)return;
-    const {data,error:e}=await supabase.from('academic_semester_exam_days').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',examPeriodId);
+    if(!examClassId||!activePeriod?.id)return;\n    const currentExamPeriodId=activePeriod.id;
+    const {data,error:e}=await supabase.from('academic_semester_exam_days').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',currentExamPeriodId);
     if(e){setError('Jadwal ujian gagal dimuat: '+e.message);return;}
     const next={'1':'','2':'','3':''},plans={'1':[],'2':[],'3':[]};(data||[]).forEach(r=>{next[String(r.exam_day)]=r.exam_date;const ids=r.curriculum_item_ids||[];plans[String(r.exam_day)]=examSubjectNames.filter(name=>examMaterialItems.some(item=>ids.includes(item.id)&&(item.subject==='Doa & Adab'?'Doa Harian':item.subject)===name));});
     setExamDates(next);setExamScheduleRows(data||[]);setExamSubjectPlans(plans);setExamSubjects(plans[String(examDay)]||[]);setExamScheduleClassIds([examClassId]);setExamScheduleLoaded(true);
@@ -714,7 +716,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   async function saveEvaluation(event) {
     event.preventDefault();
-    if(!evalForm.student_id||!evalForm.period_id){setError('Pilih santri dan periode terlebih dahulu.');return;}
+    if(!evalForm.student_id||!activePeriod?.id){setError('Pilih santri dan pastikan Admin telah mengaktifkan periode akademik.');return;}\n    const currentEvalPeriodId=activePeriod.id;
     if(!requiredSubjects.length||allowedRubrics.length!==requiredSubjects.length){setError('Rubrik semua materi wajib belum tersedia. Hubungi admin.');return;}
     for(const subject of requiredSubjects){
       const rubric=allowedRubrics.find(r=>r.title===subject);
@@ -732,10 +734,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     for(const subject of requiredSubjects){
       const rubric=allowedRubrics.find(r=>r.title===subject), p=subjectProgress[rubric.id]||{}, n=subjectNotes[rubric.id]||{};
       const cs=criteria.filter(c=>c.rubric_id===rubric.id);
-      const payload={institution_id:institutionId,student_id:evalForm.student_id,period_id:evalForm.period_id,class_id:student?.class_id||null,rubric_id:rubric.id,assessment_date:evalForm.assessment_date,
+      const payload={institution_id:institutionId,student_id:evalForm.student_id,period_id:currentEvalPeriodId,class_id:student?.class_id||null,rubric_id:rubric.id,assessment_date:evalForm.assessment_date,
         iqra_jilid:p.iqra_jilid_end?Number(p.iqra_jilid_end):null,iqra_jilid_start:p.iqra_jilid_start?Number(p.iqra_jilid_start):null,iqra_jilid_end:p.iqra_jilid_end?Number(p.iqra_jilid_end):null,iqra_start_date:p.iqra_start_date||null,iqra_end_date:p.iqra_end_date||null,iqra_page_start:p.iqra_page_start?Number(p.iqra_page_start):null,iqra_page_end:p.iqra_page_end?Number(p.iqra_page_end):null,
         memorization_target:p.memorization_target||null,memorization_progress:p.memorization_progress||null,meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0,teacher_note:n.teacher_note||null,strengths:n.strengths||null,improvement_note:n.improvement_note||null,next_target:n.next_target||null,created_by:userId,updated_at:new Date().toISOString()};
-      const {data:existing,error:findErr}=await supabase.from('academic_evaluations').select('id').eq('institution_id',institutionId).eq('student_id',evalForm.student_id).eq('period_id',evalForm.period_id).eq('rubric_id',rubric.id).maybeSingle();
+      const {data:existing,error:findErr}=await supabase.from('academic_evaluations').select('id').eq('institution_id',institutionId).eq('student_id',evalForm.student_id).eq('period_id',currentEvalPeriodId).eq('rubric_id',rubric.id).maybeSingle();
       if(findErr){setError(findErr.message);setBusy(false);return;}
       let id=existing?.id;
       if(id){const {error:e}=await supabase.from('academic_evaluations').update(payload).eq('id',id);if(e){setError(e.message);setBusy(false);return;}
@@ -880,7 +882,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const dailySourceLevels=isDailyPraTahfizh?['Iqro','Iqra','Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:isDailyQuranShared?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:['Iqro','Iqra'];
   const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&dailySourceLevels.includes(x.level)&&dailySubjects.includes(x.subject)&&(x.material_type!=='regular'||!x.cycle_code||isDailyPraTahfizh||x.cycle_code===dailyCycle)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
   async function openDailyMeeting(){
-    if(!dailyClassId||!dailyPeriodId||!dailyDate){setError('Pilih kelompok kelas, periode, dan tanggal.');return;}
+    if(!dailyClassId||!activePeriod?.id||!dailyDate){setError('Pilih kelompok kelas, tanggal, dan pastikan Admin telah mengaktifkan periode.');return;}
     setDailyLoading(true);setError('');setNotice('');
     try {
     const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
@@ -1399,7 +1401,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <p style={{fontSize:13,color:'#718075'}}>Pilih kelas dan tanggal. Sistem menampilkan semua santri, riwayat bacaan, serta materi kelas yang belum ditandai selesai.</p>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
           <label><span style={labelStyle}>Kelompok kelas *</span><select style={fieldStyle} value={dailyClassId} onChange={e=>{setDailyClassId(e.target.value);setDailyMeeting(null);}}><option value="">Pilih kelompok</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name} · {x.level}</option>)}</select></label>
-          <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} value={dailyPeriodId} onChange={e=>{setDailyPeriodId(e.target.value);setDailyMeeting(null);}}><option value="">Pilih periode</option>{periods.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+          <label><span style={labelStyle}>Periode aktif</span><div style={{...fieldStyle,background:"#f1f6f2",display:"flex",alignItems:"center",minHeight:40,fontWeight:700}}>{activePeriod?.name||"Belum ada periode aktif"}</div></label>
           <label><span style={labelStyle}>Tanggal pertemuan *</span><input type="date" style={fieldStyle} value={dailyDate} onChange={e=>{setDailyDate(e.target.value);setDailyMeeting(null);}}/></label>
           <button style={{...btn,alignSelf:'end'}} disabled={dailyLoading} onClick={openDailyMeeting}>{dailyLoading?'Memuat...':'Buka / Lanjutkan Pertemuan'}</button>
         </div>
@@ -1539,7 +1541,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <p style={{fontSize:13,color:'#718075'}}>Absensi dicatat terpisah dari penilaian materi dan akan menjadi bagian pendukung rapor.</p>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Santri *</span><select required style={fieldStyle} value={attendanceForm.student_id} onChange={e=>setAttendanceForm({...attendanceForm,student_id:e.target.value})}><option value="">Pilih santri</option>{students.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
-        <label><span style={labelStyle}>Periode *</span><select required style={fieldStyle} value={attendanceForm.period_id} onChange={e=>setAttendanceForm({...attendanceForm,period_id:e.target.value})}><option value="">Pilih periode</option>{periods.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <label><span style={labelStyle}>Periode aktif</span><div style={{...fieldStyle,background:"#f1f6f2",display:"flex",alignItems:"center",minHeight:40,fontWeight:700}}>{activePeriod?.name||"Belum ada periode aktif"}</div></label>
         {['meetings_total','meetings_present','meetings_excused','meetings_sick','meetings_absent'].map((key,i)=><label key={key}><span style={labelStyle}>{['Total pertemuan','Hadir','Izin','Sakit','Alfa'][i]}</span><input type="number" min="0" required style={fieldStyle} value={attendanceForm[key]} onChange={e=>setAttendanceForm({...attendanceForm,[key]:e.target.value})}/></label>)}
       </div>
       <div style={{marginTop:12,padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13}}>Persentase hadir: <b>{pct(attendanceForm.meetings_present,attendanceForm.meetings_total)}% · {gradeFor(pct(attendanceForm.meetings_present,attendanceForm.meetings_total))}</b></div>
@@ -1551,7 +1553,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <p style={{fontSize:13,color:'#607267',marginTop:-4}}>Penilaian satu kelas sekaligus. Pilih pembagian materi secara fleksibel untuk Hari 1–3. Setiap cabang materi dari Bank Materi mendapat kolom nilai sendiri.</p>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Kelas *</span><select style={fieldStyle} value={examClassId} onChange={e=>{setExamClassId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});setExamSubjects([]);}}><option value="">Pilih kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level}</option>)}</select></label>
-        <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} value={examPeriodId} onChange={e=>{setExamPeriodId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});setExamScheduleLoaded(false);setExamDates({'1':'','2':'','3':''});}}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label><span style={labelStyle}>Periode aktif</span><div style={{...fieldStyle,background:"#f1f6f2",display:"flex",alignItems:"center",minHeight:40,fontWeight:700}}>{activePeriod?.name||"Belum ada periode aktif"}</div></label>
         <label><span style={labelStyle}>Hari ujian *</span><select style={fieldStyle} value={examDay} onChange={e=>{setExamDay(e.target.value);setExamSubjects(examSubjectPlans[e.target.value]||[]);}}>{[1,2,3].map(d=><option key={d} value={d}>Hari {d}</option>)}</select></label>
       </div>
       {examClassId&&examPeriodId&&<div style={{marginTop:14,padding:12,background:'#f7f8f6',border:'1px solid #e1e9e2',borderRadius:10}}>
@@ -1647,9 +1649,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <p style={{fontSize:12,color:'#68796d',margin:'0 0 10px'}}>Pilih santri Iqro’, Pra Quran, atau Qiroatul Quran. Nilai akhir ujian menunggu kelengkapan tiga hari dan rincian materi ditampilkan satu per satu.</p>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:9}}>
           <label><span style={labelStyle}>Santri</span><select style={fieldStyle} value={iqroReportStudentId} onChange={e=>setIqroReportStudentId(e.target.value)}><option value="">Pilih santri</option>{students.filter(s=>{const lv=String(classes.find(c=>c.id===s.class_id)?.level||s.level||'').toLowerCase().replace(/[^a-z]/g,'');return lv.includes('iqro')||lv.includes('iqra')||lv.includes('praquran')||lv.includes('praalquran')||lv.includes('qiroatulquran')||lv.includes('qiraatulquran');}).map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
-          <label><span style={labelStyle}>Periode akademik</span><select style={fieldStyle} value={iqroReportPeriodId} onChange={e=>setIqroReportPeriodId(e.target.value)}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label><span style={labelStyle}>Periode aktif</span><div style={{...fieldStyle,background:"#f1f6f2",display:"flex",alignItems:"center",minHeight:40,fontWeight:700}}>{activePeriod?.name||"Belum ada periode aktif"}</div></label>
         </div>
-        <button type="button" style={{...btn,marginTop:10}} disabled={busy||!iqroReportStudentId||!iqroReportPeriodId} onClick={()=>{const s=students.find(x=>x.id===iqroReportStudentId);printIqroSemesterReport({student_id:iqroReportStudentId,period_id:iqroReportPeriodId,class_id:s?.class_id});}}>Cetak / Simpan Rapor Semester PDF</button>
+        <button type="button" style={{...btn,marginTop:10}} disabled={busy||!iqroReportStudentId||!iqroReportPeriodId} onClick={()=>{const s=students.find(x=>x.id===iqroReportStudentId);printIqroSemesterReport({student_id:iqroReportStudentId,period_id:activePeriod.id,class_id:s?.class_id});}}>Cetak / Simpan Rapor Semester PDF</button>
       </div>
       {!evaluations.length && <p style={{color:'#6d7d71'}}>Belum ada evaluasi yang tersimpan.</p>}
       {evaluations.map(item=><div key={item.id} style={{padding:'13px 0',borderBottom:'1px solid #e6ede7'}}>
