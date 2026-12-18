@@ -1116,7 +1116,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={panel}>
           <h3 style={{marginTop:0}}>Susunan Materi dalam Folder</h3>
           <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8,marginBottom:14}}>
-            {['A','B','C'].map(c=><button key={c} type="button" onClick={()=>{setBankCycle(c);setEditingBankItem(null);}} style={{...(bankCycle===c?btn:softBtn),padding:'13px 8px',fontSize:15}}>Periode {c}<small style={{display:'block',fontWeight:500,marginTop:3}}>{curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.cycle_code===c&&x.active!==false&&bankLevelAliases.includes(x.level)).length} materi</small></button>)}
+            {bankLevel!=='Pra Tahfizh'&&['A','B','C'].map(c=><button key={c} type="button" onClick={()=>{setBankCycle(c);setEditingBankItem(null);}} style={{...(bankCycle===c?btn:softBtn),padding:'13px 8px',fontSize:15}}>Periode {c}<small style={{display:'block',fontWeight:500,marginTop:3}}>{curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.cycle_code===c&&x.active!==false&&bankLevelAliases.includes(x.level)).length} materi</small></button>)}
           </div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10,marginBottom:14}}>
             <label><span style={labelStyle}>Jenjang</span><select style={fieldStyle} value={bankLevel} onChange={e=>{setBankLevel(e.target.value);setEditingBankItem(null);}}>{[{value:'Iqro',label:'Iqra'},{value:'Pra-Qur’an',label:'Pra Quran & Qiroatul Quran'},{value:'Pra Tahfizh',label:'Pra Tahfizh (gabungan)'}].map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
@@ -1131,17 +1131,17 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         </div>
         <div style={panel}>
           <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-            <div><h3 style={{margin:'0 0 4px'}}>📂 ${periods.find(p=>p.id===bankPeriodId)?.name||'Folder periode'}</h3><p style={{fontSize:12,color:'#718075',margin:0}}>Siklus {bankCycle} · {bankLevel==='Pra-Qur’an'?'Pra Quran & Qiroatul Quran':bankLevel==='Pra Tahfizh'?'Gabungan Iqra + Pra Quran/Qiroatul Quran':'Iqra'} · Urutan materi tersimpan</p></div>
+            <div><h3 style={{margin:'0 0 4px'}}>📂 ${periods.find(p=>p.id===bankPeriodId)?.name||'Folder periode'}</h3><p style={{fontSize:12,color:'#718075',margin:0}}>{bankLevel==='Pra Tahfizh'?'Semua siklus A, B, dan C':`Siklus ${bankCycle}`} · {bankLevel==='Pra-Qur’an'?'Pra Quran & Qiroatul Quran':bankLevel==='Pra Tahfizh'?'Gabungan Iqra + Pra Quran/Qiroatul Quran':'Iqra'} · Urutan materi tersimpan</p></div>
             <span style={{fontSize:12,color:'#607267'}}>{bankVisibleItems.length} materi aktif</span>
           </div>
           {bankVisibleItems.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9'}}>
             <div style={{display:'flex',gap:10,alignItems:'center'}}>
               <b style={{width:30,height:30,flexShrink:0,borderRadius:9,background:'#edf5ee',display:'grid',placeItems:'center',color:'#246b48'}}>{x.sort_order||i+1}</b>
               <div style={{flex:1,minWidth:0}}><b>{x.item_title}</b><div style={{fontSize:12,color:'#718075',marginTop:3}}>{x.subject}{bankLevel==='Pra Tahfizh'?' · Siklus '+(x.cycle_code||'-'):''}</div></div>
-              <div style={{display:'flex',gap:6,flexShrink:0}}>
+              {bankLevel!=='Pra Tahfizh'&&<div style={{display:'flex',gap:6,flexShrink:0}}>
                 <button type="button" style={{...softBtn,padding:'8px 12px',fontWeight:800,color:'#245b3b',borderColor:'#c9ddce'}} onClick={()=>startEditBankItem(x)}>✎ Edit</button>
                 <button type="button" style={{...softBtn,padding:'8px 12px',fontWeight:800,color:'#a4473f',borderColor:'#efd5d1'}} disabled={busy} onClick={()=>removeBankItem(x)}>Hapus</button>
-              </div>
+              </div>}
             </div>
             {editingBankItem?.id===x.id&&<form onSubmit={updateBankItem} style={{display:'grid',gap:9,marginTop:12,padding:12,borderRadius:10,background:'#f5f8f5'}}>
               <label><span style={labelStyle}>Nama materi</span><input required style={fieldStyle} value={bankEditForm.item_title} onChange={e=>setBankEditForm(v=>({...v,item_title:e.target.value}))}/></label>
@@ -1152,7 +1152,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
               <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="submit" style={btn} disabled={busy}>{busy?'Menyimpan...':'Simpan perubahan'}</button><button type="button" style={softBtn} onClick={()=>setEditingBankItem(null)}>Batal</button></div>
             </form>}
           </div>)}
-          {!bankVisibleItems.length&&<p style={{fontSize:13,color:'#718075'}}>Folder ini belum memiliki materi untuk siklus dan jenjang yang dipilih.</p>}
+          {!bankVisibleItems.length&&<p style={{fontSize:13,color:'#718075'}}>Folder ini belum memiliki materi untuk jenjang dan siklus yang dipilih.</p>}
         </div>
       </>}
     </div>}
@@ -1324,7 +1324,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         const cs=criteria.filter(x=>x.rubric_id===rubric.id).sort((x,y)=>x.sort_order-y.sort_order),p=subjectProgress[rubric.id]||{},n=subjectNotes[rubric.id]||{},sm=subjectScores[rubric.id]||{},chosen=subjectItems[rubric.id]||[];
         const updateP=(k,v)=>setSubjectProgress(old=>({...old,[rubric.id]:{...(old[rubric.id]||{}),[k]:v}}));
         const updateN=(k,v)=>setSubjectNotes(old=>({...old,[rubric.id]:{...(old[rubric.id]||{}),[k]:v}}));
-        const curriculum=curriculumItems.filter(x=>x.period_id===evalForm.period_id&&x.level===levelName&&x.subject===subject);
+        const evaluationLevel=String(levelName||'').toLowerCase().replace(/[^a-z]/g,'');
+        const sharedQuranLevel=evaluationLevel.includes('praalquran')||evaluationLevel.includes('praquran')||evaluationLevel.includes('qiraatulquran')||evaluationLevel.includes('qiroatulquran');
+        const curriculum=curriculumItems.filter(x=>x.period_id===evalForm.period_id&&(sharedQuranLevel?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'].includes(x.level):x.level===levelName)&&x.subject===subject);
         const total=cs.reduce((sum,c)=>sum+Number(sm[c.id]??80)*Number(c.weight)/100,0);
         return <div key={rubric.id} style={{...panel,marginTop:14}}>
           <h4 style={{margin:'0 0 10px',color:'#246b48'}}>{subject}</h4>
