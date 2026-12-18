@@ -38,6 +38,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [rubrics, setRubrics] = useState([]);
   const [criteria, setCriteria] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
+  const [iqroExams,setIqroExams]=useState([]);
+  const [iqroExamStudentId,setIqroExamStudentId]=useState('');
+  const [iqroExamDate,setIqroExamDate]=useState(new Date().toISOString().slice(0,10));
+  const [iqroExamScores,setIqroExamScores]=useState({fluency:'',accuracy:'',length:'',tajwid:''});
+  const [iqroExamNote,setIqroExamNote]=useState('');
   const [assignments, setAssignments] = useState([]);
   const [attendanceSummaries,setAttendanceSummaries]=useState([]);
   const [meetings,setMeetings]=useState([]);
@@ -154,6 +159,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     return (!q||searchable.includes(q))&&(studentStatusFilter==='all'||(studentStatusFilter==='active'?s.active!==false:s.active===false))&&(studentLevelFilter==='all'||level===studentLevelFilter)&&(studentClassFilter==='all'||s.class_id===studentClassFilter);
   });
   const selectedStudent=students.find(x=>x.id===evalForm.student_id);
+  const iqroExamStudent=students.find(x=>x.id===iqroExamStudentId);
+  const iqroExamClass=classes.find(x=>x.id===iqroExamStudent?.class_id);
+  const iqroExamLevel=String(iqroExamStudent?.level||iqroExamClass?.level||'').toLowerCase();
+  const iqroExamEligibleStudents=students.filter(x=>{const c=classes.find(y=>y.id===x.class_id);const lv=String(x.level||c?.level||'').toLowerCase();return lv.includes('iqro')||lv.includes('iqra');});
   const selectedClass=classes.find(x=>x.id===selectedStudent?.class_id);
   const levelKey=String(selectedClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
   const subjectMap={
@@ -181,6 +190,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_rubrics').select('*').eq('institution_id', institutionId).eq('active', true).order('title'),
       supabase.from('academic_rubric_criteria').select('*').eq('institution_id', institutionId).order('sort_order'),
       supabase.from('academic_evaluations').select('*, academic_students(full_name), academic_periods(name), academic_scores(score, criterion_id, academic_rubric_criteria(weight))').eq('institution_id', institutionId).order('assessment_date', { ascending: false }),
+      supabase.from('academic_iqro_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false}),
       supabase.from('academic_class_assignments').select('*').eq('institution_id', institutionId).order('created_at', { ascending: false }),
       supabase.from('academic_curriculum_items').select('*').eq('institution_id',institutionId).eq('active',true).order('sort_order').order('item_title'),
       supabase.from('academic_teachers').select('*').eq('institution_id',institutionId).order('full_name'),
@@ -198,6 +208,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setRubrics(tasks[3].data || []);
     setCriteria(tasks[4].data || []);
     setEvaluations(tasks[5].data || []);
+    setIqroExams(tasks[14]?.data || []);
     setAssignments(tasks[6].data || []);
     setCurriculumItems(tasks[7].data || []);
     setTeachers(tasks[8].data || []);
@@ -554,6 +565,28 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     }catch(e){setError('Status santri gagal disimpan: '+(e?.message||String(e)));}finally{setBusy(false);}
   }
 
+  const iqroExamComponents=[{key:'fluency',label:'Kelancaran'},{key:'accuracy',label:'Ketelitian Harakat & Huruf'},{key:'length',label:'Bacaan 2/4/6 Harakat'},{key:'tajwid',label:'Kestabilan Tajwid (Nun Sukun, Mim Sukun & Ghunnah)'}];
+  async function saveIqroLevelExam(event){
+    event.preventDefault();if(busy)return;
+    if(!iqroExamStudentId){setError('Pilih santri Iqro’ yang mengikuti ujian.');return;}
+    const values=iqroExamComponents.map(c=>Number(iqroExamScores[c.key]));
+    if(values.some((v,i)=>iqroExamScores[iqroExamComponents[i].key]===''||!Number.isFinite(v)||v<0||v>100)){setError('Isi seluruh komponen ujian dengan nilai 0–100.');return;}
+    const average=values.reduce((a,b)=>a+b,0)/4,passed=average>=78&&values.every(v=>v>=70);
+    const previous=iqroExams.filter(x=>x.student_id===iqroExamStudentId).reduce((m,x)=>Math.max(m,Number(x.attempt_number||0)),0);
+    setBusy(true);setError('');setNotice('');
+    const uid=(await supabase.auth.getUser()).data.user?.id||null;
+    const {data,error:e}=await supabase.from('academic_iqro_level_exams').insert({institution_id:institutionId,student_id:iqroExamStudentId,class_id:iqroExamStudent?.class_id||null,exam_date:iqroExamDate,component_scores:Object.fromEntries(iqroExamComponents.map((c,i)=>[c.key,{label:c.label,score:values[i],grade:iqroGradeFor(values[i])}])),average_score:Number(average.toFixed(2)),passed,teacher_note:iqroExamNote||null,attempt_number:previous+1,recorded_by_user_id:uid}).select('*').single();
+    if(e)setError('Nilai ujian gagal disimpan: '+e.message);else{setIqroExams(old=>[data,...old]);setNotice(passed?'Ujian tersimpan. Santri LULUS dan sertifikat PDF sudah dapat dicetak.':'Ujian tersimpan. Santri BELUM LULUS; komponen yang belum memenuhi standar perlu dibina dan diuji ulang.');setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');}
+    setBusy(false);
+  }
+  function printIqroExamCertificate(exam){
+    if(!exam?.passed){setError('Sertifikat hanya tersedia untuk santri yang lulus.');return;}
+    const student=students.find(x=>x.id===exam.student_id),cl=classes.find(x=>x.id===exam.class_id),scores=exam.component_scores||{};
+    const rows=iqroExamComponents.map(c=>{const x=scores[c.key]||{};return '<tr><td>'+escapeHtml(c.label)+'</td><td>'+escapeHtml(x.score??'-')+'</td><td>'+escapeHtml(x.grade||iqroGradeFor(x.score))+'</td></tr>';}).join('');
+    const w=window.open('','_blank');if(!w){setError('Izinkan pop-up untuk mencetak sertifikat.');return;}
+    w.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Sertifikat Ujian Iqro’</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:Georgia,serif;color:#214b35;text-align:center;border:8px double #b69a50;padding:28px}h1{font-size:30px;margin:10px}h2{font-size:22px;margin:10px}p{font-size:15px}.name{font-size:28px;font-weight:bold;margin:18px}table{margin:20px auto;border-collapse:collapse;width:75%;font-family:Arial}td,th{border:1px solid #b8c9bb;padding:8px}th{background:#edf4ee}.stamp{margin-top:35px;display:flex;justify-content:space-around;font-family:Arial;font-size:13px}</style></head><body><h2>MARKAZ QURAN KHAIRU UMMAH</h2><h1>SERTIFIKAT KELULUSAN</h1><p>UJIAN KENAIKAN LEVEL IQRO’ JILID 6 KE PRA QURAN</p><p>Diberikan kepada:</p><div class="name">'+escapeHtml(student?.full_name||'Santri')+'</div><p>Telah mengikuti ujian dan dinyatakan <b>LULUS</b> dengan hasil sebagai berikut:</p><table><thead><tr><th>Komponen</th><th>Nilai</th><th>Predikat</th></tr></thead><tbody>'+rows+'</tbody></table><h2>Nilai Akhir: '+Number(exam.average_score).toFixed(2)+'</h2><p>Tempat, '+new Date(exam.exam_date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})+'</p><div class="stamp"><div>Penguji<br/><br/><br/>__________________</div><div>Kepala Lembaga<br/><br/><br/>__________________</div></div><script>window.onload=()=>window.print()<\\/script></body></html>');w.document.close();
+  }
+
   async function saveEvaluation(event) {
     event.preventDefault();
     if(!evalForm.student_id||!evalForm.period_id){setError('Pilih santri dan periode terlebih dahulu.');return;}
@@ -886,8 +919,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   const tabs = isTeacher
-    ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor']]
-    : [['dashboard','Dashboard'],['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
+    ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Iqro’'],['evaluations','Riwayat & Rapor']]
+    : [['dashboard','Dashboard'],['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Iqro’'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     {teacherStatusDialog&&<div onClick={e=>e.stopPropagation()} style={{position:'fixed',inset:0,zIndex:2147483000,background:'rgba(20,48,34,.42)',display:'flex',alignItems:'center',justifyContent:'center',padding:18,pointerEvents:'auto',isolation:'isolate'}}><div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" style={{...panel,position:'relative',zIndex:1,pointerEvents:'auto',width:'100%',maxWidth:430,borderRadius:18,boxShadow:'0 16px 48px rgba(20,48,34,.22)',padding:20}}>
@@ -1396,6 +1429,35 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={{display:'flex',gap:8,marginTop:14,flexWrap:'wrap'}}><button style={btn} disabled={busy||!selectedStudent}>{busy?'Menyimpan...':'Simpan seluruh penilaian'}</button><button type="button" style={softBtn} onClick={()=>{setEvalForm({...evalForm,student_id:''});setSubjectScores({});setSubjectItems({});setSubjectProgress({});setSubjectNotes({});}}>Kosongkan form</button></div>
     </form>}
 
+    {tab==='iqroExam' && <div style={{display:'grid',gap:14}}>
+      <div style={panel}>
+        <h3 style={{marginTop:0}}>Ujian Kenaikan Iqro’ Jilid 6 ke Pra Quran</h3>
+        <p style={{fontSize:13,color:'#718075'}}>Ujian ini terpisah dari nilai harian dan tidak masuk ke rapor. Sertifikat PDF hanya tersedia jika santri lulus.</p>
+        <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> rata-rata minimal 78 dan setiap komponen minimal 70. Predikat: A (91–100), B (81–90), C (76–80), C- (70–75), D (di bawah 70).</div>
+        <form onSubmit={saveIqroLevelExam}>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+            <label><span style={labelStyle}>Santri Iqro’ *</span><select required style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{iqroExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(c=>c.id===x.class_id)?.name||x.level||'Iqro'}</option>)}</select></label>
+            <label><span style={labelStyle}>Tanggal ujian *</span><input required type="date" style={fieldStyle} value={iqroExamDate} onChange={e=>setIqroExamDate(e.target.value)}/></label>
+          </div>
+          <h4 style={{color:'#246b48',marginBottom:8}}>Nilai setiap komponen</h4>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:10}}>
+            {iqroExamComponents.map(c=><label key={c.key} style={{...panel,padding:12}}><span style={labelStyle}>{c.label}</span><input type="number" min="0" max="100" step="1" required style={fieldStyle} value={iqroExamScores[c.key]} onChange={e=>setIqroExamScores(old=>({...old,[c.key]:e.target.value}))}/><div style={{fontSize:12,color:'#718075',marginTop:5}}>Predikat: {iqroExamScores[c.key]===''?'-':iqroGradeFor(iqroExamScores[c.key])}</div></label>)}
+          </div>
+          <label style={{display:'block',marginTop:10}}><span style={labelStyle}>Catatan / rekomendasi pembinaan</span><textarea style={{...fieldStyle,minHeight:75}} value={iqroExamNote} onChange={e=>setIqroExamNote(e.target.value)} placeholder="Catatan penguji"/></label>
+          <div style={{marginTop:12,padding:12,background:'#edf4ee',borderRadius:10,fontSize:13}}><b>Nilai rata-rata sementara: </b>{iqroExamComponents.every(c=>iqroExamScores[c.key]!=='')?(iqroExamComponents.reduce((n,c)=>n+Number(iqroExamScores[c.key]),0)/4).toFixed(2):'Lengkapi seluruh nilai'} · <b>Status: </b>{iqroExamComponents.every(c=>iqroExamScores[c.key]!=='')?((iqroExamComponents.reduce((n,c)=>n+Number(iqroExamScores[c.key]),0)/4>=78&&iqroExamComponents.every(c=>Number(iqroExamScores[c.key])>=70))?'LULUS':'TIDAK LULUS'):'-'}</div>
+          <button style={{...btn,marginTop:12}} disabled={busy||!iqroExamEligibleStudents.length}>{busy?'Menyimpan...':'Simpan Hasil Ujian'}</button>
+        </form>
+      </div>
+      <div style={panel}>
+        <h3 style={{marginTop:0}}>Riwayat Ujian Kenaikan Iqro’</h3>
+        {iqroExams.length?iqroExams.map(x=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e5ece6'}}>
+          <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{students.find(s=>s.id===x.student_id)?.full_name||'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>Ujian ke-{x.attempt_number} · {new Date(x.exam_date+'T00:00:00').toLocaleDateString('id-ID')}</div></div><div style={{textAlign:'right'}}><b>{Number(x.average_score||0).toFixed(2)}</b><div style={{fontSize:12,fontWeight:800,color:x.passed?'#247447':'#a4473f'}}>{x.passed?'LULUS':'TIDAK LULUS'}</div></div></div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:6,marginTop:8,fontSize:12}}>{iqroExamComponents.map(c=>{const v=x.component_scores?.[c.key]||{};return <div key={c.key} style={{padding:8,background:'#f5f8f5',borderRadius:8}}>{c.label}<br/><b>{v.score??'-'} · {v.grade||'-'}</b></div>;})}</div>
+          {x.teacher_note&&<p style={{fontSize:12,color:'#718075'}}>Catatan: {x.teacher_note}</p>}
+          {x.passed&&<button type="button" style={softBtn} onClick={()=>printIqroExamCertificate(x)}>Cetak / Simpan Sertifikat PDF</button>}
+        </div>):<p style={{fontSize:13,color:'#718075'}}>Belum ada hasil ujian kenaikan yang tersimpan.</p>}
+      </div>
+    </div>}
     {tab==='evaluations' && <div style={panel}>
       <h3 style={{marginTop:0}}>Rekap evaluasi dan rapor</h3>
       {!evaluations.length && <p style={{color:'#6d7d71'}}>Belum ada evaluasi yang tersimpan.</p>}
