@@ -183,11 +183,16 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const examClassStudents=students.filter(x=>x.class_id===examClassId).sort((a,b)=>a.full_name.localeCompare(b.full_name,'id'));
   const examLevel=String(examClass?.level||'');
   const examLevelKey=examLevel.toLowerCase().replace(/[^a-z]/g,'');
+  const examIsIqro=examLevelKey.includes('iqro')||examLevelKey.includes('iqra');
   const examSharedQuran=examLevelKey.includes('praquran')||examLevelKey.includes('praalquran')||examLevelKey.includes('qiroatulquran')||examLevelKey.includes('qiraatulquran');
-  const examLevelAliases=examSharedQuran?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:['Iqro','Iqra'];
+  const examLevelAliases=examIsIqro?['Iqro','Iqra']:examSharedQuran?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:[];
+  const examPeriod=periods.find(p=>p.id===examPeriodId);
+  const examCycle=examIsIqro?(examPeriod?.cycle_iqro||'A'):(examPeriod?.cycle_quran||'A');
   const examSubjectNames=['Hafalan Surah Pendek','Doa Harian','Tauhid','Kisah Islami','Fiqih'];
-  const examMaterialItems=curriculumItems.filter(x=>x.period_id===examPeriodId&&x.active!==false&&x.material_role!=='lesson_fragment'&&x.material_type==='regular'&&examLevelAliases.includes(x.level)&&['Hafalan Surah Pendek','Doa & Adab','Doa Harian','Tauhid','Kisah Islami','Fiqih'].includes(x.subject)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||String(a.item_title).localeCompare(String(b.item_title),'id'));
+  const examMaterialItems=curriculumItems.filter(x=>x.period_id===examPeriodId&&x.active!==false&&x.material_role!=='lesson_fragment'&&x.material_type==='regular'&&examLevelAliases.includes(x.level)&&x.cycle_code===examCycle&&['Hafalan Surah Pendek','Doa & Adab','Doa Harian','Tauhid','Kisah Islami','Fiqih'].includes(x.subject)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||String(a.item_title).localeCompare(String(b.item_title),'id'));
   const examDayItems=examMaterialItems.filter(x=>examSubjects.includes(x.subject==='Doa & Adab'?'Doa Harian':x.subject));
+  const examAvailableSubjects=examSubjectNames.filter(name=>examMaterialItems.some(x=>(x.subject==='Doa & Adab'?'Doa Harian':x.subject)===name));
+  const examMissingSubjects=examSubjectNames.filter(name=>!examAvailableSubjects.includes(name));
 
   const levelKey=String(selectedClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
   const subjectMap={
@@ -645,6 +650,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(!examClassId||!examPeriodId||!examDayItems.length){setError('Pilih kelas, periode, dan materi ujian hari ini.');return;}
     setBusy(true);setError('');setNotice('');
     const userId=(await supabase.auth.getUser()).data.user?.id||null;
+    const {data:existingRows,error:existingError}=await supabase.from('academic_semester_exam_scores').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',examPeriodId);
+    if(existingError){setError('Riwayat nilai tidak dapat diperiksa: '+existingError.message);setBusy(false);return;}
     const payload=[];
     for(const student of examClassStudents){
       for(const item of examDayItems){
@@ -654,6 +661,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         const score=raw===''||raw===undefined||raw===null?null:Number(raw);
         if(score!==null&&(!Number.isFinite(score)||score<0||score>100)){setError('Nilai '+student.full_name+' untuk '+item.item_title+' harus 0–100.');setBusy(false);return;}
         if(status==='makeup_completed'&&score===null){setError('Nilai ujian susulan '+student.full_name+' untuk '+item.item_title+' belum diisi.');setBusy(false);return;}
+        const previous=(existingRows||[]).find(r=>r.student_id===student.id&&r.curriculum_item_id===item.id);
+        if(previous&&previous.exam_day&&Number(previous.exam_day)!==Number(examDay)){setError('Materi '+item.item_title+' untuk '+student.full_name+' sudah dijadwalkan pada Hari '+previous.exam_day+'. Periksa jadwal sebelumnya sebelum memindahkannya.');setBusy(false);return;}
         payload.push({institution_id:institutionId,student_id:student.id,class_id:examClassId,period_id:examPeriodId,curriculum_item_id:item.id,subject:item.subject==='Doa & Adab'?'Doa Harian':item.subject,exam_day:Number(examDay),assessment_date:new Date().toISOString().slice(0,10),score,attendance_status:status,teacher_note:examNotes[key]||null,recorded_by:userId,updated_at:new Date().toISOString()});
       }
     }
@@ -1490,16 +1499,19 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <label><span style={labelStyle}>Hari ujian *</span><select style={fieldStyle} value={examDay} onChange={e=>setExamDay(e.target.value)}>{[1,2,3].map(d=><option key={d} value={d}>Hari {d}</option>)}</select></label>
       </div>
       {examClassId&&examPeriodId&&<div style={{marginTop:14,padding:12,background:'#f0f6f1',borderRadius:10}}>
-        <b style={{fontSize:13}}>Pilih materi untuk Hari {examDay}</b>
+        <b style={{fontSize:13}}>Bank Materi ujian · {examLevel||'Pilih jenjang'} · Siklus {examCycle}</b>
+        <div style={{fontSize:12,color:'#607267',marginTop:4}}>Materi ditarik dari Bank Materi aktif sesuai jenjang dan siklus periode. Bank Materi boleh dilengkapi bertahap; ujian hanya menampilkan materi yang sudah tersedia.</div>
+        {examMissingSubjects.length>0&&<div style={{marginTop:8,padding:9,background:'#fff4e5',borderRadius:8,color:'#805a20',fontSize:12}}><b>Bank Materi belum lengkap:</b> {examMissingSubjects.join(', ')}. Kelompok ini belum bisa dijadwalkan sampai materinya ditambahkan.</div>}
+        <b style={{fontSize:13,display:'block',marginTop:12}}>Pilih materi untuk Hari {examDay}</b>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:8,marginTop:8}}>
           {examSubjectNames.map(name=>{
-            const available=examMaterialItems.some(x=>(x.subject==='Doa & Adab'?'Doa Harian':x.subject)===name);
+            const available=examAvailableSubjects.includes(name);
             return <label key={name} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,opacity:available?1:.5}}>
               <input type="checkbox" disabled={!available} checked={examSubjects.includes(name)} onChange={e=>setExamSubjects(old=>e.target.checked?[...old,name]:old.filter(x=>x!==name))}/>{name}
             </label>;
           })}
         </div>
-        <div style={{fontSize:12,color:'#6b7b70',marginTop:7}}>Materi yang dipilih hari ini: {examDayItems.length} cabang materi. Seluruh lima kelompok harus tercakup dalam rangkaian tiga hari ujian.</div>
+        <div style={{fontSize:12,color:'#6b7b70',marginTop:7}}>Materi yang dipilih hari ini: {examDayItems.length} cabang materi. Pastikan lima kelompok dibagi ke Hari 1–3. Materi yang belum tersedia tidak akan diberi nilai otomatis.</div>
       </div>}
       <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
         <button type="button" style={btn} disabled={busy||!examClassId||!examPeriodId} onClick={loadSemesterExamRows}>{busy?'Memuat...':'Muat daftar santri & nilai'}</button>
