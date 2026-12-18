@@ -96,10 +96,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [curriculumForm,setCurriculumForm]=useState({period_id:'',level:'Iqro',subject:'Doa & Adab',item_title:'',description:'',material_type:'regular',cycle_code:'A',record_mode:'class_progress'});
   const [bankCycle,setBankCycle]=useState('A');
   const [bankLevel,setBankLevel]=useState('Iqro');
-  const bankLevelAliases = bankLevel==='Pra-Qur’an' ? ['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'] : bankLevel==='Iqro' ? ['Iqro','Iqra'] : ['Iqro','Iqra','Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'];
-  const bankVisibleItems = curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.active!==false&&x.cycle_code===bankCycle&&bankLevelAliases.includes(x.level)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
   const [bankSubject,setBankSubject]=useState('Hafalan Surah Pendek');
   const [bankPeriodId,setBankPeriodId]=useState('');
+  const bankLevelAliases = bankLevel==='Pra-Qur’an' ? ['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'] : bankLevel==='Iqro' ? ['Iqro','Iqra'] : ['Iqro','Iqra','Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'];
+  const bankVisibleItems = curriculumItems.filter(x=>x.period_id===bankPeriodId&&x.material_type==='regular'&&x.active!==false&&(bankLevel==='Pra Tahfizh'||x.cycle_code===bankCycle)&&bankLevelAliases.includes(x.level)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
   const [bankItemTitle,setBankItemTitle]=useState('');
   const [editingBankItem,setEditingBankItem]=useState(null);
   const [bankEditForm,setBankEditForm]=useState({item_title:'',subject:'',sort_order:1});
@@ -1137,7 +1137,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           {bankVisibleItems.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9'}}>
             <div style={{display:'flex',gap:10,alignItems:'center'}}>
               <b style={{width:30,height:30,flexShrink:0,borderRadius:9,background:'#edf5ee',display:'grid',placeItems:'center',color:'#246b48'}}>{x.sort_order||i+1}</b>
-              <div style={{flex:1,minWidth:0}}><b>{x.item_title}</b><div style={{fontSize:12,color:'#718075',marginTop:3}}>{x.subject}</div></div>
+              <div style={{flex:1,minWidth:0}}><b>{x.item_title}</b><div style={{fontSize:12,color:'#718075',marginTop:3}}>{x.subject}{bankLevel==='Pra Tahfizh'?' · Siklus '+(x.cycle_code||'-'):''}</div></div>
               <div style={{display:'flex',gap:6,flexShrink:0}}>
                 <button type="button" style={{...softBtn,padding:'8px 12px',fontWeight:800,color:'#245b3b',borderColor:'#c9ddce'}} onClick={()=>startEditBankItem(x)}>✎ Edit</button>
                 <button type="button" style={{...softBtn,padding:'8px 12px',fontWeight:800,color:'#a4473f',borderColor:'#efd5d1'}} disabled={busy} onClick={()=>removeBankItem(x)}>Hapus</button>
