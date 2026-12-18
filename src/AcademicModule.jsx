@@ -103,6 +103,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [examClassId,setExamClassId]=useState('');
   const [examPeriodId,setExamPeriodId]=useState('');
   const [examDay,setExamDay]=useState('1');
+  const [examDates,setExamDates]=useState({'1':'','2':'','3':''});
+  const [examScheduleLoaded,setExamScheduleLoaded]=useState(false);
   const [examSubjects,setExamSubjects]=useState([]);
   const [examScores,setExamScores]=useState({});
   const [examStatuses,setExamStatuses]=useState({});
@@ -249,6 +251,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setTeacherAccounts(tasks[13].data || []);
   }
 
+  useEffect(() => { if(examClassId&&examPeriodId)loadSemesterExamSchedule(); }, [examClassId,examPeriodId,institutionId]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
 
   async function submitRow(table, values, successText, reset) {
@@ -636,6 +639,30 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
 
+  async function loadSemesterExamSchedule(){
+    if(!examClassId||!examPeriodId)return;
+    const {data,error:e}=await supabase.from('academic_semester_exam_days').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',examPeriodId);
+    if(e){setError('Jadwal ujian gagal dimuat: '+e.message);return;}
+    const next={'1':'','2':'','3':''};(data||[]).forEach(r=>{next[String(r.exam_day)]=r.exam_date;});
+    setExamDates(next);setExamScheduleLoaded(true);
+  }
+
+  async function saveSemesterExamSchedule(){
+    if(isTeacher){setError('Hanya admin yang dapat mengatur tanggal ujian.');return;}
+    if(!examClassId||!examPeriodId){setError('Pilih kelas dan periode terlebih dahulu.');return;}
+    const dates=[examDates['1'],examDates['2'],examDates['3']];
+    if(dates.some(x=>!x)){setError('Lengkapi tanggal untuk Hari 1, Hari 2, dan Hari 3.');return;}
+    if(new Set(dates).size!==3){setError('Tanggal Hari 1, 2, dan 3 harus berbeda.');return;}
+    const period=periods.find(p=>p.id===examPeriodId);
+    if(period?.start_date&&dates.some(d=>d<period.start_date)||period?.end_date&&dates.some(d=>d>period.end_date)){setError('Tanggal ujian harus berada di dalam rentang periode yang dipilih.');return;}
+    setBusy(true);setError('');setNotice('');
+    const userId=(await supabase.auth.getUser()).data.user?.id||null;
+    const payload=dates.map((exam_date,i)=>({institution_id:institutionId,class_id:examClassId,period_id:examPeriodId,exam_day:i+1,exam_date,created_by:userId,updated_by:userId,updated_at:new Date().toISOString()}));
+    const {error:e}=await supabase.from('academic_semester_exam_days').upsert(payload,{onConflict:'institution_id,class_id,period_id,exam_day'});
+    if(e){setError('Jadwal ujian gagal disimpan: '+e.message);setBusy(false);return;}
+    setNotice('Tanggal ujian tiga hari berhasil disimpan.');await loadSemesterExamSchedule();setBusy(false);
+  }
+
   async function loadSemesterExamRows(){
     if(!examClassId||!examPeriodId){setError('Pilih kelas dan periode terlebih dahulu.');return;}
     setBusy(true);setError('');
@@ -663,7 +690,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         if(status==='makeup_completed'&&score===null){setError('Nilai ujian susulan '+student.full_name+' untuk '+item.item_title+' belum diisi.');setBusy(false);return;}
         const previous=(existingRows||[]).find(r=>r.student_id===student.id&&r.curriculum_item_id===item.id);
         if(previous&&previous.exam_day&&Number(previous.exam_day)!==Number(examDay)){setError('Materi '+item.item_title+' untuk '+student.full_name+' sudah dijadwalkan pada Hari '+previous.exam_day+'. Periksa jadwal sebelumnya sebelum memindahkannya.');setBusy(false);return;}
-        payload.push({institution_id:institutionId,student_id:student.id,class_id:examClassId,period_id:examPeriodId,curriculum_item_id:item.id,subject:item.subject==='Doa & Adab'?'Doa Harian':item.subject,exam_day:Number(examDay),assessment_date:new Date().toISOString().slice(0,10),score,attendance_status:status,teacher_note:examNotes[key]||null,recorded_by:userId,updated_at:new Date().toISOString()});
+        payload.push({institution_id:institutionId,student_id:student.id,class_id:examClassId,period_id:examPeriodId,curriculum_item_id:item.id,subject:item.subject==='Doa & Adab'?'Doa Harian':item.subject,exam_day:Number(examDay),assessment_date:examDates[String(examDay)]||new Date().toISOString().slice(0,10),score,attendance_status:status,teacher_note:examNotes[key]||null,recorded_by:userId,updated_at:new Date().toISOString()});
       }
     }
     const {error:e}=await supabase.from('academic_semester_exam_scores').upsert(payload,{onConflict:'institution_id,student_id,period_id,curriculum_item_id'});
@@ -1495,9 +1522,18 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <p style={{fontSize:13,color:'#607267',marginTop:-4}}>Penilaian satu kelas sekaligus. Pilih pembagian materi secara fleksibel untuk Hari 1–3. Setiap cabang materi dari Bank Materi mendapat kolom nilai sendiri.</p>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Kelas *</span><select style={fieldStyle} value={examClassId} onChange={e=>{setExamClassId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});setExamSubjects([]);}}><option value="">Pilih kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level}</option>)}</select></label>
-        <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} value={examPeriodId} onChange={e=>{setExamPeriodId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});}}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} value={examPeriodId} onChange={e=>{setExamPeriodId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});setExamScheduleLoaded(false);setExamDates({'1':'','2':'','3':''});}}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label><span style={labelStyle}>Hari ujian *</span><select style={fieldStyle} value={examDay} onChange={e=>setExamDay(e.target.value)}>{[1,2,3].map(d=><option key={d} value={d}>Hari {d}</option>)}</select></label>
       </div>
+      {examClassId&&examPeriodId&&<div style={{marginTop:14,padding:12,background:'#f7f8f6',border:'1px solid #e1e9e2',borderRadius:10}}>
+        <b style={{fontSize:13}}>Jadwal ujian semester · diatur admin</b>
+        <div style={{fontSize:12,color:'#607267',margin:'4px 0 10px'}}>Atur tiga tanggal ujian mendekati akhir periode. Tanggal berlaku untuk kelas dan periode yang dipilih.</div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8}}>
+          {[1,2,3].map(d=><label key={d}><span style={labelStyle}>Tanggal Hari {d}</span><input type="date" style={fieldStyle} value={examDates[String(d)]||''} disabled={isTeacher} onChange={e=>setExamDates(old=>({...old,[String(d)]:e.target.value}))}/></label>)}
+        </div>
+        {!isTeacher&&<button type="button" style={{...softBtn,marginTop:10}} disabled={busy} onClick={saveSemesterExamSchedule}>Simpan jadwal 3 hari</button>}
+        {isTeacher&&<div style={{fontSize:12,color:'#64766a',marginTop:8}}>Tanggal ujian ditetapkan oleh admin.</div>}
+      </div>}
       {examClassId&&examPeriodId&&<div style={{marginTop:14,padding:12,background:'#f0f6f1',borderRadius:10}}>
         <b style={{fontSize:13}}>Bank Materi ujian · {examLevel||'Pilih jenjang'} · Siklus {examCycle}</b>
         <div style={{fontSize:12,color:'#607267',marginTop:4}}>Materi ditarik dari Bank Materi aktif sesuai jenjang dan siklus periode. Bank Materi boleh dilengkapi bertahap; ujian hanya menampilkan materi yang sudah tersedia.</div>
