@@ -43,6 +43,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [iqroExamDate,setIqroExamDate]=useState(new Date().toISOString().slice(0,10));
   const [iqroExamScores,setIqroExamScores]=useState({fluency:'',accuracy:'',length:'',tajwid:''});
   const [iqroExamNote,setIqroExamNote]=useState('');
+  const [iqroReportStudentId,setIqroReportStudentId]=useState('');
+  const [iqroReportPeriodId,setIqroReportPeriodId]=useState('');
   const [assignments, setAssignments] = useState([]);
   const [attendanceSummaries,setAttendanceSummaries]=useState([]);
   const [meetings,setMeetings]=useState([]);
@@ -1462,6 +1464,15 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     </div>}
     {tab==='evaluations' && <div style={panel}>
       <h3 style={{marginTop:0}}>Rekap evaluasi dan rapor</h3>
+      <div style={{padding:13,marginBottom:14,border:'1px solid #dce9df',borderRadius:13,background:'#f6faf6'}}>
+        <h4 style={{margin:'0 0 5px',color:'#28583d'}}>Cetak Rapor Iqro’ 6 Bulan</h4>
+        <p style={{fontSize:12,color:'#68796d',margin:'0 0 10px'}}>Pilih santri dan periode untuk membuat rapor lengkap. Rapor tetap dapat dicetak meskipun sebagian nilai ujian semester belum diisi.</p>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:9}}>
+          <label><span style={labelStyle}>Santri Iqro’</span><select style={fieldStyle} value={iqroReportStudentId} onChange={e=>setIqroReportStudentId(e.target.value)}><option value="">Pilih santri</option>{students.filter(s=>{const lv=String(classes.find(c=>c.id===s.class_id)?.level||s.level||'').toLowerCase();return lv.includes('iqro')||lv.includes('iqra');}).map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
+          <label><span style={labelStyle}>Periode akademik</span><select style={fieldStyle} value={iqroReportPeriodId} onChange={e=>setIqroReportPeriodId(e.target.value)}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        </div>
+        <button type="button" style={{...btn,marginTop:10}} disabled={busy||!iqroReportStudentId||!iqroReportPeriodId} onClick={()=>{const s=students.find(x=>x.id===iqroReportStudentId);printIqroSemesterReport({student_id:iqroReportStudentId,period_id:iqroReportPeriodId,class_id:s?.class_id});}}>Cetak / Simpan Rapor Iqro’ PDF</button>
+      </div>
       {!evaluations.length && <p style={{color:'#6d7d71'}}>Belum ada evaluasi yang tersimpan.</p>}
       {evaluations.map(item=><div key={item.id} style={{padding:'13px 0',borderBottom:'1px solid #e6ede7'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{item.academic_students?.full_name || students.find(s=>s.id===item.student_id)?.full_name || 'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>{rubrics.find(r=>r.id===item.rubric_id)?.title || 'Materi'} · {item.academic_periods?.name || periods.find(p=>p.id===item.period_id)?.name || '-'} · {item.assessment_date}</div></div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button style={softBtn} onClick={()=>editEvaluation(item)}>Edit</button>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Kisah Islami'].includes(rubrics.find(r=>r.id===item.rubric_id)?.title)&&<button style={softBtn} disabled={busy} onClick={()=>printIqroSemesterReport(item)}>Cetak rapor Iqro’ 6 bulan</button>}<button style={softBtn} onClick={async()=>{const {data}=await supabase.from('academic_scores').select('*, academic_rubric_criteria(name)').eq('evaluation_id',item.id);const {data:lessonRows}=await supabase.from('academic_evaluation_items').select('academic_curriculum_items(item_title)').eq('evaluation_id',item.id);const rows=(data||[]).map(x=>'<tr><td>'+escapeHtml(x.academic_rubric_criteria?.name)+'</td><td>'+escapeHtml(x.score)+'</td><td>'+gradeFor(x.score)+'</td></tr>').join('');printReport({...item,_scoreRows:rows,_curriculumItems:(lessonRows||[]).map(x=>x.academic_curriculum_items?.item_title)});}}>Cetak rapor</button></div></div>
