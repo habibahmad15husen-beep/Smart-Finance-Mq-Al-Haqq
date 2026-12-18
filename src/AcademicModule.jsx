@@ -652,8 +652,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(isTeacher){setError('Hanya admin yang dapat mengatur tanggal ujian.');return;}
     if(!examClassId||!examPeriodId){setError('Pilih kelas dan periode terlebih dahulu.');return;}
     const targetClassIds=[...new Set([examClassId,...examScheduleClassIds])];
-    const compatible=classes.filter(c=>targetClassIds.includes(c.id));
-    if(compatible.some(c=>String(c.level||'').toLowerCase().replace(/[^a-z]/g,'')!==String(examClass?.level||'').toLowerCase().replace(/[^a-z]/g,''))){setError('Tanggal bersama hanya dapat diterapkan pada kelas dengan jenjang yang sama.');return;}
     const dates=[examDates['1'],examDates['2'],examDates['3']];
     if(dates.some(x=>!x)){setError('Lengkapi tanggal untuk Hari 1, Hari 2, dan Hari 3.');return;}
     if(new Set(dates).size!==3){setError('Tanggal Hari 1, 2, dan 3 harus berbeda.');return;}
@@ -1541,7 +1539,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8}}>
           {[1,2,3].map(d=><label key={d}><span style={labelStyle}>Tanggal Hari {d}</span><input type="date" style={fieldStyle} value={examDates[String(d)]||''} disabled={isTeacher} onChange={e=>setExamDates(old=>({...old,[String(d)]:e.target.value}))}/></label>)}
         </div>
-        {!isTeacher&&<div style={{marginTop:12,padding:10,border:'1px solid #dce8df',borderRadius:9}}><b style={{fontSize:12}}>Terapkan tanggal yang sama ke kelas lain (jenjang sama)</b><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:7,marginTop:8}}>{classes.filter(c=>c.id!==examClassId&&String(c.level||'').toLowerCase().replace(/[^a-z]/g,'')===String(examClass?.level||'').toLowerCase().replace(/[^a-z]/g,'')).map(c=><label key={c.id} style={{display:'flex',gap:7,alignItems:'center',fontSize:12}}><input type="checkbox" checked={examScheduleClassIds.includes(c.id)} onChange={e=>setExamScheduleClassIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/>{c.name}</label>)}</div></div>}
+        {!isTeacher&&<div style={{marginTop:12,padding:10,border:'1px solid #dce8df',borderRadius:9}}><b style={{fontSize:12}}>Terapkan tanggal yang sama ke kelas lain dengan jadwal pembelajaran sama</b><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:7,marginTop:8}}>{classes.filter(c=>c.id!==examClassId).map(c=><label key={c.id} style={{display:'flex',gap:7,alignItems:'center',fontSize:12}}><input type="checkbox" checked={examScheduleClassIds.includes(c.id)} onChange={e=>setExamScheduleClassIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/>{c.name}</label>)}</div></div>}
         {!isTeacher&&<button type="button" style={{...softBtn,marginTop:10}} disabled={busy} onClick={saveSemesterExamSchedule}>Simpan & terapkan jadwal 3 hari</button>}
         {isTeacher&&<div style={{fontSize:12,color:'#64766a',marginTop:8}}>Tanggal ujian ditetapkan oleh admin.</div>}
       </div>}
