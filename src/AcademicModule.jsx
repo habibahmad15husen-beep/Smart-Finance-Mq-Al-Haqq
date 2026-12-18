@@ -100,6 +100,15 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [subjectItems,setSubjectItems]=useState({});
   const [subjectProgress,setSubjectProgress]=useState({});
   const [subjectNotes,setSubjectNotes]=useState({});
+  const [examClassId,setExamClassId]=useState('');
+  const [examPeriodId,setExamPeriodId]=useState('');
+  const [examDay,setExamDay]=useState('1');
+  const [examSubjects,setExamSubjects]=useState([]);
+  const [examScores,setExamScores]=useState({});
+  const [examStatuses,setExamStatuses]=useState({});
+  const [examNotes,setExamNotes]=useState({});
+  const [examLoaded,setExamLoaded]=useState(false);
+
   const [curriculumForm,setCurriculumForm]=useState({period_id:'',level:'Iqro',subject:'Doa & Adab',item_title:'',description:'',material_type:'regular',cycle_code:'A',record_mode:'class_progress'});
   const [bankCycle,setBankCycle]=useState('A');
   const [bankLevel,setBankLevel]=useState('Iqro');
@@ -170,6 +179,16 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const iqroExamLevel=String(iqroExamStudent?.level||iqroExamClass?.level||'').toLowerCase();
   const iqroExamEligibleStudents=students.filter(x=>{const c=classes.find(y=>y.id===x.class_id);const lv=String(x.level||c?.level||'').toLowerCase();return lv.includes('iqro')||lv.includes('iqra');});
   const selectedClass=classes.find(x=>x.id===selectedStudent?.class_id);
+  const examClass=classes.find(x=>x.id===examClassId);
+  const examClassStudents=students.filter(x=>x.class_id===examClassId).sort((a,b)=>a.full_name.localeCompare(b.full_name,'id'));
+  const examLevel=String(examClass?.level||'');
+  const examLevelKey=examLevel.toLowerCase().replace(/[^a-z]/g,'');
+  const examSharedQuran=examLevelKey.includes('praquran')||examLevelKey.includes('praalquran')||examLevelKey.includes('qiroatulquran')||examLevelKey.includes('qiraatulquran');
+  const examLevelAliases=examSharedQuran?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:['Iqro','Iqra'];
+  const examSubjectNames=['Hafalan Surah Pendek','Doa Harian','Tauhid','Kisah Islami','Fiqih'];
+  const examMaterialItems=curriculumItems.filter(x=>x.period_id===examPeriodId&&x.active!==false&&x.material_role!=='lesson_fragment'&&x.material_type==='regular'&&examLevelAliases.includes(x.level)&&['Hafalan Surah Pendek','Doa & Adab','Doa Harian','Tauhid','Kisah Islami','Fiqih'].includes(x.subject)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||String(a.item_title).localeCompare(String(b.item_title),'id'));
+  const examDayItems=examMaterialItems.filter(x=>examSubjects.includes(x.subject==='Doa & Adab'?'Doa Harian':x.subject));
+
   const levelKey=String(selectedClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
   const subjectMap={
     iqra:['Fiqih','Doa & Adab','Hafalan Surah Pendek','Kisah Islami'],
@@ -609,6 +628,38 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const rows=iqroExamComponents.map(c=>{const x=scores[c.key]||{};return '<tr><td>'+escapeHtml(c.label)+'</td><td>'+escapeHtml(x.score??'-')+'</td><td>'+escapeHtml(x.grade||iqroGradeFor(x.score))+'</td></tr>';}).join('');
     const w=window.open('','_blank');if(!w){setError('Izinkan pop-up untuk mencetak sertifikat.');return;}
     w.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Sertifikat Ujian Iqro’</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:Georgia,serif;color:#214b35;text-align:center;border:8px double #b69a50;padding:28px}h1{font-size:30px;margin:10px}h2{font-size:22px;margin:10px}p{font-size:15px}.name{font-size:28px;font-weight:bold;margin:18px}table{margin:20px auto;border-collapse:collapse;width:75%;font-family:Arial}td,th{border:1px solid #b8c9bb;padding:8px}th{background:#edf4ee}.stamp{margin-top:35px;display:flex;justify-content:space-around;font-family:Arial;font-size:13px}</style></head><body><h2>MARKAZ QURAN KHAIRU UMMAH</h2><h1>SERTIFIKAT KELULUSAN</h1><p>UJIAN KENAIKAN LEVEL IQRO’ JILID 6 KE PRA QURAN</p><p>Diberikan kepada:</p><div class="name">'+escapeHtml(student?.full_name||'Santri')+'</div><p>Telah mengikuti ujian dan dinyatakan <b>LULUS</b> dengan hasil sebagai berikut:</p><table><thead><tr><th>Komponen</th><th>Nilai</th><th>Predikat</th></tr></thead><tbody>'+rows+'</tbody></table><h2>Nilai Akhir: '+Number(exam.average_score).toFixed(2)+'</h2><p>Tempat, '+new Date(exam.exam_date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})+'</p><div class="stamp"><div>Penguji<br/><br/><br/>__________________</div><div>Kepala Lembaga<br/><br/><br/>__________________</div></div><script>window.onload=()=>window.print()<\\/script></body></html>');w.document.close();
+  }
+
+
+  async function loadSemesterExamRows(){
+    if(!examClassId||!examPeriodId){setError('Pilih kelas dan periode terlebih dahulu.');return;}
+    setBusy(true);setError('');
+    const {data,error:e}=await supabase.from('academic_semester_exam_scores').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',examPeriodId);
+    if(e){setError('Data ujian semester gagal dimuat: '+e.message);setBusy(false);return;}
+    const scoreMap={},statusMap={},noteMap={};
+    (data||[]).forEach(r=>{const k=r.student_id+':'+r.curriculum_item_id;scoreMap[k]=r.score===null?'':String(r.score);statusMap[k]=r.attendance_status;noteMap[k]=r.teacher_note||'';});
+    setExamScores(scoreMap);setExamStatuses(statusMap);setExamNotes(noteMap);setExamLoaded(true);setBusy(false);
+  }
+
+  async function saveSemesterExamDay(){
+    if(!examClassId||!examPeriodId||!examDayItems.length){setError('Pilih kelas, periode, dan materi ujian hari ini.');return;}
+    setBusy(true);setError('');setNotice('');
+    const userId=(await supabase.auth.getUser()).data.user?.id||null;
+    const payload=[];
+    for(const student of examClassStudents){
+      for(const item of examDayItems){
+        const key=student.id+':'+item.id;
+        const status=examStatuses[key]||'pending';
+        const raw=examScores[key];
+        const score=raw===''||raw===undefined||raw===null?null:Number(raw);
+        if(score!==null&&(!Number.isFinite(score)||score<0||score>100)){setError('Nilai '+student.full_name+' untuk '+item.item_title+' harus 0–100.');setBusy(false);return;}
+        if(status==='makeup_completed'&&score===null){setError('Nilai ujian susulan '+student.full_name+' untuk '+item.item_title+' belum diisi.');setBusy(false);return;}
+        payload.push({institution_id:institutionId,student_id:student.id,class_id:examClassId,period_id:examPeriodId,curriculum_item_id:item.id,subject:item.subject==='Doa & Adab'?'Doa Harian':item.subject,exam_day:Number(examDay),assessment_date:new Date().toISOString().slice(0,10),score,attendance_status:status,teacher_note:examNotes[key]||null,recorded_by:userId,updated_at:new Date().toISOString()});
+      }
+    }
+    const {error:e}=await supabase.from('academic_semester_exam_scores').upsert(payload,{onConflict:'institution_id,student_id,period_id,curriculum_item_id'});
+    if(e){setError('Nilai ujian semester gagal disimpan: '+e.message);setBusy(false);return;}
+    setNotice('Penilaian Hari '+examDay+' berhasil disimpan untuk seluruh santri di kelas ini.');await loadSemesterExamRows();setBusy(false);
   }
 
   async function saveEvaluation(event) {
@@ -1429,42 +1480,58 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={{marginTop:12,padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13}}>Persentase hadir: <b>{pct(attendanceForm.meetings_present,attendanceForm.meetings_total)}% · {gradeFor(pct(attendanceForm.meetings_present,attendanceForm.meetings_total))}</b></div>
       <button style={{...btn,marginTop:12}} disabled={busy}>Simpan absensi</button>
     </form>}
-    {tab==='assessment' && <form style={panel} onSubmit={saveEvaluation}>
-      <h3 style={{marginTop:0}}>Input nilai materi santri</h3>
-      {editingEvaluation && <p style={{color:'#9a6e26',fontSize:12}}>Mode edit evaluasi. Simpan akan memperbarui nilai yang ada.</p>}
+    
+{tab==='assessment' && <div style={panel}>
+      <h3 style={{marginTop:0}}>Penilaian Ujian Semester</h3>
+      <p style={{fontSize:13,color:'#607267',marginTop:-4}}>Penilaian satu kelas sekaligus. Pilih pembagian materi secara fleksibel untuk Hari 1–3. Setiap cabang materi dari Bank Materi mendapat kolom nilai sendiri.</p>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
-        <label><span style={labelStyle}>Santri *</span><select style={fieldStyle} required value={evalForm.student_id} onChange={e=>{setEvalForm({...evalForm,student_id:e.target.value});setSubjectScores({});setSubjectItems({});setSubjectProgress({});setSubjectNotes({});setEditingEvaluation(null);}}><option value="">Pilih santri</option>{students.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
-        <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} required value={evalForm.period_id} onChange={e=>{setEvalForm({...evalForm,period_id:e.target.value});setSubjectScores({});setSubjectItems({});}}><option value="">Pilih periode</option>{periods.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <label><span style={labelStyle}>Tanggal evaluasi</span><input type="date" style={fieldStyle} value={evalForm.assessment_date} onChange={e=>setEvalForm({...evalForm,assessment_date:e.target.value})}/></label>
+        <label><span style={labelStyle}>Kelas *</span><select style={fieldStyle} value={examClassId} onChange={e=>{setExamClassId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});setExamSubjects([]);}}><option value="">Pilih kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level}</option>)}</select></label>
+        <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} value={examPeriodId} onChange={e=>{setExamPeriodId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});}}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label><span style={labelStyle}>Hari ujian *</span><select style={fieldStyle} value={examDay} onChange={e=>setExamDay(e.target.value)}>{[1,2,3].map(d=><option key={d} value={d}>Hari {d}</option>)}</select></label>
       </div>
-      {selectedStudent&&<div style={{marginTop:10,padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13}}>Jenjang: <b>{selectedClass?.level||'-'}</b><div style={{marginTop:5}}>Seluruh materi wajib: {requiredSubjects.join(' · ')||'Jenjang belum dipetakan.'}</div></div>}
-      {selectedStudent&&requiredSubjects.map(subject=>{
-        const rubric=allowedRubrics.find(x=>x.title===subject);
-        if(!rubric)return <div key={subject} style={{...panel,marginTop:12,color:'#a34b32'}}>Rubrik penilaian <b>{subject}</b> belum tersedia. Admin perlu melengkapinya.</div>;
-        const cs=criteria.filter(x=>x.rubric_id===rubric.id).sort((x,y)=>x.sort_order-y.sort_order),p=subjectProgress[rubric.id]||{},n=subjectNotes[rubric.id]||{},sm=subjectScores[rubric.id]||{},chosen=subjectItems[rubric.id]||[];
-        const updateP=(k,v)=>setSubjectProgress(old=>({...old,[rubric.id]:{...(old[rubric.id]||{}),[k]:v}}));
-        const updateN=(k,v)=>setSubjectNotes(old=>({...old,[rubric.id]:{...(old[rubric.id]||{}),[k]:v}}));
-        const evaluationLevel=String(levelName||'').toLowerCase().replace(/[^a-z]/g,'');
-        const sharedQuranLevel=evaluationLevel.includes('praalquran')||evaluationLevel.includes('praquran')||evaluationLevel.includes('qiraatulquran')||evaluationLevel.includes('qiroatulquran');
-        const curriculum=curriculumItems.filter(x=>x.period_id===evalForm.period_id&&x.material_role!=='lesson_fragment'&&(sharedQuranLevel?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an'].includes(x.level):x.level===levelName)&&x.subject===subject);
-        const total=cs.reduce((sum,c)=>sum+Number(sm[c.id]??80)*Number(c.weight)/100,0);
-        return <div key={rubric.id} style={{...panel,marginTop:14}}>
-          <h4 style={{margin:'0 0 10px',color:'#246b48'}}>{subject}</h4>
-          {subject==='Bacaan Iqra'&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:9}}>
-            { [['iqra_start_date','Tanggal pertemuan perdana','date'],['iqra_end_date','Tanggal pertemuan terakhir','date'],['iqra_jilid_start','Jilid awal','jilid'],['iqra_page_start','Halaman awal','number'],['iqra_jilid_end','Jilid akhir','jilid'],['iqra_page_end','Halaman akhir','number']].map(([k,l,t])=><label key={k}><span style={labelStyle}>{l} *</span>{t==='jilid'?<select required style={fieldStyle} value={p[k]||''} onChange={e=>updateP(k,e.target.value)}><option value="">Pilih jilid</option>{[1,2,3,4,5,6].map(v=><option key={v}>{v}</option>)}</select>:<input required type={t} min={t==='number'?1:undefined} style={fieldStyle} value={p[k]||''} onChange={e=>updateP(k,e.target.value)}/>}</label>)}
-          </div>}
-          {['Bacaan Al-Qur\'an','Hafalan Surah Pendek','Tahfizh'].includes(subject)&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:9}}><label><span style={labelStyle}>Target / surah / juz / ayat</span><input style={fieldStyle} value={p.memorization_target||''} onChange={e=>updateP('memorization_target',e.target.value)}/></label><label><span style={labelStyle}>Capaian</span><input style={fieldStyle} value={p.memorization_progress||''} onChange={e=>updateP('memorization_progress',e.target.value)}/></label></div>}
-          <h5>Materi semester yang sudah diajarkan</h5>
-          {curriculum.length?curriculum.map(x=><label key={x.id} style={{display:'flex',gap:9,padding:'7px 0',fontSize:13}}><input type="checkbox" checked={chosen.includes(x.id)} onChange={e=>setSubjectItems(old=>({...old,[rubric.id]:e.target.checked?[...chosen,x.id]:chosen.filter(v=>v!==x.id)}))}/><span><b>{x.item_title}</b>{x.description&&<small style={{display:'block'}}>{x.description}</small>}</span></label>):<p style={{fontSize:12,color:'#a16a31'}}>Belum ada bank materi untuk mata pelajaran ini pada periode tersebut.</p>}
-          <h5>Komponen penilaian</h5>
-          {cs.map(c=><div key={c.id} style={{padding:'9px 0',borderBottom:'1px solid #e7eee8'}}><div style={{display:'flex',justifyContent:'space-between',fontSize:13}}><b>{c.name}</b><b>{c.weight}%</b></div><input type="range" min="0" max="100" value={sm[c.id]??80} onChange={e=>setSubjectScores(old=>({...old,[rubric.id]:{...(old[rubric.id]||{}),[c.id]:Number(e.target.value)}}))} style={{width:'100%',accentColor:'#28734c'}}/><div style={{fontSize:12}}>Nilai: {sm[c.id]??80} · {gradeFor(sm[c.id]??80)}</div></div>)}
-          <div style={{marginTop:10,padding:10,background:'#edf5ee',borderRadius:10,fontSize:13}}><b>Nilai akhir: </b>{total.toFixed(2)} · {gradeFor(total)}</div>
-          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8,marginTop:10}}>{[['strengths','Apresiasi'],['improvement_note','Perlu ditingkatkan'],['teacher_note','Catatan pengajar'],['next_target','Target berikutnya']].map(([k,l])=><label key={k}><span style={labelStyle}>{l}</span><textarea style={{...fieldStyle,minHeight:58}} value={n[k]||''} onChange={e=>updateN(k,e.target.value)}/></label>)}</div>
-        </div>;
-      })}
-      <div style={{display:'flex',gap:8,marginTop:14,flexWrap:'wrap'}}><button style={btn} disabled={busy||!selectedStudent}>{busy?'Menyimpan...':'Simpan seluruh penilaian'}</button><button type="button" style={softBtn} onClick={()=>{setEvalForm({...evalForm,student_id:''});setSubjectScores({});setSubjectItems({});setSubjectProgress({});setSubjectNotes({});}}>Kosongkan form</button></div>
-    </form>}
-
+      {examClassId&&examPeriodId&&<div style={{marginTop:14,padding:12,background:'#f0f6f1',borderRadius:10}}>
+        <b style={{fontSize:13}}>Pilih materi untuk Hari {examDay}</b>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:8,marginTop:8}}>
+          {examSubjectNames.map(name=>{
+            const available=examMaterialItems.some(x=>(x.subject==='Doa & Adab'?'Doa Harian':x.subject)===name);
+            return <label key={name} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,opacity:available?1:.5}}>
+              <input type="checkbox" disabled={!available} checked={examSubjects.includes(name)} onChange={e=>setExamSubjects(old=>e.target.checked?[...old,name]:old.filter(x=>x!==name))}/>{name}
+            </label>;
+          })}
+        </div>
+        <div style={{fontSize:12,color:'#6b7b70',marginTop:7}}>Materi yang dipilih hari ini: {examDayItems.length} cabang materi. Seluruh lima kelompok harus tercakup dalam rangkaian tiga hari ujian.</div>
+      </div>}
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
+        <button type="button" style={btn} disabled={busy||!examClassId||!examPeriodId} onClick={loadSemesterExamRows}>{busy?'Memuat...':'Muat daftar santri & nilai'}</button>
+      </div>
+      {examLoaded&&<div style={{marginTop:16}}>
+        <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+          <h4 style={{margin:'4px 0',color:'#246b48'}}>Daftar santri · {examClassStudents.length} santri</h4>
+          <span style={{fontSize:12,color:'#718075'}}>Hari {examDay} · {examDayItems.length} materi</span>
+        </div>
+        {!examClassStudents.length?<p>Belum ada santri pada kelas ini.</p>:!examDayItems.length?<p style={{fontSize:13,color:'#a16a31'}}>Pilih kelompok materi untuk menampilkan cabang materi yang akan dinilai.</p>:<div style={{overflowX:'auto'}}>
+          <table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:Math.max(650,260+examDayItems.length*150)}}>
+            <thead><tr><th style={{padding:9,textAlign:'left',background:'#eaf2eb',position:'sticky',left:0}}>Nama santri</th>{examDayItems.map(item=><th key={item.id} style={{padding:9,textAlign:'left',background:'#eaf2eb',minWidth:140}}>{item.item_title}<small style={{display:'block',fontWeight:400}}>{item.subject==='Doa & Adab'?'Doa Harian':item.subject}</small></th>)}</tr></thead>
+            <tbody>{examClassStudents.map(student=><tr key={student.id}>
+              <td style={{padding:9,borderBottom:'1px solid #e5ece6',fontWeight:700,position:'sticky',left:0,background:'#fff',minWidth:150}}>{student.full_name}</td>
+              {examDayItems.map(item=>{
+                const key=student.id+':'+item.id,status=examStatuses[key]||'pending';
+                return <td key={item.id} style={{padding:7,borderBottom:'1px solid #e5ece6',verticalAlign:'top'}}>
+                  <input type="number" min="0" max="100" step="1" placeholder="Nilai" style={{...fieldStyle,minWidth:85,padding:7}} value={examScores[key]??''} onChange={e=>setExamScores(old=>({...old,[key]:e.target.value}))}/>
+                  <select aria-label="Status ujian" style={{...fieldStyle,minWidth:110,padding:6,marginTop:5}} value={status} onChange={e=>setExamStatuses(old=>({...old,[key]:e.target.value}))}>
+                    <option value="pending">Belum ujian</option><option value="present">Hadir</option><option value="sick">Sakit</option><option value="excused">Izin</option><option value="other">Tidak hadir</option><option value="makeup_completed">Susulan selesai</option>
+                  </select>
+                  <input aria-label="Catatan penguji" placeholder="Catatan" style={{...fieldStyle,minWidth:110,padding:6,marginTop:5}} value={examNotes[key]||''} onChange={e=>setExamNotes(old=>({...old,[key]:e.target.value}))}/>
+                </td>;
+              })}
+            </tr>)}</tbody>
+          </table>
+        </div>}
+        <div style={{marginTop:12,padding:10,background:'#fff8e9',borderRadius:9,fontSize:12,color:'#735d32'}}>Santri yang sakit/izin tidak otomatis diberi nilai. Setelah kesempatan ujian susulan berakhir, penguji menetapkan nilai 50 (D) untuk materi yang tetap tidak disetorkan.</div>
+        <button type="button" style={{...btn,marginTop:12}} disabled={busy||!examDayItems.length||!examClassStudents.length} onClick={saveSemesterExamDay}>{busy?'Menyimpan...':'Simpan penilaian Hari '+examDay}</button>
+      </div>}
+    </div>}
+    
     {tab==='iqroExam' && <div style={{display:'grid',gap:14}}>
       <div style={panel}>
         <h3 style={{marginTop:0}}>Ujian Kenaikan Iqro’ Jilid 6 ke Pra Quran</h3>
