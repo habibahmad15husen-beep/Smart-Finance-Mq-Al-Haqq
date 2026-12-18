@@ -1182,7 +1182,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         </div>
         <div style={panel}>
           <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-            <div><h3 style={{margin:'0 0 4px'}}>📂 ${periods.find(p=>p.id===bankPeriodId)?.name||'Folder periode'}</h3><p style={{fontSize:12,color:'#718075',margin:0}}>{bankLevel==='Pra Tahfizh'?'Semua siklus A, B, dan C':`Siklus ${bankCycle}`} · {bankLevel==='Pra-Qur’an'?'Pra Quran & Qiroatul Quran':bankLevel==='Pra Tahfizh'?'Gabungan Iqra + Pra Quran/Qiroatul Quran':'Iqra'} · Urutan materi tersimpan</p></div>
+            <div><h3 style={{margin:'0 0 4px'}}>📂 {periods.find(p=>p.id===bankPeriodId)?.name||'Folder periode'}</h3><p style={{fontSize:12,color:'#718075',margin:0}}>{bankLevel==='Pra Tahfizh'?'Semua siklus A, B, dan C':`Siklus ${bankCycle}`} · {bankLevel==='Pra-Qur’an'?'Pra Quran & Qiroatul Quran':bankLevel==='Pra Tahfizh'?'Gabungan Iqra + Pra Quran/Qiroatul Quran':'Iqra'} · Urutan materi tersimpan</p></div>
             <span style={{fontSize:12,color:'#607267'}}>{bankVisibleItems.length} materi aktif</span>
           </div>
           {bankVisibleItems.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e8eee9'}}>
