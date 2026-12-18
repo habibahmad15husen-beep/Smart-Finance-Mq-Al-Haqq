@@ -112,6 +112,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [examSavedRows,setExamSavedRows]=useState([]);
   const [examScores,setExamScores]=useState({});
   const [examStatuses,setExamStatuses]=useState({});
+  const [examMakeups,setExamMakeups]=useState({});
   const [examNotes,setExamNotes]=useState({});
   const [examLoaded,setExamLoaded]=useState(false);
 
@@ -679,9 +680,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setBusy(true);setError('');
     const {data,error:e}=await supabase.from('academic_semester_exam_scores').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',examPeriodId);
     if(e){setError('Data ujian semester gagal dimuat: '+e.message);setBusy(false);return;}
-    const scoreMap={},statusMap={},noteMap={};
-    (data||[]).forEach(r=>{const k=r.student_id+':'+r.curriculum_item_id;scoreMap[k]=r.score===null?'':String(r.score);statusMap[k]=r.attendance_status;noteMap[k]=r.teacher_note||'';});
-    setExamSavedRows(data||[]);setExamScores(scoreMap);setExamStatuses(statusMap);setExamNotes(noteMap);setExamLoaded(true);setBusy(false);
+    const scoreMap={},statusMap={},makeupMap={},noteMap={};
+    (data||[]).forEach(r=>{const k=r.student_id+':'+r.curriculum_item_id;scoreMap[k]=r.score===null?'':String(r.score);statusMap[k]=r.attendance_status;makeupMap[k]=r.attendance_status==='makeup_completed';noteMap[k]=r.teacher_note||'';});
+    setExamSavedRows(data||[]);setExamScores(scoreMap);setExamStatuses(statusMap);setExamMakeups(makeupMap);setExamNotes(noteMap);setExamLoaded(true);setBusy(false);
   }
 
   async function saveSemesterExamDay(){
@@ -697,12 +698,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         const key=student.id+':'+item.id;
         const raw=examScores[key];
         const score=raw===''||raw===undefined||raw===null?null:Number(raw);
-        const status=score===null?'pending':'present';
+        const isMakeup=!!examMakeups[key];
+        const status=score===null?'pending':(isMakeup?'makeup_completed':'present');
         if(score!==null&&(!Number.isFinite(score)||score<0||score>100)){setError('Nilai '+student.full_name+' untuk '+item.item_title+' harus 0–100.');setBusy(false);return;}
-        if(status==='makeup_completed'&&score===null){setError('Nilai ujian susulan '+student.full_name+' untuk '+item.item_title+' belum diisi.');setBusy(false);return;}
+        if(isMakeup&&score===null){setError('Nilai ujian susulan '+student.full_name+' untuk '+item.item_title+' belum diisi.');setBusy(false);return;}
         const previous=(existingRows||[]).find(r=>r.student_id===student.id&&r.curriculum_item_id===item.id);
         if(previous&&previous.exam_day&&Number(previous.exam_day)!==Number(examDay)){setError('Materi '+item.item_title+' untuk '+student.full_name+' sudah dijadwalkan pada Hari '+previous.exam_day+'. Periksa jadwal sebelumnya sebelum memindahkannya.');setBusy(false);return;}
-        payload.push({institution_id:institutionId,student_id:student.id,class_id:examClassId,period_id:examPeriodId,curriculum_item_id:item.id,subject:item.subject==='Doa & Adab'?'Doa Harian':item.subject,exam_day:Number(examDay),assessment_date:examDates[String(examDay)]||new Date().toISOString().slice(0,10),score,attendance_status:status,teacher_note:examNotes[key]||null,recorded_by:userId,updated_at:new Date().toISOString()});
+        payload.push({institution_id:institutionId,student_id:student.id,class_id:examClassId,period_id:examPeriodId,curriculum_item_id:item.id,subject:item.subject==='Doa & Adab'?'Doa Harian':item.subject,exam_day:Number(examDay),assessment_date:isMakeup?new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10):(examDates[String(examDay)]||new Date().toISOString().slice(0,10)),score,attendance_status:status,teacher_note:examNotes[key]||null,recorded_by:userId,updated_at:new Date().toISOString()});
       }
     }
     const {error:e}=await supabase.from('academic_semester_exam_scores').upsert(payload,{onConflict:'institution_id,student_id,period_id,curriculum_item_id'});
@@ -1586,16 +1588,16 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <tbody>{examClassStudents.map(student=><tr key={student.id}>
               <td style={{padding:9,borderBottom:'1px solid #e5ece6',fontWeight:700,position:'sticky',left:0,background:'#fff',minWidth:150}}>{student.full_name}</td>
               {examDayItems.map(item=>{
-                const key=student.id+':'+item.id,status=examStatuses[key]||'pending';
+                const key=student.id+':'+item.id,status=examStatuses[key]||'pending',isMakeup=!!examMakeups[key];
                 return <td key={item.id} style={{padding:7,borderBottom:'1px solid #e5ece6',verticalAlign:'top'}}>
                   <input type="number" min="0" max="100" step="1" placeholder="Nilai" style={{...fieldStyle,minWidth:85,padding:7}} value={examScores[key]??''} onChange={e=>{const value=e.target.value;setExamScores(old=>({...old,[key]:value}));setExamStatuses(old=>({...old,[key]:value===''?'pending':'present'}));}}/>
-                  <input aria-label="Catatan penguji" placeholder="Catatan" style={{...fieldStyle,minWidth:110,padding:6,marginTop:5}} value={examNotes[key]||''} onChange={e=>setExamNotes(old=>({...old,[key]:e.target.value}))}/>
+                  <label style={{display:'flex',alignItems:'center',gap:5,fontSize:11,marginTop:5,color:isMakeup?'#9a5b18':'#607267'}}><input type="checkbox" checked={isMakeup} disabled={examScores[key]===''||examScores[key]===undefined} onChange={e=>setExamMakeups(old=>({...old,[key]:e.target.checked}))}/>Ujian susulan</label><input aria-label="Catatan penguji" placeholder="Catatan" style={{...fieldStyle,minWidth:110,padding:6,marginTop:5}} value={examNotes[key]||''} onChange={e=>setExamNotes(old=>({...old,[key]:e.target.value}))}/>
                 </td>;
               })}
             </tr>)}</tbody>
           </table>
         </div>}
-        <div style={{marginTop:12,padding:10,background:'#fff8e9',borderRadius:9,fontSize:12,color:'#735d32'}}>Santri yang sakit/izin tidak otomatis diberi nilai. Setelah kesempatan ujian susulan berakhir, penguji menetapkan nilai 50 (D) untuk materi yang tetap tidak disetorkan.</div>
+        <div style={{marginTop:12,padding:10,background:'#fff8e9',borderRadius:9,fontSize:12,color:'#735d32'}}>Jika santri mengerjakan materi pada hari berbeda dari jadwalnya, isi nilainya lalu centang “Ujian susulan”. Sistem tetap mencatat materi pada hari ujian asal dan menyimpan tanggal pelaksanaan sebenarnya. Admin dapat memantau riwayat susulan melalui status penilaian.</div><div style={{marginTop:7,fontSize:12,color:'#607267'}}>Riwayat ujian susulan tersimpan: {(examSavedRows||[]).filter(r=>r.attendance_status==='makeup_completed').length} materi.</div>
         <button type="button" style={{...btn,marginTop:12}} disabled={busy||!examDayItems.length||!examClassStudents.length} onClick={saveSemesterExamDay}>{busy?'Menyimpan...':'Simpan penilaian Hari '+examDay}</button>
       </div>}
     </div>}
