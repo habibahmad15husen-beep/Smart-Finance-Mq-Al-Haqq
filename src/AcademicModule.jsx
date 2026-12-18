@@ -9,6 +9,7 @@ const GRADE = [
 ];
 const gradeFor = value => GRADE.find(x => Number(value) >= x.min)?.grade || 'C';
 const iqroGradeFor = value => { const n=Number(value); return n>=91?'A':n>=80?'B':n>=76?'C':n>=70?'C-':'D'; };
+const academicGradeFor = value => { const n=Number(value); return n>=91?'A':n>=80?'B':n>=76?'C':n>=70?'C-':'D'; };
 const iqroDecisionFor = value => Number(value)>=70?'LANJUT':'ULANGI';
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
 const escapeHtml = value => String(value ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1524,7 +1525,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           {historyReadings.length?historyReadings.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e4ebe5'}}>
             <b>{i+1}. {x.student?.full_name||'Santri'} · {x.subject}</b>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginTop:8,fontSize:13}}>
-              <div><span style={labelStyle}>Posisi sebelumnya</span>{x.previous_position||'-'}</div><div><span style={labelStyle}>Posisi hari ini</span>{x.current_position||'-'}</div><div><span style={labelStyle}>Nilai</span>{x.score===null||x.score===undefined?'-':String(x.score)+' · '+gradeFor(x.score)}</div>
+              <div><span style={labelStyle}>Posisi sebelumnya</span>{x.previous_position||'-'}</div><div><span style={labelStyle}>Posisi hari ini</span>{x.current_position||'-'}</div><div><span style={labelStyle}>Nilai</span>{x.score===null||x.score===undefined?'-':String(x.score)+' · '+academicGradeFor(x.score)}</div>
               <div><span style={labelStyle}>Koreksian bacaan</span>{x.correction_note||'-'}</div><div><span style={labelStyle}>Catatan pengajar</span>{x.teacher_note||'-'}</div>
             </div>
           </div>):<p style={{color:'#718075'}}>Belum ada evaluasi bacaan yang tersimpan.</p>}
@@ -1602,7 +1603,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
               {examDayItems.map(item=>{
                 const key=student.id+':'+item.id,status=examStatuses[key]||'pending',isMakeup=!!examMakeups[key];
                 return <td key={item.id} style={{padding:7,borderBottom:'1px solid #e5ece6',verticalAlign:'top'}}>
-                  <input type="number" min="0" max="100" step="1" placeholder="Nilai" style={{...fieldStyle,minWidth:85,padding:7}} value={examScores[key]??''} onChange={e=>{const value=e.target.value;setExamScores(old=>({...old,[key]:value}));setExamStatuses(old=>({...old,[key]:value===''?'pending':'present'}));}}/>
+                  <input type="number" min="0" max="100" step="1" placeholder="Nilai" style={{...fieldStyle,minWidth:85,padding:7}} value={examScores[key]??''} onChange={e=>{const value=e.target.value;setExamScores(old=>({...old,[key]:value}));setExamStatuses(old=>({...old,[key]:value===''?'pending':'present'}));}}/><div style={{fontSize:11,color:"#607267",marginTop:4}}>Predikat: <b>{examScores[key]===''||examScores[key]===undefined?'-' : academicGradeFor(examScores[key])}</b></div>
                   <label style={{display:'flex',alignItems:'center',gap:5,fontSize:11,marginTop:5,color:isMakeup?'#9a5b18':'#607267'}}><input type="checkbox" checked={isMakeup} disabled={examScores[key]===''||examScores[key]===undefined} onChange={e=>setExamMakeups(old=>({...old,[key]:e.target.checked}))}/>Ujian susulan</label><input aria-label="Catatan penguji" placeholder="Catatan" style={{...fieldStyle,minWidth:110,padding:6,marginTop:5}} value={examNotes[key]||''} onChange={e=>setExamNotes(old=>({...old,[key]:e.target.value}))}/>
                 </td>;
               })}
@@ -1624,7 +1625,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <label><span style={labelStyle}>Santri Iqro’ *</span><select required style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{iqroExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(c=>c.id===x.class_id)?.name||x.level||'Iqro'}</option>)}</select></label>
             <label><span style={labelStyle}>Tanggal ujian *</span><input required type="date" style={fieldStyle} value={iqroExamDate} onChange={e=>setIqroExamDate(e.target.value)}/></label>
           </div>
-          <h4 style={{color:'#246b48',marginBottom:8}}>Nilai setiap komponen</h4>
+          <div style={{marginTop:12,padding:12,background:"#f0f6f1",border:"1px solid #dce8df",borderRadius:10,fontSize:12,lineHeight:1.6}}><b style={{fontSize:13,color:"#28583d"}}>Pedoman pemberian nilai materi</b><div style={{marginTop:5}}>Guru mengisi <b>satu nilai 0–100 untuk setiap materi</b>. Pertimbangkan pemahaman, hafalan/kelancaran, ketepatan, praktik atau penerapan secara keseluruhan. Tidak perlu mengisi aspek-aspek tersebut secara terpisah.</div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:6,marginTop:9}}><div><b>A · 91–100</b><br/>Sangat menguasai, tepat, lancar, mandiri.</div><div><b>B · 80–90</b><br/>Menguasai dengan baik; kekurangan kecil atau sesekali diingatkan.</div><div><b>C · 76–79</b><br/>Cukup menguasai; masih ada kesalahan dan perlu beberapa arahan.</div><div><b>C- · 70–75</b><br/>Belum stabil; perlu bimbingan dan pengulangan.</div><div><b>D · 0–69</b><br/>Belum menguasai; perlu pembelajaran ulang.</div></div><div style={{marginTop:8,color:"#607267"}}>Contoh: An-Nas = 85 (B), Al-Falaq = 80 (B). Nilai diberikan berdasarkan capaian santri pada materi tersebut, bukan sekadar kehadiran.</div></div><h4 style={{color:'#246b48',marginBottom:8}}>Nilai setiap komponen</h4>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:10}}>
             {iqroExamComponents.map(c=><label key={c.key} style={{...panel,padding:12}}><span style={labelStyle}>{c.label}</span><input type="number" min="0" max="100" step="1" required style={fieldStyle} value={iqroExamScores[c.key]} onChange={e=>setIqroExamScores(old=>({...old,[c.key]:e.target.value}))}/><div style={{fontSize:12,color:'#718075',marginTop:5}}>Predikat: {iqroExamScores[c.key]===''?'-':iqroGradeFor(iqroExamScores[c.key])}</div></label>)}
           </div>
