@@ -649,7 +649,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
 
   async function loadSemesterExamSchedule(){
-    if(!examClassId||!activePeriod?.id)return;\n    const currentExamPeriodId=activePeriod.id;
+    if(!examClassId||!activePeriod?.id)return;
+    const currentExamPeriodId=activePeriod.id;
     const {data,error:e}=await supabase.from('academic_semester_exam_days').select('*').eq('institution_id',institutionId).eq('class_id',examClassId).eq('period_id',currentExamPeriodId);
     if(e){setError('Jadwal ujian gagal dimuat: '+e.message);return;}
     const next={'1':'','2':'','3':''},plans={'1':[],'2':[],'3':[]};(data||[]).forEach(r=>{next[String(r.exam_day)]=r.exam_date;const ids=r.curriculum_item_ids||[];plans[String(r.exam_day)]=examSubjectNames.filter(name=>examMaterialItems.some(item=>ids.includes(item.id)&&(item.subject==='Doa & Adab'?'Doa Harian':item.subject)===name));});
@@ -658,7 +659,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   async function saveSemesterExamSchedule(){
     if(isTeacher){setError('Hanya admin yang dapat mengatur tanggal ujian.');return;}
-    if(!examClassId||!examPeriodId){setError('Pilih kelas dan periode terlebih dahulu.');return;}
+    if(!examClassId||!activePeriod?.id){setError('Pilih kelas dan pastikan Admin telah mengaktifkan periode.');return;}
     const targetClassIds=[...new Set([examClassId,...examScheduleClassIds])];
     const plans={...examSubjectPlans,[String(examDay)]:examSubjects};
     if([1,2,3].some(d=>(plans[String(d)]||[]).length<1)){setError('Admin wajib menetapkan minimal 1 kelompok materi untuk setiap hari ujian.');return;}
@@ -667,7 +668,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const dates=[examDates['1'],examDates['2'],examDates['3']];
     if(dates.some(x=>!x)){setError('Lengkapi tanggal untuk Hari 1, Hari 2, dan Hari 3.');return;}
     if(new Set(dates).size!==3){setError('Tanggal Hari 1, 2, dan 3 harus berbeda.');return;}
-    const period=periods.find(p=>p.id===examPeriodId);
+    const period=activePeriod;
     if((period?.start_date&&dates.some(d=>d<period.start_date))||(period?.end_date&&dates.some(d=>d>period.end_date))){setError('Jadwal belum disimpan. Tanggal ujian harus berada dalam periode '+(period?.name||'yang dipilih')+' ('+(period?.start_date||'-')+' s.d. '+(period?.end_date||'-')+'). Periksa tanggal atau pilih periode yang sesuai.');return;}
     setBusy(true);setError('');setNotice('');
     const userId=(await supabase.auth.getUser()).data.user?.id||null;
@@ -716,7 +717,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   async function saveEvaluation(event) {
     event.preventDefault();
-    if(!evalForm.student_id||!activePeriod?.id){setError('Pilih santri dan pastikan Admin telah mengaktifkan periode akademik.');return;}\n    const currentEvalPeriodId=activePeriod.id;
+    if(!evalForm.student_id||!activePeriod?.id){setError('Pilih santri dan pastikan Admin telah mengaktifkan periode akademik.');return;}
+    const currentEvalPeriodId=activePeriod.id;
     if(!requiredSubjects.length||allowedRubrics.length!==requiredSubjects.length){setError('Rubrik semua materi wajib belum tersedia. Hubungi admin.');return;}
     for(const subject of requiredSubjects){
       const rubric=allowedRubrics.find(r=>r.title===subject);
