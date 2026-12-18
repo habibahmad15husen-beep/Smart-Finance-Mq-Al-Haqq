@@ -4,11 +4,11 @@ const GRADE = [
   { grade: 'A+', min: 96 },
   { grade: 'A', min: 90 },
   { grade: 'B+', min: 85 },
-  { grade: 'B', min: 70 },
+  { grade: 'B', min: 80 },
   { grade: 'C', min: 0 }
 ];
 const gradeFor = value => GRADE.find(x => Number(value) >= x.min)?.grade || 'C';
-const iqroGradeFor = value => { const n=Number(value); return n>=91?'A':n>=81?'B':n>=76?'C':n>=70?'C-':'D'; };
+const iqroGradeFor = value => { const n=Number(value); return n>=91?'A':n>=80?'B':n>=76?'C':n>=70?'C-':'D'; };
 const iqroDecisionFor = value => Number(value)>=70?'LANJUT':'ULANGI';
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
 const escapeHtml = value => String(value ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1618,7 +1618,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={panel}>
         <h3 style={{marginTop:0}}>Ujian Kenaikan Iqro’ Jilid 6 ke Pra Quran</h3>
         <p style={{fontSize:13,color:'#718075'}}>Ujian ini terpisah dari nilai harian dan tidak masuk ke rapor. Sertifikat PDF hanya tersedia jika santri lulus.</p>
-        <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> rata-rata minimal 78 dan setiap komponen minimal 70. Predikat: A (91–100), B (81–90), C (76–80), C- (70–75), D (di bawah 70).</div>
+        <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> rata-rata minimal 78 dan setiap komponen minimal 70. Predikat: A (91–100), B (80–90), C (76–79), C- (70–75), D (di bawah 70).</div>
         <form onSubmit={saveIqroLevelExam}>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
             <label><span style={labelStyle}>Santri Iqro’ *</span><select required style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{iqroExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(c=>c.id===x.class_id)?.name||x.level||'Iqro'}</option>)}</select></label>
