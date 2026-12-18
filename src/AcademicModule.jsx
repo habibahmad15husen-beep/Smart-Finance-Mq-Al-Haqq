@@ -107,6 +107,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [examScheduleClassIds,setExamScheduleClassIds]=useState([]);
   const [examScheduleLoaded,setExamScheduleLoaded]=useState(false);
   const [examSubjects,setExamSubjects]=useState([]);
+  const [examSavedRows,setExamSavedRows]=useState([]);
   const [examScores,setExamScores]=useState({});
   const [examStatuses,setExamStatuses]=useState({});
   const [examNotes,setExamNotes]=useState({});
@@ -656,7 +657,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(dates.some(x=>!x)){setError('Lengkapi tanggal untuk Hari 1, Hari 2, dan Hari 3.');return;}
     if(new Set(dates).size!==3){setError('Tanggal Hari 1, 2, dan 3 harus berbeda.');return;}
     const period=periods.find(p=>p.id===examPeriodId);
-    if(period?.start_date&&dates.some(d=>d<period.start_date)||period?.end_date&&dates.some(d=>d>period.end_date)){setError('Tanggal ujian harus berada di dalam rentang periode yang dipilih.');return;}
+    if((period?.start_date&&dates.some(d=>d<period.start_date))||(period?.end_date&&dates.some(d=>d>period.end_date))){setError('Jadwal belum disimpan. Tanggal ujian harus berada dalam periode '+(period?.name||'yang dipilih')+' ('+(period?.start_date||'-')+' s.d. '+(period?.end_date||'-')+'). Periksa tanggal atau pilih periode yang sesuai.');return;}
     setBusy(true);setError('');setNotice('');
     const userId=(await supabase.auth.getUser()).data.user?.id||null;
     const payload=targetClassIds.flatMap(class_id=>dates.map((exam_date,i)=>({institution_id:institutionId,class_id,period_id:examPeriodId,exam_day:i+1,exam_date,created_by:userId,updated_by:userId,updated_at:new Date().toISOString()})));
@@ -672,7 +673,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(e){setError('Data ujian semester gagal dimuat: '+e.message);setBusy(false);return;}
     const scoreMap={},statusMap={},noteMap={};
     (data||[]).forEach(r=>{const k=r.student_id+':'+r.curriculum_item_id;scoreMap[k]=r.score===null?'':String(r.score);statusMap[k]=r.attendance_status;noteMap[k]=r.teacher_note||'';});
-    setExamScores(scoreMap);setExamStatuses(statusMap);setExamNotes(noteMap);setExamLoaded(true);setBusy(false);
+    setExamSavedRows(data||[]);setExamScores(scoreMap);setExamStatuses(statusMap);setExamNotes(noteMap);setExamLoaded(true);setBusy(false);
   }
 
   async function saveSemesterExamDay(){
@@ -1531,7 +1532,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Kelas *</span><select style={fieldStyle} value={examClassId} onChange={e=>{setExamClassId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});setExamSubjects([]);}}><option value="">Pilih kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level}</option>)}</select></label>
         <label><span style={labelStyle}>Periode *</span><select style={fieldStyle} value={examPeriodId} onChange={e=>{setExamPeriodId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});setExamScheduleLoaded(false);setExamDates({'1':'','2':'','3':''});}}><option value="">Pilih periode</option>{periods.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label><span style={labelStyle}>Hari ujian *</span><select style={fieldStyle} value={examDay} onChange={e=>setExamDay(e.target.value)}>{[1,2,3].map(d=><option key={d} value={d}>Hari {d}</option>)}</select></label>
+        <label><span style={labelStyle}>Hari ujian *</span><select style={fieldStyle} value={examDay} onChange={e=>{setExamDay(e.target.value);setExamSubjects([]);}}>{[1,2,3].map(d=><option key={d} value={d}>Hari {d}</option>)}</select></label>
       </div>
       {examClassId&&examPeriodId&&<div style={{marginTop:14,padding:12,background:'#f7f8f6',border:'1px solid #e1e9e2',borderRadius:10}}>
         <b style={{fontSize:13}}>Jadwal ujian semester · diatur admin</b>
@@ -1551,8 +1552,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:8,marginTop:8}}>
           {examSubjectNames.map(name=>{
             const available=examAvailableSubjects.includes(name);
-            return <label key={name} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,opacity:available?1:.5}}>
-              <input type="checkbox" disabled={!available} checked={examSubjects.includes(name)} onChange={e=>setExamSubjects(old=>e.target.checked?[...old,name]:old.filter(x=>x!==name))}/>{name}
+            const subjectItems=examMaterialItems.filter(x=>(x.subject==='Doa & Adab'?'Doa Harian':x.subject)===name);
+            const usedOnOtherDay=subjectItems.some(item=>examSavedRows.some(row=>row.curriculum_item_id===item.id&&Number(row.exam_day)!==Number(examDay)));
+            const locked=usedOnOtherDay;
+            return <label key={name} title={locked?'Materi kelompok ini sudah dijadwalkan pada hari ujian lain.':undefined} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,opacity:available&&!locked?1:.45}}>
+              <input type="checkbox" disabled={!available||locked} checked={examSubjects.includes(name)&&!locked} onChange={e=>setExamSubjects(old=>e.target.checked?[...old,name]:old.filter(x=>x!==name))}/>{name}{locked?' · sudah dijadwalkan':''}
             </label>;
           })}
         </div>
