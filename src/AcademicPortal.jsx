@@ -9,9 +9,12 @@ export default function AcademicPortal() {
   const [role, setRole] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   async function resolveAccess(currentSession) {
     setError('');
@@ -53,6 +56,7 @@ export default function AcademicPortal() {
     e.preventDefault();
     setBusy(true);
     setError('');
+    setNotice('');
     const identifier = email.trim().toLowerCase();
     const authEmail = identifier.includes('@') ? identifier : `${identifier}@teachers.mqku.internal`;
     const {error: loginError} = await supabase.auth.signInWithPassword({email: authEmail,password});
@@ -60,9 +64,30 @@ export default function AcademicPortal() {
     setBusy(false);
   }
 
+  async function changeInitialPassword(e) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (newPassword.length < 10) { setError('Password baru minimal 10 karakter.'); return; }
+    if (newPassword !== confirmPassword) { setError('Konfirmasi password belum sama.'); return; }
+    setBusy(true);
+    const {data,error:changeError}=await supabase.auth.updateUser({
+      password:newPassword,
+      data:{...(session?.user?.user_metadata||{}),must_change_password:false}
+    });
+    if (changeError) setError('Password gagal diperbarui: '+changeError.message);
+    else {
+      setSession(current=>current?{...current,user:data.user}:current);
+      setNewPassword('');
+      setConfirmPassword('');
+      setNotice('Password berhasil diperbarui. Silakan lanjutkan ke Akademik MQKU.');
+    }
+    setBusy(false);
+  }
+
   async function logout() {
     await supabase.auth.signOut();
-    setSession(null); setRole(''); setPassword('');
+    setSession(null); setRole(''); setPassword(''); setNewPassword(''); setConfirmPassword('');
   }
 
   if (loading) return <main style={styles.center}>Memuat ruang Akademik MQKU...</main>;
@@ -81,13 +106,26 @@ export default function AcademicPortal() {
     </form>
   </main>;
 
+  const mustChangePassword = session.user?.user_metadata?.must_change_password === true;
+
   return <main style={{minHeight:'100vh',background:'#f3f7f3',color:'#24412f',padding:'16px',boxSizing:'border-box'}}>
     <header style={{maxWidth:1000,margin:'0 auto 16px',padding:16,borderRadius:16,background:'#104a34',color:'#fff',display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}>
       <div><strong>AKADEMIK MQKU</strong><div style={{fontSize:12,opacity:.85}}>{role==='admin'?'Admin Akademik':'Portal Guru'}</div></div>
       <button onClick={logout} style={{...styles.button,width:'auto',background:'#fff',color:'#15583d'}}>Keluar</button>
     </header>
     <div style={{maxWidth:1000,margin:'0 auto'}}>
-      <AcademicModule supabase={supabase} institutionId={MQKU_ID} institutionName="Markaz Quran Khairu Ummah" role={role}/>
+      {mustChangePassword ? <form onSubmit={changeInitialPassword} style={{...styles.login,maxWidth:460,margin:'40px auto'}}>
+        <div style={{fontSize:12,letterSpacing:2,color:'#a27d35',fontWeight:800}}>KEAMANAN AKUN</div>
+        <h2 style={{margin:'4px 0',color:'#15583d'}}>Buat password pribadi</h2>
+        <p style={{color:'#68796d',fontSize:14,lineHeight:1.6}}>Demi keamanan, ganti password awal yang diberikan admin sebelum menggunakan portal Akademik.</p>
+        <label style={styles.label}>Password baru</label>
+        <input style={styles.input} type="password" autoComplete="new-password" minLength={10} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/>
+        <label style={styles.label}>Ulangi password baru</label>
+        <input style={styles.input} type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/>
+        {error && <p role="alert" style={{color:'#a33b32',fontSize:13}}>{error}</p>}
+        {notice && <p role="status" style={{color:'#216b45',fontSize:13}}>{notice}</p>}
+        <button style={styles.button} disabled={busy}>{busy?'Menyimpan...':'Simpan password dan lanjutkan'}</button>
+      </form> : <AcademicModule supabase={supabase} institutionId={MQKU_ID} institutionName="Markaz Quran Khairu Ummah" role={role}/>}
     </div>
   </main>;
 }
