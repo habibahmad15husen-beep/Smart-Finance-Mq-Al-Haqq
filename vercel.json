@@ -1,0 +1,24 @@
+{
+  "rewrites": [
+    {
+      "source": "/akademik",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/akademik/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/portal-akademik",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/portal-akademik/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

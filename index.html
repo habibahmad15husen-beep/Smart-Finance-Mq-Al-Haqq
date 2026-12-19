@@ -7,10 +7,36 @@
     <meta name="theme-color" content="#145b37" />
     <link rel="icon" type="image/png" href="/finance-mark-approved.png" />
     <link rel="apple-touch-icon" href="/finance-mark-approved.png" />
-    <title>MQKU – Al Haqq Finance</title>
+    <title>Portal MQKU – Markaz Quran Khairu Ummah</title>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <div id="root"><main style="padding:28px;font-family:Arial;color:#183b29"><h2>Memuat aplikasi...</h2><p>Mohon tunggu sebentar.</p></main></div>
+    <script>
+      (function () {
+        var root = document.getElementById('root');
+        var show = function (title, detail) {
+          if (!root || root.dataset.appStarted === 'true') return;
+          root.innerHTML = '<main style="padding:28px;font-family:Arial;color:#183b29"><h2></h2><p style="white-space:pre-wrap;overflow-wrap:anywhere"></p></main>';
+          root.querySelector('h2').textContent = title;
+          root.querySelector('p').textContent = detail;
+        };
+        window.addEventListener('error', function (event) {
+          if (event.target && event.target.tagName === 'SCRIPT') {
+            show('Berkas aplikasi gagal dimuat', event.target.src || 'Script tidak diketahui');
+          } else if (event.message) {
+            show('Kesalahan sebelum aplikasi berjalan', event.message);
+          }
+        }, true);
+        window.addEventListener('unhandledrejection', function (event) {
+          show('Proses aplikasi gagal', String(event.reason && (event.reason.message || event.reason) || 'Kesalahan tidak diketahui'));
+        });
+        setTimeout(function () {
+          if (root && root.dataset.appStarted !== 'true' && root.textContent.indexOf('Memuat aplikasi') !== -1) {
+            show('JavaScript aplikasi belum berjalan', 'Berkas /src/main.jsx belum berhasil memulai aplikasi. Periksa koneksi, pemuatan modul, dan konfigurasi deployment.');
+          }
+        }, 10000);
+      })();
+    </script>
+    <script type="module" src="/src/main.jsx" onload="document.getElementById('root').dataset.appStarted='true'"></script>
   </body>
 </html>
