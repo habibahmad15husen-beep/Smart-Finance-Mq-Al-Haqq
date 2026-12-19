@@ -1714,8 +1714,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <div style={{marginTop:12,padding:12,background:'#edf4ee',borderRadius:10,fontSize:13}}><b>Nilai rata-rata sementara: </b>{iqroExamComponents.every(c=>iqroExamScores[c.key]!=='')?(iqroExamComponents.reduce((n,c)=>n+Number(iqroExamScores[c.key]),0)/4).toFixed(2):'Lengkapi seluruh nilai'} · <b>Status: </b>{iqroExamComponents.every(c=>iqroExamScores[c.key]!=='')?((iqroExamComponents.reduce((n,c)=>n+Number(iqroExamScores[c.key]),0)/4>=78&&iqroExamComponents.every(c=>Number(iqroExamScores[c.key])>=70))?'LULUS':'TIDAK LULUS'):'-'}</div>
           <button style={{...btn,marginTop:12}} disabled={busy||!iqroExamEligibleStudents.length}>{busy?'Menyimpan...':'Simpan Hasil Ujian'}</button>
         </form>
-      </div>
-      <div style={panel}>
+      </div>}
+      {levelExamType==='iqro_to_pra_quran'&&<div style={panel}>
         <h3 style={{marginTop:0}}>Riwayat Ujian Kenaikan Level · Iqro’ → Pra Quran</h3>
         {iqroExams.length?iqroExams.map(x=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e5ece6'}}>
           <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{students.find(s=>s.id===x.student_id)?.full_name||'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>Ujian ke-{x.attempt_number} · {new Date(x.exam_date+'T00:00:00').toLocaleDateString('id-ID')}</div></div><div style={{textAlign:'right'}}><b>{Number(x.average_score||0).toFixed(2)}</b><div style={{fontSize:12,fontWeight:800,color:x.passed?'#247447':'#a4473f'}}>{x.passed?'LULUS':'TIDAK LULUS'}</div></div></div>
