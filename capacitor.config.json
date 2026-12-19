@@ -1,0 +1,9 @@
+{
+  "appId": "id.mqku.smartmqku",
+  "appName": "Smart MQKU System",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false
+  }
+}
