@@ -1,17 +1,17 @@
 {
   "id": "/",
   "name": "Smart MQKU System",
-  "short_name": "Smart MQKU System",
+  "short_name": "Smart MQKU",
   "description": "Portal sistem terpadu Markaz Quran Khairu Ummah",
   "lang": "id",
-  "start_url": "/",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#0d4934",
   "icons": [
     {
-      "src": "/mqku-logo.jpg?v=5",
+      "src": "/mqku-logo.jpg?v=6",
       "sizes": "192x192",
       "type": "image/jpeg",
       "purpose": "any"
