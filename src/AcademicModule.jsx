@@ -1101,6 +1101,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const canExamineIqro = isTeacher && loggedInTeacherIds.length>0 && examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope==='iqro_to_pra_quran' && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam));
   const canExamineAnyLevel = isTeacher && loggedInTeacherIds.length>0 && examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && levelExamOptions.some(o=>o.value===a.exam_scope) && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam));
   const canExamineSelectedLevel = !isTeacher || (loggedInTeacherIds.length>0 && examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope===levelExamType && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam)));
+  const firstAssignedLevelExam = levelExamOptions.find(o=>examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope===o.value && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam)));
   useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineAnyLevel)setTab('dashboard');},[isTeacher,tab,canExamineAnyLevel]);
   const tabs = isTeacher
     ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
@@ -1677,7 +1678,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       </div>}
     </div>}
     
-    {tab==='iqroExam' && canExamineSelectedLevel && <div style={{display:'grid',gap:14}}>
+    {tab==='iqroExam' && <div style={{display:'grid',gap:14}}>
+      {isTeacher && !canExamineSelectedLevel ? <div style={{...panel,textAlign:'center',padding:'26px 18px'}}>
+        <div style={{width:54,height:54,borderRadius:18,background:'#fff4e5',color:'#9a641e',display:'flex',alignItems:'center',justifyContent:'center',fontSize:27,fontWeight:800,margin:'0 auto 14px'}}>!</div>
+        <h3 style={{margin:'0 0 9px',color:'#28583d'}}>Amanah Penguji Belum Diberikan</h3>
+        <p style={{fontSize:14,lineHeight:1.65,color:'#64766a',margin:'0 auto 18px',maxWidth:420}}>Anda belum mendapatkan amanah sebagai penguji untuk level <b>{levelExamSelected.label}</b>. Silakan hubungi Admin Akademik apabila penugasan ini diperlukan.</p>
+        <button type="button" style={{...btn,minWidth:150}} onClick={()=>{if(firstAssignedLevelExam)setLevelExamType(firstAssignedLevelExam.value);setIqroExamStudentId('');}}>Kembali</button>
+      </div> : <>
+
       <div style={panel}>
         <h3 style={{marginTop:0}}>Pilih Jenis Ujian Kenaikan Level</h3>
         <p style={{fontSize:13,color:'#718075'}}>Pilih jenjang ujian terlebih dahulu. Daftar santri mengikuti level asal ujian yang dipilih.</p>
@@ -1724,6 +1732,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           {x.passed&&<button type="button" style={softBtn} onClick={()=>printIqroExamCertificate(x)}>Cetak / Simpan Sertifikat PDF</button>}
         </div>):<p style={{fontSize:13,color:'#718075'}}>Belum ada hasil ujian kenaikan yang tersimpan.</p>}
       </div>}
+      </>}
     </div>}
     {tab==='evaluations' && <div style={panel}>
       <h3 style={{marginTop:0}}>Rekap evaluasi dan rapor</h3>
