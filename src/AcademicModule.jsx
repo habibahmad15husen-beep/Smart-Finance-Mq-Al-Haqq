@@ -42,6 +42,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [evaluations, setEvaluations] = useState([]);
   const [iqroExams,setIqroExams]=useState([]);
   const [iqroExamStudentId,setIqroExamStudentId]=useState('');
+  const [levelExamType,setLevelExamType]=useState('iqro_to_pra_quran');
   const [iqroExamDate,setIqroExamDate]=useState(new Date().toISOString().slice(0,10));
   const [iqroExamScores,setIqroExamScores]=useState({fluency:'',accuracy:'',length:'',tajwid:''});
   const [iqroExamNote,setIqroExamNote]=useState('');
@@ -191,7 +192,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const iqroExamStudent=students.find(x=>x.id===iqroExamStudentId);
   const iqroExamClass=classes.find(x=>x.id===iqroExamStudent?.class_id);
   const iqroExamLevel=String(iqroExamStudent?.level||iqroExamClass?.level||'').toLowerCase();
-  const iqroExamEligibleStudents=students.filter(x=>{const c=classes.find(y=>y.id===x.class_id);const lv=String(x.level||c?.level||'').toLowerCase();return lv.includes('iqro')||lv.includes('iqra');});
+  const levelExamOptions=[{value:'iqro_to_pra_quran',label:'Iqro’ Jilid 6 → Pra Quran',source:['iqro','iqra']},{value:'pra_quran_to_qiroatul_quran',label:'Pra Quran → Qiroatul Quran',source:['praquran','praalquran']},{value:'qiroatul_quran_to_pra_tahfizh',label:'Qiroatul Quran → Pra Tahfizh',source:['qiroatulquran','qiraatulquran']}];
+  const levelExamSelected=levelExamOptions.find(x=>x.value===levelExamType)||levelExamOptions[0];
+  const levelExamEligibleStudents=students.filter(x=>{const cl=classes.find(y=>y.id===x.class_id);const lv=String(x.level||cl?.level||'').toLowerCase().replace(/[^a-z]/g,'');return levelExamSelected.source.some(prefix=>lv.includes(prefix));});
+  const iqroExamEligibleStudents=students.filter(x=>{const cl=classes.find(y=>y.id===x.class_id);const lv=String(x.level||cl?.level||'').toLowerCase().replace(/[^a-z]/g,'');return lv.includes('iqro')||lv.includes('iqra');});
   const selectedClass=classes.find(x=>x.id===selectedStudent?.class_id);
   const examClass=classes.find(x=>x.id===examClassId);
   const examClassStudents=students.filter(x=>x.class_id===examClassId).sort((a,b)=>a.full_name.localeCompare(b.full_name,'id'));
