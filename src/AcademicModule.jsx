@@ -1092,8 +1092,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setHistoryAttendance(meeting.attendance||[]);setHistoryReadings(meeting.readings||[]);setHistoryMaterials(meeting.materials||[]);
   }
 
+  const canExamineIqro = examinerAssignments.some(a=>a.is_active && a.exam_scope==='iqro_to_pra_quran' && (!a.starts_on || a.starts_on<=new Date().toISOString().slice(0,10)) && (!a.ends_on || a.ends_on>=new Date().toISOString().slice(0,10)));
   const tabs = isTeacher
-    ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['evaluations','Riwayat & Rapor']]
+    ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],...(canExamineIqro?[['iqroExam','Ujian Kenaikan Iqro’']]:[]),['evaluations','Riwayat & Rapor']]
     : [['dashboard','Dashboard'],['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Iqro’'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
@@ -1666,7 +1667,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       </div>}
     </div>}
     
-    {tab==='iqroExam' && !isTeacher && <div style={{display:'grid',gap:14}}>
+    {tab==='iqroExam' && (!isTeacher || canExamineIqro) && <div style={{display:'grid',gap:14}}>
       <div style={panel}>
         <h3 style={{marginTop:0}}>Ujian Kenaikan Iqro’ Jilid 6 ke Pra Quran</h3>
         <p style={{fontSize:13,color:'#718075'}}>Ujian ini terpisah dari nilai harian dan tidak masuk ke rapor. Sertifikat PDF hanya tersedia jika santri lulus.</p>
