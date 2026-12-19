@@ -1120,7 +1120,46 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     {statusDialog&&<div onClick={e=>e.stopPropagation()} style={{position:'fixed',inset:0,zIndex:2147483000,background:'rgba(20,48,34,.42)',display:'flex',alignItems:'center',justifyContent:'center',padding:18,pointerEvents:'auto',isolation:'isolate'}}><div role="dialog" aria-modal="true" style={{...panel,position:'relative',zIndex:1,pointerEvents:'auto',width:'100%',maxWidth:430,borderRadius:18,boxShadow:'0 16px 48px rgba(20,48,34,.22)',padding:20}}><div style={{fontSize:11,letterSpacing:1,color:'#a27d35',fontWeight:800}}>AKADEMIK MQKU</div><h3 style={{margin:'5px 0 8px',color:'#174c35'}}>{statusDialog.active?'Off / Cuti Santri':'Aktifkan Kembali Santri'}</h3><p style={{fontSize:14,color:'#607267',marginTop:0}}>{statusDialog.full_name}</p>{statusDialog.active&&<label style={{display:'block',marginBottom:12}}><span style={labelStyle}>Catatan / alasan Off / Cuti *</span><textarea required rows={3} style={{...fieldStyle,resize:'vertical'}} value={statusReason} onChange={e=>setStatusReason(e.target.value)} placeholder="Tuliskan alasan Off / Cuti"/></label>}<label style={{display:'block'}}><span style={labelStyle}>Tanggal berlaku *</span><input required type="date" style={fieldStyle} value={statusDate} onChange={e=>setStatusDate(e.target.value)}/></label><div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:18}}><button type="button" style={softBtn} disabled={busy} onClick={()=>setStatusDialog(null)}>Batal</button><button type="button" style={btn} disabled={busy} onClick={submitStudentStatus}>{busy?'Menyimpan...':'Simpan perubahan'}</button></div></div></div>}
 {error && <div role="alert" style={{ ...panel, marginTop: 12, borderColor: '#edc9c5', color: '#a33b32' }}>{error}</div>}
     {notice && <div role="status" aria-live="polite" style={{position:'fixed',top:'max(16px, env(safe-area-inset-top))',left:16,right:16,zIndex:2147483001,maxWidth:560,margin:'0 auto',padding:'14px 18px',border:'1px solid #c7dfce',borderRadius:16,background:'#f4fbf5',color:'#205b3d',boxShadow:'0 10px 30px rgba(25,60,40,.18)',display:'flex',alignItems:'center',gap:10,fontWeight:700,fontSize:14}}><span style={{width:25,height:25,borderRadius:99,background:'#26724d',color:'#fff',display:'inline-flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>✓</span><span>{notice}</span><button type="button" aria-label="Tutup pemberitahuan" onClick={()=>setNotice('')} style={{marginLeft:'auto',border:0,background:'transparent',color:'#205b3d',fontSize:20,cursor:'pointer'}}>×</button></div>}
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, padding: '12px 0', alignItems: 'stretch' }}>{tabs.map(([key,title]) => <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn), flex: '1 1 auto', minWidth: 0, whiteSpace:'normal', fontSize:12, lineHeight:1.3 }}>{title}</button>)}</div>
+    <style>{`
+      .academic-nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px 0;}
+      .academic-nav button {min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px 5px!important;border-radius:12px!important;font-size:11px!important;line-height:1.2!important;text-align:center;}
+      .academic-nav svg {width:20px;height:20px;flex:0 0 auto;}
+      .academic-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+      .academic-metric {min-height:94px;}
+      @media(max-width:650px) {
+        .academic-nav {grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:9px 0;}
+        .academic-nav button {min-height:61px;font-size:10px!important;}
+        .academic-metrics {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+        .academic-metric {min-height:76px!important;padding:10px!important;gap:8px!important;border-top-width:2px!important;}
+        .academic-metric-icon {width:34px!important;height:34px!important;flex-basis:34px!important;border-radius:10px!important;}
+        .academic-metric-icon svg {width:19px!important;height:19px!important;}
+        .academic-metric-label {font-size:10px!important;}
+        .academic-metric-value {font-size:22px!important;margin-top:1px!important;}
+        .academic-metric-detail {font-size:9px!important;margin-top:2px!important;}
+        .academic-dashboard-head {padding:12px!important;gap:10px!important;}
+        .academic-dashboard-head-icon {width:40px!important;height:40px!important;border-radius:12px!important;}
+        .academic-dashboard-head h2 {font-size:19px!important;}
+        .academic-dashboard-head p {font-size:10px!important;line-height:1.35!important;}
+      }
+    `}</style>
+    <div className="academic-nav">{tabs.map(([key,title]) => {
+      const paths={
+        dashboard:<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+        students:<><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.5"/></>,
+        classes:<><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="8" y="14" width="8" height="7" rx="1.5"/></>,
+        periods:<><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 2v4M17 2v4M3 9h18"/></>,
+        daily:<><path d="M4 5h16M4 10h16M4 15h10"/><path d="m16 17 2 2 4-5"/></>,
+        history:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+        assessment:<><path d="M7 3h8l4 4v14H5V3z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></>,
+        iqroExam:<><path d="M4 4h16v16H4z"/><path d="m8 12 3 3 5-6"/></>,
+        evaluations:<><path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></>,
+        assignments:<><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M17 8h4M19 6v4"/></>,
+        examiners:<><path d="M12 3 20 7v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="m8 12 2.5 2.5L16 9"/></>,
+        teachers:<><circle cx="12" cy="7" r="3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></>,
+        curriculum:<><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></>
+      };
+      return <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn),minWidth:0,whiteSpace:'normal' }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[key]||<circle cx="12" cy="12" r="8"/>}</svg><span>{title}</span></button>;
+    })}</div>
 
     {tab==='dashboard' && (()=>{
       const activeStudents=students.filter(x=>x.active!==false).length;
@@ -1144,14 +1183,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         'Pertemuan selesai':<><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 2v4M17 2v4M3 9h18M8 14l2.5 2.5L16 11"/></>,
         'Kehadiran':<><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 5-6"/></>
       };
-      const metric=(label,value,detail,color='#246b48')=><div style={{...panel,padding:'15px 14px',borderTop:'3px solid '+color,minWidth:0,display:'flex',alignItems:'center',gap:12,boxShadow:'0 5px 18px rgba(30,70,42,.055)'}}>
-        <div style={{width:42,height:42,flex:'0 0 42px',borderRadius:13,background:color+'16',color,display:'grid',placeItems:'center'}}>
-          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{metricIcons[label]||<circle cx="12" cy="12" r="8"/>}</svg>
+      const metric=(label,value,detail,color='#246b48')=><div className="academic-metric" style={{...panel,padding:'13px 12px',borderTop:'3px solid '+color,minWidth:0,display:'flex',alignItems:'center',gap:10,boxShadow:'0 5px 18px rgba(30,70,42,.055)'}}>
+        <div className="academic-metric-icon" style={{width:38,height:38,flex:'0 0 38px',borderRadius:12,background:color+'16',color,display:'grid',placeItems:'center'}}>
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{metricIcons[label]||<circle cx="12" cy="12" r="8"/>}</svg>
         </div>
         <div style={{minWidth:0,flex:1}}>
-          <div style={{fontSize:11,fontWeight:650,color:'#718075'}}>{label}</div>
-          <div style={{fontSize:26,lineHeight:1.15,fontWeight:850,color,marginTop:3}}>{value}</div>
-          <div style={{fontSize:10,color:'#849087',marginTop:3,lineHeight:1.3}}>{detail}</div>
+          <div className="academic-metric-label" style={{fontSize:11,fontWeight:650,color:'#718075'}}>{label}</div>
+          <div className="academic-metric-value" style={{fontSize:24,lineHeight:1.1,fontWeight:850,color,marginTop:2}}>{value}</div>
+          <div className="academic-metric-detail" style={{fontSize:9,color:'#849087',marginTop:2,lineHeight:1.25}}>{detail}</div>
         </div>
       </div>;
       const dashHeading=(icon,title,subtitle)=> <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:13}}>
@@ -1161,13 +1200,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div><h3 style={{margin:0,fontSize:15,color:'#214c34'}}>{title}</h3>{subtitle&&<div style={{fontSize:11,color:'#879389',marginTop:2}}>{subtitle}</div>}</div>
       </div>;
       return <div style={{display:'grid',gap:14}}>
-        <div style={{...panel,background:'linear-gradient(115deg,#eaf5ed,#fff)',borderColor:'#dce9df',padding:'18px 20px',display:'flex',alignItems:'center',gap:14}}>
-          <div style={{width:48,height:48,borderRadius:15,background:'#176b49',color:'#fff',display:'grid',placeItems:'center',flexShrink:0}}>
+        <div className="academic-dashboard-head" style={{...panel,background:'linear-gradient(115deg,#eaf5ed,#fff)',borderColor:'#dce9df',padding:'16px 18px',display:'flex',alignItems:'center',gap:14}}>
+          <div className="academic-dashboard-head-icon" style={{width:48,height:48,borderRadius:15,background:'#176b49',color:'#fff',display:'grid',placeItems:'center',flexShrink:0}}>
             <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 20h18M5 17V9m7 8V4m7 13v-6"/></svg>
           </div>
           <div><div style={{fontSize:10,letterSpacing:1.4,color:'#a27d35',fontWeight:800}}>RINGKASAN AKADEMIK</div><h2 style={{margin:'3px 0',fontSize:22,color:'#174c35'}}>Dashboard MQKU</h2><div style={{fontSize:12,color:'#718075'}}>Pantauan kegiatan belajar dan data akademik lembaga.</div></div>
         </div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,220px),1fr))',gap:12}}>
+        <div className="academic-metrics">
           {metric('Total santri',students.length,'Seluruh data santri')}
           {metric('Santri aktif',activeStudents,'Sedang mengikuti program','#16804a')}
           {metric('Off / Cuti',inactiveStudents,'Tidak aktif sementara','#b65a50')}
