@@ -882,7 +882,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const selectedDailyPeriod=periods.find(x=>x.id===dailyPeriodId);
   const dailyCycle=isDailyIqro?selectedDailyPeriod?.cycle_iqro:selectedDailyPeriod?.cycle_quran;
   const dailySourceLevels=isDailyPraTahfizh?['Iqro','Iqra','Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:isDailyQuranShared?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:['Iqro','Iqra'];
-  const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&dailySourceLevels.includes(x.level)&&dailySubjects.includes(x.subject)&&(x.material_type!=='regular'||!x.cycle_code||isDailyPraTahfizh||x.cycle_code===dailyCycle)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
+  const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&x.active!==false&&dailySourceLevels.includes(x.level)&&dailySubjects.includes(x.subject)&&(x.material_type!=='regular'||(isDailyPraTahfizh||!!dailyCycle&&x.cycle_code===dailyCycle))).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||Number(a.meeting_number||0)-Number(b.meeting_number||0)||String(a.created_at||'').localeCompare(String(b.created_at||'')));
+  const nextDailyMaterial=dailyCurriculum.find(x=>!dailyDone.includes(x.id));
+  const dailyVisibleMaterials=nextDailyMaterial?[nextDailyMaterial]:[];
   async function openDailyMeeting(){
     if(!dailyClassId||!activePeriod?.id||!dailyDate){setError('Pilih kelompok kelas, tanggal, dan pastikan Admin telah mengaktifkan periode.');return;}
     setDailyLoading(true);setError('');setNotice('');
@@ -1465,7 +1467,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
           <h3 style={{marginTop:0}}>03 · Materi pembelajaran tambahan</h3>
           <p style={{fontSize:13,color:'#718075'}}>Centang materi yang benar-benar sudah diajarkan kepada kelas. Yang belum dicentang akan muncul kembali pada pertemuan berikutnya.</p>
-          {dailyCurriculum.length?dailyCurriculum.filter(x=>!dailyDone.includes(x.id)).map(x=>{const detail=dailyMaterialDetails[x.id]||{};const selected=dailyTaught.includes(x.id);const mode=x.record_mode||'class_progress';return <div key={x.id} style={{padding:'12px 2px',borderBottom:'1px solid #e5ece6',fontSize:13}}>
+          {dailyVisibleMaterials.length?dailyVisibleMaterials.map(x=>{const detail=dailyMaterialDetails[x.id]||{};const selected=dailyTaught.includes(x.id);const mode=x.record_mode||'class_progress';return <div key={x.id} style={{padding:'12px 2px',borderBottom:'1px solid #e5ece6',fontSize:13}}>
             <label style={{display:'flex',alignItems:'flex-start',gap:10}}>
               <input type="checkbox" checked={selected} onChange={e=>setDailyTaught(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>
               <span><b>{x.subject}</b><span style={{display:'block',marginTop:3}}>{x.item_title}</span>{x.description&&<small style={{display:'block',color:'#718075'}}>{x.description}</small>}
