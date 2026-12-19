@@ -878,7 +878,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const isDailyIqro=dailyLevel.includes('iqra')||dailyLevel.includes('iqro');
   const isDailyPraTahfizh=dailyLevel.includes('pratahfizh');
   const isDailyQuranShared=dailyLevel.includes('praalquran')||dailyLevel.includes('praquran')||dailyLevel.includes('qiraatulquran')||dailyLevel.includes('qiroatulquran');
-  const dailySubjects=isDailyIqro?[]:isDailyPraTahfizh?['Bacaan Iqra',"Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:isDailyQuranShared?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
+  const dailySubjects=isDailyIqro?['Fiqih','Doa & Adab','Doa Harian','Hafalan Surah Pendek','Kisah Islami','Tauhid']:isDailyPraTahfizh?['Bacaan Iqra',"Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:isDailyQuranShared?["Bacaan Al-Qur'an",'Fasohhatullisan','Teori Ilmu Tajwid','Hafalan Surah Pendek','Tauhid','Fiqih','Doa & Adab']:[];
   const selectedDailyPeriod=periods.find(x=>x.id===dailyPeriodId);
   const dailyCycle=isDailyIqro?selectedDailyPeriod?.cycle_iqro:selectedDailyPeriod?.cycle_quran;
   const dailySourceLevels=isDailyPraTahfizh?['Iqro','Iqra','Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:isDailyQuranShared?['Pra-Qur’an','Pra Qur’an','Pra Quran','Pra-Quran','Qiroatul Qur’an','Qiroatul Quran','Qiraatul Qur’an']:['Iqro','Iqra'];
