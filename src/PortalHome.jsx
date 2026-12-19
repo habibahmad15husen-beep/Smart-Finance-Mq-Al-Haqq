@@ -64,29 +64,31 @@ export default function PortalHome() {
         .mqku-grid {grid-template-columns:repeat(3,minmax(0,1fr)) !important;}
         .mqku-card {min-width:0;}
         @media (max-width:600px) {
-          .mqku-portal {padding:14px 14px 12px !important;}
-          .mqku-header img {width:44px !important;height:44px !important;}
-          .mqku-hero {margin:18px auto 14px !important;}
-          .mqku-hero h1 {font-size:clamp(23px,6.2vw,29px) !important;line-height:1.08 !important;margin:7px 0 5px !important;}
-          .mqku-hero p {font-size:11px !important;line-height:1.35 !important;}
-          .mqku-section h2 {font-size:17px !important;}
-          .mqku-grid {grid-template-columns:1fr !important;gap:8px !important;}
-          .mqku-card {display:grid !important;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:9px;padding:10px 11px !important;border-radius:12px !important;}
+          .mqku-portal {padding:18px 16px 16px !important;}
+          .mqku-header img {width:52px !important;height:52px !important;}
+          .mqku-hero {margin:24px auto 22px !important;}
+          .mqku-hero h1 {font-size:clamp(27px,7vw,34px) !important;line-height:1.12 !important;margin:10px 0 8px !important;max-width:560px;}
+          .mqku-hero p {font-size:13px !important;line-height:1.45 !important;}
+          .mqku-section {flex:1;min-height:0;display:flex;flex-direction:column;}
+          .mqku-section h2 {font-size:21px !important;}
+          .mqku-section .mqku-grid {flex:1;min-height:0;grid-template-columns:1fr !important;grid-template-rows:repeat(3,minmax(132px,1fr));align-content:space-evenly;gap:12px !important;padding:4px 0 12px;}
+          .mqku-card {display:grid !important;grid-template-columns:58px minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;align-items:center;column-gap:14px;row-gap:5px;padding:16px 17px !important;border-radius:17px !important;}
           .mqku-card-top {display:contents !important;}
-          .mqku-icon {width:40px !important;height:40px !important;flex:none !important;border-radius:11px !important;grid-column:1;grid-row:1 / span 2;}
-          .mqku-icon svg {width:23px !important;height:23px !important;}
+          .mqku-icon {width:54px !important;height:54px !important;flex:none !important;border-radius:15px !important;grid-column:1;grid-row:1 / span 2;}
+          .mqku-icon svg {width:29px !important;height:29px !important;}
           .mqku-card .mqku-open {display:none !important;}
-          .mqku-eyebrow {display:none !important;}
-          .mqku-card-title {grid-column:2;grid-row:1 / span 2;font-size:14px !important;line-height:1.2 !important;margin:0 !important;}
-          .mqku-card-text {display:none !important;}
-          .mqku-card-foot {grid-column:3;grid-row:1 / span 2;margin:0 !important;padding:9px 10px !important;font-size:10px !important;white-space:nowrap;}
-          .mqku-card-foot span:last-child {font-size:16px !important;}
+          .mqku-eyebrow {display:block !important;grid-column:2;grid-row:1;font-size:9px !important;letter-spacing:1px !important;align-self:end;}
+          .mqku-card-title {grid-column:2;grid-row:2;font-size:18px !important;line-height:1.2 !important;margin:0 !important;align-self:start;}
+          .mqku-card-text {display:block !important;grid-column:2;grid-row:3;font-size:11px !important;line-height:1.35 !important;margin:2px 0 0 !important;}
+          .mqku-card-foot {grid-column:3;grid-row:1 / span 3;margin:0 !important;padding:13px 15px !important;font-size:12px !important;white-space:nowrap;border-radius:11px !important;}
+          .mqku-card-foot span:last-child {font-size:19px !important;}
         }
         @media (max-height:760px) and (max-width:600px) {
-          .mqku-hero {margin-top:12px !important;margin-bottom:10px !important;}
-          .mqku-hero h1 {font-size:23px !important;}
-          .mqku-section .mqku-grid {gap:6px !important;}
-          .mqku-card {padding:8px 10px !important;}
+          .mqku-portal {padding-top:12px !important;padding-bottom:10px !important;}
+          .mqku-hero {margin-top:14px !important;margin-bottom:13px !important;}
+          .mqku-hero h1 {font-size:26px !important;}
+          .mqku-section .mqku-grid {grid-template-rows:repeat(3,minmax(112px,1fr));gap:9px !important;}
+          .mqku-card {padding:12px 14px !important;}
         }
       `}</style>
     </main>
