@@ -1677,12 +1677,31 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     
     {tab==='iqroExam' && (!isTeacher || canExamineIqro) && <div style={{display:'grid',gap:14}}>
       <div style={panel}>
-        <h3 style={{marginTop:0}}>Ujian Kenaikan Level</h3>
+        <h3 style={{marginTop:0}}>Pilih Jenis Ujian Kenaikan Level</h3>
+        <p style={{fontSize:13,color:'#718075'}}>Pilih jenjang ujian terlebih dahulu. Daftar santri mengikuti level asal ujian yang dipilih.</p>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:9}}>
+          {levelExamOptions.map(option=><button key={option.value} type="button" onClick={()=>{setLevelExamType(option.value);setIqroExamStudentId('');setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');}} style={{...softBtn,textAlign:'left',padding:13,border:levelExamType===option.value?'2px solid #246b48':'1px solid #d5e4d8',background:levelExamType===option.value?'#edf4ee':'#fff'}}>
+            <span style={{display:'block',fontWeight:800}}>{option.label}</span>
+            <span style={{display:'block',fontSize:11,fontWeight:500,color:'#718075',marginTop:5}}>{levelExamType===option.value?'Jenis ujian dipilih':'Pilih jenis ujian ini'}</span>
+          </button>)}
+        </div>
+        <div style={{marginTop:12,padding:11,background:'#f0f6f1',borderRadius:10,fontSize:13}}>
+          <b>{levelExamEligibleStudents.length} santri sesuai level ujian</b>
+          <div style={{fontSize:12,color:'#607267',marginTop:4}}>Pilihan hanya menampilkan santri level {levelExamSelected.label.split(' → ')[0]}. Santri dari level lain tidak dapat dipilih.</div>
+          {levelExamType!=='iqro_to_pra_quran'&&<label style={{display:'block',marginTop:10}}><span style={labelStyle}>Pilih santri</span><select style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{levelExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(cl=>cl.id===x.class_id)?.name||x.level||'-'}</option>)}</select></label>}
+        </div>
+        {levelExamType!=='iqro_to_pra_quran'&&<div style={{padding:12,border:'1px solid #eadbb9',background:'#fff9ec',borderRadius:10,fontSize:13,color:'#745b2d'}}>
+          <b>Komponen penilaian sedang menunggu penetapan.</b>
+          <div style={{marginTop:4}}>Santri sudah difilter berdasarkan level. Formulir nilai dan penyimpanan hasil akan diaktifkan setelah rubrik khusus untuk jenis ujian ini ditetapkan.</div>
+        </div>}
+      </div>
+      {levelExamType==='iqro_to_pra_quran'&&<div style={panel}>
+        <h3 style={{marginTop:0}}>Ujian Iqro’ Jilid 6 → Pra Quran</h3>
         <p style={{fontSize:13,color:'#718075'}}>Ujian ini terpisah dari nilai harian dan tidak masuk ke rapor. Sertifikat PDF hanya tersedia jika santri lulus.</p>
         <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> rata-rata minimal 78 dan setiap komponen minimal 70. Predikat: A (90–100), B (80–89), C (76–79), C- (70–75), D (di bawah 70).</div>
         <form onSubmit={saveIqroLevelExam}>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
-            <label><span style={labelStyle}>Santri Iqro’ *</span><select required style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{iqroExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(c=>c.id===x.class_id)?.name||x.level||'Iqro'}</option>)}</select></label>
+            <label><span style={labelStyle}>Santri Iqro’ *</span><select required style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{levelExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(c=>c.id===x.class_id)?.name||x.level||'Iqro'}</option>)}</select></label>
             <label><span style={labelStyle}>Tanggal ujian *</span><input required type="date" style={fieldStyle} value={iqroExamDate} onChange={e=>setIqroExamDate(e.target.value)}/></label>
           </div>
           <div style={{marginTop:12,padding:12,background:"#f0f6f1",border:"1px solid #dce8df",borderRadius:10,fontSize:12,lineHeight:1.6}}><b style={{fontSize:13,color:"#28583d"}}>Pedoman pemberian nilai materi</b><div style={{marginTop:5}}>Guru mengisi <b>satu nilai 0–100 untuk setiap materi</b>. Pertimbangkan pemahaman, hafalan/kelancaran, ketepatan, praktik atau penerapan secara keseluruhan. Tidak perlu mengisi aspek-aspek tersebut secara terpisah.</div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:6,marginTop:9}}><div><b>A · 90–100</b><br/>Sangat menguasai, tepat, lancar, mandiri.</div><div><b>B · 80–89</b><br/>Menguasai dengan baik; kekurangan kecil atau sesekali diingatkan.</div><div><b>C · 76–79</b><br/>Cukup menguasai; masih ada kesalahan dan perlu beberapa arahan.</div><div><b>C- · 70–75</b><br/>Belum stabil; perlu bimbingan dan pengulangan.</div><div><b>D · 0–69</b><br/>Belum menguasai; perlu pembelajaran ulang.</div></div><div style={{marginTop:8,color:"#607267"}}>Contoh: An-Nas = 85 (B), Al-Falaq = 80 (B). Nilai diberikan berdasarkan capaian santri pada materi tersebut, bukan sekadar kehadiran.</div></div><h4 style={{color:'#246b48',marginBottom:8}}>Nilai setiap komponen</h4>
@@ -1695,14 +1714,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         </form>
       </div>
       <div style={panel}>
-        <h3 style={{marginTop:0}}>Riwayat Ujian Kenaikan Level</h3>
+        <h3 style={{marginTop:0}}>Riwayat Ujian Kenaikan Level · Iqro’ → Pra Quran</h3>
         {iqroExams.length?iqroExams.map(x=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e5ece6'}}>
           <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{students.find(s=>s.id===x.student_id)?.full_name||'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>Ujian ke-{x.attempt_number} · {new Date(x.exam_date+'T00:00:00').toLocaleDateString('id-ID')}</div></div><div style={{textAlign:'right'}}><b>{Number(x.average_score||0).toFixed(2)}</b><div style={{fontSize:12,fontWeight:800,color:x.passed?'#247447':'#a4473f'}}>{x.passed?'LULUS':'TIDAK LULUS'}</div></div></div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:6,marginTop:8,fontSize:12}}>{iqroExamComponents.map(c=>{const v=x.component_scores?.[c.key]||{};return <div key={c.key} style={{padding:8,background:'#f5f8f5',borderRadius:8}}>{c.label}<br/><b>{v.score??'-'} · {v.grade||'-'}</b></div>;})}</div>
           {x.teacher_note&&<p style={{fontSize:12,color:'#718075'}}>Catatan: {x.teacher_note}</p>}
           {x.passed&&<button type="button" style={softBtn} onClick={()=>printIqroExamCertificate(x)}>Cetak / Simpan Sertifikat PDF</button>}
         </div>):<p style={{fontSize:13,color:'#718075'}}>Belum ada hasil ujian kenaikan yang tersimpan.</p>}
-      </div>
+      </div>}
     </div>}
     {tab==='evaluations' && <div style={panel}>
       <h3 style={{marginTop:0}}>Rekap evaluasi dan rapor</h3>
