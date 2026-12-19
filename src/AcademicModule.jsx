@@ -73,6 +73,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [teacherAccounts,setTeacherAccounts]=useState([]);
   const [teacherAccountDialog,setTeacherAccountDialog]=useState(null);
   const [teacherAccountForm,setTeacherAccountForm]=useState({username:'',password:''});
+  const [adminActivationPassword,setAdminActivationPassword]=useState('');
   const [editingClass,setEditingClass]=useState(null);
 
   const [dailyClassId,setDailyClassId]=useState('');
@@ -397,6 +398,25 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     else {setNotice(editingTeacher?'Data pengajar diperbarui.':'Pengajar berhasil ditambahkan.');setTeacherForm(emptyTeacherForm);setEditingTeacher(null);await loadAll();}
     setBusy(false);
   }
+  async function activateAcademicAdmin(event) {
+    event.preventDefault();
+    if (busy || memberRole !== 'admin') return;
+    if (adminActivationPassword.length < 10) { setError('Kata sandi minimal 10 karakter.'); return; }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('academic-admin-activate', {
+        body: { password: adminActivationPassword }
+      });
+      if (invokeError) throw invokeError;
+      if (data?.error) throw new Error(data.error);
+      if (!data?.success) throw new Error('Aktivasi belum dapat diverifikasi.');
+      setAdminActivationPassword('');
+      setNotice('Akun Admin Akademik berhasil diaktifkan. Silakan uji login di sesi/perangkat lain.');
+    } catch (e) {
+      setError('Aktivasi akun admin gagal: ' + (e?.message || 'Periksa koneksi dan hak akses.'));
+    } finally { setBusy(false); }
+  }
+
   async function submitTeacherAccount(event) {
     event.preventDefault();
     if (!teacherAccountDialog || busy) return;
@@ -1237,7 +1257,16 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div className="academic-student-table" style={{overflowX:'auto'}}><table style={{minWidth:1450,width:'max-content',borderCollapse:'collapse',fontSize:14,border:'1px solid #aebdb4'}}><thead><tr>{['Nama santri','Nomor induk','Tanggal bergabung','Tempat, tanggal lahir','Jenjang','Kelas','Gender','Nama ayah','WA ayah','Nama ibu','WA ibu','Alamat','Catatan / Alasan Off-Cuti',].map(h=><th key={h} style={{textAlign:'left',padding:'13px 12px',whiteSpace:'nowrap',background:'#e8f0eb',border:'1px solid #aebdb4',fontWeight:800,color:'#173f30',position:'sticky',top:0,zIndex:1}}>{h}</th>)}</tr></thead><tbody>{visibleStudents.map(s=><tr key={s.id} style={{opacity:s.active?1:.58}}><td style={{padding:11,border:'1px solid #c5d0c9',verticalAlign:'top',minWidth:210}}><div style={{fontSize:17,fontWeight:800,lineHeight:1.35,whiteSpace:'normal',color:'#183f30'}}>{s.full_name}</div><div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:8}}><button type="button" style={{...softBtn,padding:'7px 11px',fontSize:12}} onClick={()=>openStudentProfile(s)}>Lihat profil</button>{!isTeacher&&<div style={{position:'relative'}}><button type="button" style={{...softBtn,padding:'7px 12px',fontSize:12}} onClick={()=>setOpenStudentMenu(openStudentMenu===s.id?null:s.id)}>Kelola ▾</button>{openStudentMenu===s.id&&<div style={{position:'absolute',right:0,top:'calc(100% + 6px)',zIndex:30,minWidth:185,background:'#fff',border:'1px solid #dce7de',borderRadius:12,padding:6,boxShadow:'0 10px 28px rgba(20,55,35,.16)'}}><button type="button" style={menuActionStyle} onClick={()=>{setOpenStudentMenu(null);startEditStudent(s);}}>Edit data</button><button type="button" style={menuActionStyle} disabled={busy||!s.active} onClick={()=>{setOpenStudentMenu(null);if(s.active)toggleStudentActive(s);}}>Off / Cuti</button><button type="button" style={menuActionStyle} disabled={busy||s.active} onClick={()=>{setOpenStudentMenu(null);if(!s.active)toggleStudentActive(s);}}>Aktifkan kembali</button><div style={{height:1,background:'#edf1ed',margin:'4px 2px'}}/><button type="button" style={{...menuActionStyle,color:'#a33b32'}} disabled={busy} onClick={()=>{setOpenStudentMenu(null);deleteStudent(s);}}>Hapus data</button></div>}</div>}</div></td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top',fontWeight:700,whiteSpace:'nowrap'}}>{s.student_number||s.student_code||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top',whiteSpace:'nowrap'}}>{s.joined_date?new Date(s.joined_date+'T00:00:00').toLocaleDateString('id-ID'):'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top',whiteSpace:'nowrap'}}>{[s.birth_place,s.birth_date?new Date(s.birth_date+'T00:00:00').toLocaleDateString('id-ID'):''].filter(Boolean).join(', ')||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top'}}>{s.level||classes.find(c=>c.id===s.class_id)?.level||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top'}}>{classes.find(c=>c.id===s.class_id)?.name||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top'}}>{s.gender==='L'?'Laki-laki':s.gender==='P'?'Perempuan':s.gender||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top'}}>{s.father_name||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top',whiteSpace:'nowrap'}}>{s.father_whatsapp||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top'}}>{s.mother_name||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top',whiteSpace:'nowrap'}}>{s.mother_whatsapp||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top',minWidth:150}}>{s.address||'-'}</td><td style={{padding:9,border:'1px solid #c5d0c9',verticalAlign:'top',minWidth:220,color:s.active?'#8a978e':'#9b3c35'}}>{s.active?'-':(s.off_reason||'Belum ada catatan')}</td></tr>)}</tbody></table></div>
     </div>}
 
-    {tab==='assignments' && !isTeacher && <div style={panel}>
+    {tab==='assignments' && !isTeacher && <div style={{display:'grid',gap:16}}>
+      {memberRole==='admin' && <section style={panel}>
+        <h3 style={{marginTop:0}}>Aktivasi akun Admin Akademik</h3>
+        <p style={{fontSize:13,color:'#68796d'}}>Aktifkan akun admin Akademik yang sudah terdaftar. Email akun tetap adminakademikmqku@gmail.com. Gunakan kata sandi baru minimal 10 karakter dan simpan dengan aman.</p>
+        <form onSubmit={activateAcademicAdmin} style={{display:'grid',gap:10}}>
+          <label><span style={labelStyle}>Kata sandi baru akun Admin Akademik *</span><input type="password" autoComplete="new-password" required minLength={10} value={adminActivationPassword} onChange={e=>setAdminActivationPassword(e.target.value)} style={fieldStyle} placeholder="Minimal 10 karakter"/></label>
+          <button type="submit" style={btn} disabled={busy || adminActivationPassword.length<10}>{busy?'Memproses…':'Aktifkan akun Admin Akademik'}</button>
+        </form>
+      </section>}
+      <div style={panel}>
       <h3 style={{marginTop:0}}>Akun guru & penugasan kelas</h3>
       <p style={{fontSize:13,color:'#68796d'}}>Buat akun melalui menu Data Pengajar terlebih dahulu. Setelah akun tersedia, pilih pengajar dan kelas yang diampu. Guru hanya dapat melihat kelas yang ditugaskan kepadanya.</p>
       <form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');setNotice('');const uid=teacherUserId.trim();if(!teacherAccounts.some(a=>a.user_id===uid)){setError('Pilih pengajar yang sudah memiliki akun Akademik.');setBusy(false);return;}const {error:assignError}=await supabase.from('academic_class_assignments').upsert({institution_id:institutionId,teacher_user_id:uid,class_id:assignmentClassId},{onConflict:'class_id,teacher_user_id'});if(assignError)setError('Penugasan gagal: '+assignError.message);else{setNotice('Pengajar berhasil ditugaskan ke kelas.');setTeacherUserId('');setAssignmentClassId('');await loadAll();}setBusy(false);}} style={{display:'grid',gap:10}}>
@@ -1248,6 +1277,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       </form>
       <h3>Daftar penugasan</h3>
       {assignments.map(a=><div key={a.id} style={{padding:'10px 0',borderBottom:'1px solid #e8eee9',fontSize:13,display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div><b>{classes.find(c=>c.id===a.class_id)?.name || 'Kelas tidak ditemukan'}</b><div style={{color:'#68796d',overflowWrap:'anywhere'}}>{teachers.find(t=>t.user_id===a.teacher_user_id)?.full_name||teacherAccounts.find(x=>x.user_id===a.teacher_user_id)?.username||'Pengajar'}</div></div><button type="button" style={softBtn} onClick={()=>removeAssignment(a)}>Hapus penugasan</button></div>)}
+      </div>
     </div>}
     {tab==='classes' && !isTeacher && <div style={panel}>
       <h3 style={{marginTop:0}}>Kelola kelompok & kelas MQKU</h3><p style={{fontSize:13,color:'#68796d',marginTop:-4}}>Nama kelompok bebas (misalnya Mangga atau Anggur), tetapi setiap kelompok hanya memiliki satu jenjang. Santri yang ditempatkan di dalamnya wajib sesuai jenjang kelompok.</p>
