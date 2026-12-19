@@ -73,6 +73,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [teacherAccounts,setTeacherAccounts]=useState([]);
   const [teacherAccountDialog,setTeacherAccountDialog]=useState(null);
   const [teacherAccountForm,setTeacherAccountForm]=useState({username:'',password:''});
+  const [adminActivationPassword,setAdminActivationPassword]=useState('');
   const [editingClass,setEditingClass]=useState(null);
 
   const [dailyClassId,setDailyClassId]=useState('');
@@ -397,6 +398,25 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     else {setNotice(editingTeacher?'Data pengajar diperbarui.':'Pengajar berhasil ditambahkan.');setTeacherForm(emptyTeacherForm);setEditingTeacher(null);await loadAll();}
     setBusy(false);
   }
+  async function activateAcademicAdmin(event) {
+    event.preventDefault();
+    if (busy || memberRole !== 'admin') return;
+    if (adminActivationPassword.length < 10) { setError('Kata sandi minimal 10 karakter.'); return; }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('academic-admin-activate', {
+        body: { password: adminActivationPassword }
+      });
+      if (invokeError) throw invokeError;
+      if (data?.error) throw new Error(data.error);
+      if (!data?.success) throw new Error('Aktivasi belum dapat diverifikasi.');
+      setAdminActivationPassword('');
+      setNotice('Akun Admin Akademik berhasil diaktifkan. Silakan uji login di perangkat lain.');
+    } catch (e) {
+      setError('Aktivasi akun admin gagal: ' + (e?.message || 'Periksa koneksi dan hak akses.'));
+    } finally { setBusy(false); }
+  }
+
   async function submitTeacherAccount(event) {
     event.preventDefault();
     if (!teacherAccountDialog || busy) return;
@@ -1238,6 +1258,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     </div>}
 
     {tab==='assignments' && !isTeacher && <div style={panel}>
+      {memberRole==='admin' && <section style={{...panel,marginBottom:18}}>
+        <h3 style={{marginTop:0}}>Aktivasi akun Admin Akademik</h3>
+        <p style={{fontSize:13,color:'#68796d'}}>Akun target: adminakademikmqku@gmail.com. Masukkan kata sandi baru minimal 10 karakter. Jangan gunakan kata sandi yang dipakai pada akun lain.</p>
+        <form onSubmit={activateAcademicAdmin} style={{display:'grid',gap:10}}>
+          <label style={{display:'grid',gap:5}}><span style={labelStyle}>Kata sandi baru akun Admin Akademik *</span><input type="password" autoComplete="new-password" required minLength={10} value={adminActivationPassword} onChange={e=>setAdminActivationPassword(e.target.value)} style={{...fieldStyle,width:'100%',boxSizing:'border-box'}} placeholder="Minimal 10 karakter"/></label>
+          <button type="submit" style={btn} disabled={busy || adminActivationPassword.length<10}>{busy?'Memproses…':'Aktifkan akun Admin Akademik'}</button>
+        </form>
+      </section>}
       <h3 style={{marginTop:0}}>Akun guru & penugasan kelas</h3>      <h3 style={{marginTop:0}}>Akun guru & penugasan kelas</h3>
       <p style={{fontSize:13,color:'#68796d'}}>Buat akun melalui menu Data Pengajar terlebih dahulu. Setelah akun tersedia, pilih pengajar dan kelas yang diampu. Guru hanya dapat melihat kelas yang ditugaskan kepadanya.</p>
       <form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');setNotice('');const uid=teacherUserId.trim();if(!teacherAccounts.some(a=>a.user_id===uid)){setError('Pilih pengajar yang sudah memiliki akun Akademik.');setBusy(false);return;}const {error:assignError}=await supabase.from('academic_class_assignments').upsert({institution_id:institutionId,teacher_user_id:uid,class_id:assignmentClassId},{onConflict:'class_id,teacher_user_id'});if(assignError)setError('Penugasan gagal: '+assignError.message);else{setNotice('Pengajar berhasil ditugaskan ke kelas.');setTeacherUserId('');setAssignmentClassId('');await loadAll();}setBusy(false);}} style={{display:'grid',gap:10}}>
