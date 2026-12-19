@@ -254,7 +254,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setRubrics(tasks[3].data || []);
     setCriteria(tasks[4].data || []);
     setEvaluations(tasks[5].data || []);
-    setIqroExams(tasks[14]?.data || []);
+    setIqroExams(tasks[15]?.data || []);
     setAssignments(tasks[6].data || []);
     setCurriculumItems(tasks[7].data || []);
     setTeachers(tasks[8].data || []);
