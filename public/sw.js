@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smart-mqku-shell-v1';
+const CACHE_NAME = 'smart-mqku-shell-v2';
 const APP_SHELL = ['/'];
 
 self.addEventListener('install', (event) => {
