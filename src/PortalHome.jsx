@@ -17,9 +17,9 @@ function AppIcon({type}) {
 
 export default function PortalHome() {
   return (
-    <main style={s.page}>
+    <main className="mqku-portal" style={s.page}>
       <div style={s.glow} aria-hidden="true" />
-      <header style={s.header}>
+      <header className="mqku-header" style={s.header}>
         <img src={mqkuLogoData} alt="Logo Markaz Quran Khairu Ummah" style={s.logo} />
         <div style={s.brandWrap}>
           <div style={s.brand}>SMART MQKU SYSTEM</div>
@@ -27,13 +27,13 @@ export default function PortalHome() {
         </div>
       </header>
 
-      <section style={s.hero}>
+      <section className="mqku-hero" style={s.hero}>
         <div style={s.kicker}><span style={s.kickerDot} /> PORTAL SISTEM TERPADU MQKU</div>
         <h1 style={s.heading}>Satu akses untuk <span style={s.headingAccent}>seluruh layanan MQKU.</span></h1>
         <p style={s.intro}>Pilih layanan sesuai kebutuhan dan hak akses Anda.</p>
       </section>
 
-      <section style={s.section} aria-label="Aplikasi MQKU">
+      <section className="mqku-section" style={s.section} aria-label="Aplikasi MQKU">
         <div style={s.sectionHead}>
           <div>
             <div style={s.sectionEyebrow}>EKOSISTEM DIGITAL MQKU</div>
@@ -41,39 +41,67 @@ export default function PortalHome() {
           </div>
           <span style={s.appCount}>03 APLIKASI</span>
         </div>
-        <div style={s.grid}>
+        <div className="mqku-grid" style={s.grid}>
           {apps.map(app => (
-            <a key={app.href} href={app.href} style={s.card} target={app.internal ? undefined : '_blank'} rel={app.internal ? undefined : 'noopener noreferrer'}>
-              <div style={s.cardTop}>
-                <div style={{...s.icon, background:app.tone==='finance'?'#e8f0e9':app.tone==='academic'?'#edf1ed':'#f2efe4', color:app.tone==='tahfizh'?'#92743b':'#176044'}}><AppIcon type={app.icon} /></div>
+            <a className="mqku-card" key={app.href} href={app.href} style={s.card} target={app.internal ? undefined : '_blank'} rel={app.internal ? undefined : 'noopener noreferrer'}>
+              <div className="mqku-card-top" style={s.cardTop}>
+                <div className="mqku-icon" style={{...s.icon, background:app.tone==='finance'?'#e8f0e9':app.tone==='academic'?'#edf1ed':'#f2efe4', color:app.tone==='tahfizh'?'#92743b':'#176044'}}><AppIcon type={app.icon} /></div>
                 <span style={s.open}>BUKA <span aria-hidden="true">↗</span></span>
               </div>
-              <div style={s.eyebrow}>{app.eyebrow}</div>
-              <h3 style={s.cardTitle}>{app.title}</h3>
-              <p style={s.cardText}>{app.description}</p>
-              <div style={s.cardFoot}><span>Masuk ke aplikasi</span><span style={s.arrow}>→</span></div>
+              <div className="mqku-eyebrow" style={s.eyebrow}>{app.eyebrow}</div>
+              <h3 className="mqku-card-title" style={s.cardTitle}>{app.title}</h3>
+              <p className="mqku-card-text" style={s.cardText}>{app.description}</p>
+              <div className="mqku-card-foot" style={s.cardFoot}><span>Masuk</span><span style={s.arrow}>→</span></div>
             </a>
           ))}
         </div>
       </section>
 
-      <footer style={s.footer}>
-        <span>BERTUMBUH DI ATAS KEIMANAN</span>
-        <span>© {new Date().getFullYear()} MARKAZ QURAN KHAIRU UMMAH</span>
-      </footer>
+      <style>{`
+        .mqku-portal {height:100dvh; min-height:0 !important; overflow:hidden; display:flex; flex-direction:column;}
+        .mqku-header,.mqku-hero,.mqku-section {width:100%;}
+        .mqku-hero {margin-top:20px !important; margin-bottom:16px !important;}
+        .mqku-grid {grid-template-columns:repeat(3,minmax(0,1fr)) !important;}
+        .mqku-card {min-width:0;}
+        @media (max-width:600px) {
+          .mqku-portal {padding:14px 14px 12px !important;}
+          .mqku-header img {width:44px !important;height:44px !important;}
+          .mqku-hero {margin:18px auto 14px !important;}
+          .mqku-hero h1 {font-size:clamp(23px,6.2vw,29px) !important;line-height:1.08 !important;margin:7px 0 5px !important;}
+          .mqku-hero p {font-size:11px !important;line-height:1.35 !important;}
+          .mqku-section h2 {font-size:17px !important;}
+          .mqku-grid {grid-template-columns:1fr !important;gap:8px !important;}
+          .mqku-card {display:grid !important;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:9px;padding:10px 11px !important;border-radius:12px !important;}
+          .mqku-card-top {display:contents !important;}
+          .mqku-icon {width:40px !important;height:40px !important;flex:none !important;border-radius:11px !important;grid-column:1;grid-row:1 / span 2;}
+          .mqku-icon svg {width:23px !important;height:23px !important;}
+          .mqku-card .mqku-open {display:none !important;}
+          .mqku-eyebrow {display:none !important;}
+          .mqku-card-title {grid-column:2;grid-row:1 / span 2;font-size:14px !important;line-height:1.2 !important;margin:0 !important;}
+          .mqku-card-text {display:none !important;}
+          .mqku-card-foot {grid-column:3;grid-row:1 / span 2;margin:0 !important;padding:9px 10px !important;font-size:10px !important;white-space:nowrap;}
+          .mqku-card-foot span:last-child {font-size:16px !important;}
+        }
+        @media (max-height:760px) and (max-width:600px) {
+          .mqku-hero {margin-top:12px !important;margin-bottom:10px !important;}
+          .mqku-hero h1 {font-size:23px !important;}
+          .mqku-section .mqku-grid {gap:6px !important;}
+          .mqku-card {padding:8px 10px !important;}
+        }
+      `}</style>
     </main>
   );
 }
 
 const s = {
-  page:{minHeight:'100vh',boxSizing:'border-box',padding:'22px clamp(16px,4vw,48px) 18px',background:'linear-gradient(145deg,#062b20 0%,#0d4934 53%,#123b30 100%)',color:'#fff',fontFamily:'Inter,Arial,sans-serif',position:'relative',overflow:'hidden'},
+  page:{height:'100dvh',minHeight:0,boxSizing:'border-box',padding:'18px clamp(16px,4vw,48px) 14px',background:'linear-gradient(145deg,#062b20 0%,#0d4934 53%,#123b30 100%)',color:'#fff',fontFamily:'Inter,Arial,sans-serif',position:'relative',overflow:'hidden'},
   glow:{position:'absolute',width:420,height:420,borderRadius:'50%',background:'rgba(213,185,119,.08)',filter:'blur(85px)',right:'-180px',top:'-220px',pointerEvents:'none'},
   header:{maxWidth:1040,margin:'0 auto',display:'flex',alignItems:'center',gap:11,position:'relative'},
   logo:{width:50,height:50,objectFit:'contain',background:'#fff',borderRadius:12,padding:3,boxSizing:'border-box'},
   brandWrap:{minWidth:0},
   brand:{fontSize:'clamp(15px,2.4vw,21px)',fontWeight:950,letterSpacing:1.5,color:'#fff',lineHeight:1.15,textShadow:'0 2px 14px rgba(0,0,0,.18)'},
   subBrand:{fontSize:10,letterSpacing:1.35,color:'#d5e2da',marginTop:5,fontWeight:650},
-  hero:{maxWidth:1040,margin:'30px auto 25px',position:'relative'},
+  hero:{maxWidth:1040,margin:'20px auto 16px',position:'relative'},
   kicker:{display:'flex',alignItems:'center',gap:8,fontSize:9,fontWeight:800,letterSpacing:1.8,color:'#d9bd78'},
   kickerDot:{width:6,height:6,borderRadius:'50%',background:'#d9bd78',display:'inline-block'},
   heading:{fontSize:'clamp(27px,4vw,43px)',lineHeight:1.14,letterSpacing:'-0.04em',margin:'10px 0 7px',fontWeight:850,maxWidth:760},
