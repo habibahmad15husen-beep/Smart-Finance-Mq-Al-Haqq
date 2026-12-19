@@ -1092,7 +1092,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setHistoryAttendance(meeting.attendance||[]);setHistoryReadings(meeting.readings||[]);setHistoryMaterials(meeting.materials||[]);
   }
 
-  const canExamineIqro = examinerAssignments.some(a=>a.is_active && a.exam_scope==='iqro_to_pra_quran' && (!a.starts_on || a.starts_on<=new Date().toISOString().slice(0,10)) && (!a.ends_on || a.ends_on>=new Date().toISOString().slice(0,10)));
+  const todayForExam = new Date().toISOString().slice(0,10);
+  const loggedInTeacherIds = teacherAccounts.filter(a=>a.user_id===currentUserId).map(a=>a.teacher_id);
+  const canExamineIqro = isTeacher && loggedInTeacherIds.length>0 && examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope==='iqro_to_pra_quran' && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam));
+  useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineIqro)setTab('dashboard');},[isTeacher,tab,canExamineIqro]);
   const tabs = isTeacher
     ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],...(canExamineIqro?[['iqroExam','Ujian Kenaikan Iqro’']]:[]),['evaluations','Riwayat & Rapor']]
     : [['dashboard','Dashboard'],['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Iqro’'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
