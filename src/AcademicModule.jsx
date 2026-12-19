@@ -71,6 +71,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [teacherForm,setTeacherForm]=useState(emptyTeacherForm);
   const [editingTeacher,setEditingTeacher]=useState(null);
   const [teacherAccounts,setTeacherAccounts]=useState([]);
+  const [examinerAssignments,setExaminerAssignments]=useState([]);
+  const [examinerTeacherId,setExaminerTeacherId]=useState('');
+  const [examinerScope,setExaminerScope]=useState('iqro_to_pra_quran');
+  const examinerScopes=[{value:'iqro_to_pra_quran',label:'Iqro’ Jilid 6 → Pra Quran'},{value:'pra_quran_to_qiroatul_quran',label:'Pra Quran → Qiroatul Quran'},{value:'qiroatul_quran_to_pra_tahfizh',label:'Qiroatul Quran → Pra Tahfizh'},{value:'pra_tahfizh_to_tahfizh',label:'Pra Tahfizh → Tahfizh'}];
   const [teacherAccountDialog,setTeacherAccountDialog]=useState(null);
   const [teacherAccountForm,setTeacherAccountForm]=useState({username:'',password:''});
   const [adminActivationPassword,setAdminActivationPassword]=useState('');
@@ -238,6 +242,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_teacher_substitution_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100),
       supabase.from('academic_teacher_absence_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100),
       supabase.from('academic_teacher_accounts').select('id,teacher_id,username,user_id').eq('institution_id',institutionId),
+      supabase.from('academic_examiner_assignments').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}),
       supabase.from('academic_iqro_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false})
     ]);
     const failed = tasks.find(x => x.error);
@@ -258,6 +263,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setSubstitutionRequests(tasks[11].data || []);
     setAbsenceRequests(tasks[12].data || []);
     setTeacherAccounts(tasks[13].data || []);
+    setExaminerAssignments(tasks[14]?.data || []);
   }
 
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
@@ -1274,6 +1280,21 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <button style={btn} disabled={busy||!teacherAccounts.length}>Tugaskan pengajar ke kelas</button>
         {!teacherAccounts.length&&<p style={{fontSize:12,color:'#9a6a22'}}>Belum ada akun guru. Buat akun terlebih dahulu melalui menu Data Pengajar.</p>}
       </form>
+      <section style={{...panel,marginTop:18}}>
+        <h3 style={{marginTop:0}}>Manajemen Guru Penguji</h3>
+        <p style={{fontSize:13,color:'#68796d'}}>Guru tetap menggunakan satu akun. Admin memberikan kewenangan ujian sebagai akses tambahan sesuai amanah.</p>
+        <form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');setNotice('');const teacher=teachers.find(t=>t.id===examinerTeacherId);if(!teacher||!teacherAccounts.some(a=>a.teacher_id===teacher.id)){setError('Pilih guru yang sudah memiliki akun login.');setBusy(false);return;}const {error:e2}=await supabase.from('academic_examiner_assignments').upsert({institution_id:institutionId,teacher_id:teacher.id,exam_scope:examinerScope,is_active:true,assigned_by:currentUserId,starts_on:null,ends_on:null},{onConflict:'institution_id,teacher_id,exam_scope'});if(e2)setError('Penetapan penguji gagal: '+e2.message);else{setNotice('Amanah penguji berhasil diberikan. Guru tetap memakai akun yang sama.');setExaminerTeacherId('');await loadAll();}setBusy(false);}} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10}}>
+          <label><span style={labelStyle}>Guru yang sudah memiliki akun *</span><select required style={fieldStyle} value={examinerTeacherId} onChange={e=>setExaminerTeacherId(e.target.value)}><option value=''>Pilih guru</option>{teachers.filter(t=>teacherAccounts.some(a=>a.teacher_id===t.id)).map(t=><option key={t.id} value={t.id}>{t.full_name}</option>)}</select></label>
+          <label><span style={labelStyle}>Kewenangan ujian *</span><select required style={fieldStyle} value={examinerScope} onChange={e=>setExaminerScope(e.target.value)}>{examinerScopes.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
+          <button type='submit' style={{...btn,alignSelf:'end'}} disabled={busy||!teacherAccounts.length}>Berikan amanah penguji</button>
+        </form>
+        <h4 style={{marginBottom:8}}>Daftar guru penguji</h4>
+        {!examinerAssignments.length&&<p style={{fontSize:12,color:'#8a6b35'}}>Belum ada guru yang ditetapkan sebagai penguji.</p>}
+        {examinerAssignments.map(a=><div key={a.id} style={{padding:'10px 0',borderBottom:'1px solid #e8eee9',display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+          <div><b>{teachers.find(t=>t.id===a.teacher_id)?.full_name||'Guru tidak ditemukan'}</b><div style={{fontSize:12,color:'#68796d'}}>{examinerScopes.find(x=>x.value===a.exam_scope)?.label||a.exam_scope} · {a.is_active?'Aktif':'Dicabut'}</div></div>
+          <button type='button' style={softBtn} disabled={busy||!a.is_active} onClick={async()=>{if(!window.confirm('Cabut kewenangan penguji ini? Akun guru tetap aktif.'))return;setBusy(true);const {error:e2}=await supabase.from('academic_examiner_assignments').update({is_active:false,updated_at:new Date().toISOString()}).eq('id',a.id).eq('institution_id',institutionId);if(e2)setError('Gagal mencabut amanah: '+e2.message);else{setNotice('Kewenangan penguji dicabut. Akun guru tetap aktif.');await loadAll();}setBusy(false);}}>Cabut amanah</button>
+        </div>)}
+      </section>
       <h3>Daftar penugasan</h3>
       {assignments.map(a=><div key={a.id} style={{padding:'10px 0',borderBottom:'1px solid #e8eee9',fontSize:13,display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div><b>{classes.find(c=>c.id===a.class_id)?.name || 'Kelas tidak ditemukan'}</b><div style={{color:'#68796d',overflowWrap:'anywhere'}}>{teachers.find(t=>t.user_id===a.teacher_user_id)?.full_name||teacherAccounts.find(x=>x.user_id===a.teacher_user_id)?.username||'Pengajar'}</div></div><button type="button" style={softBtn} onClick={()=>removeAssignment(a)}>Hapus penugasan</button></div>)}
     </div>}
