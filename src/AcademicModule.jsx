@@ -1099,9 +1099,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const todayForExam = new Date().toISOString().slice(0,10);
   const loggedInTeacherIds = teacherAccounts.filter(a=>a.user_id===currentUserId).map(a=>a.teacher_id);
   const canExamineIqro = isTeacher && loggedInTeacherIds.length>0 && examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope==='iqro_to_pra_quran' && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam));
-  useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineIqro)setTab('dashboard');},[isTeacher,tab,canExamineIqro]);
+  const canExamineAnyLevel = isTeacher && loggedInTeacherIds.length>0 && examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && levelExamOptions.some(o=>o.value===a.exam_scope) && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam));
+  const canExamineSelectedLevel = !isTeacher || (loggedInTeacherIds.length>0 && examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope===levelExamType && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam)));
+  useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineAnyLevel)setTab('dashboard');},[isTeacher,tab,canExamineAnyLevel]);
   const tabs = isTeacher
-    ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],...(canExamineIqro?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
+    ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
     : [['dashboard','Dashboard'],['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Level'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['examiners','Manajemen Penguji'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
@@ -1675,7 +1677,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       </div>}
     </div>}
     
-    {tab==='iqroExam' && (!isTeacher || canExamineIqro) && <div style={{display:'grid',gap:14}}>
+    {tab==='iqroExam' && canExamineSelectedLevel && <div style={{display:'grid',gap:14}}>
       <div style={panel}>
         <h3 style={{marginTop:0}}>Pilih Jenis Ujian Kenaikan Level</h3>
         <p style={{fontSize:13,color:'#718075'}}>Pilih jenjang ujian terlebih dahulu. Daftar santri mengikuti level asal ujian yang dipilih.</p>
