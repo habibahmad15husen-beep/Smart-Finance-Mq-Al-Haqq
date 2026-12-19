@@ -46,7 +46,7 @@ export default function PortalHome() {
             <a className="mqku-card" key={app.href} href={app.href} style={s.card} target={app.internal ? undefined : '_blank'} rel={app.internal ? undefined : 'noopener noreferrer'}>
               <div className="mqku-card-top" style={s.cardTop}>
                 <div className="mqku-icon" style={{...s.icon, background:app.tone==='finance'?'#e8f0e9':app.tone==='academic'?'#edf1ed':'#f2efe4', color:app.tone==='tahfizh'?'#92743b':'#176044'}}><AppIcon type={app.icon} /></div>
-                <span style={s.open}>BUKA <span aria-hidden="true">↗</span></span>
+                <span className="mqku-open" style={s.open}>BUKA <span aria-hidden="true">↗</span></span>
               </div>
               <div className="mqku-eyebrow" style={s.eyebrow}>{app.eyebrow}</div>
               <h3 className="mqku-card-title" style={s.cardTitle}>{app.title}</h3>
