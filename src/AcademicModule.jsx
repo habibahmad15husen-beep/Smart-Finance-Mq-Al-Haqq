@@ -1841,17 +1841,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <div style={{padding:12,background:'#f0f6f1',border:'1px solid #dce8df',borderRadius:10,fontSize:12,lineHeight:1.6,marginBottom:12}}>
             <b style={{fontSize:13,color:'#28583d'}}>Pedoman sistem penilaian dan predikat</b>
             <div style={{marginTop:5}}>Guru memberikan nilai <b>0–100 pada setiap komponen</b> sesuai kemampuan santri saat ujian. Nilai akhir dihitung dari jumlah ketiga nilai dibagi 3 (rata-rata sederhana, tanpa bobot).</div>
-            <div style={{marginTop:9}}><b>Aspek yang dinilai:</b></div>
-            <div style={{marginTop:4}}><b>1. Kelancaran dan Ketepatan 1/2 Harokat:</b> kelancaran membaca serta ketepatan panjang-pendek bacaan pada 1 dan 2 harokat, tanpa banyak terhenti atau mengulang.</div>
-            <div><b>2. Konsistensi Tajwid & Mad 4/6 Harokat:</b> konsistensi menerapkan hukum tajwid serta ketepatan dan kestabilan bacaan mad 4 dan 6 harokat.</div>
-            <div><b>3. Hamzah Washol & Iltiqoussakinain:</b> ketepatan mengenali dan menerapkan kaidah hamzah washol serta cara membaca pertemuan dua huruf sukun.</div>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:6,marginTop:10}}>
-              <div><b>A · 90–100</b><br/>Sangat baik; sangat lancar, tepat, dan mandiri.</div>
-              <div><b>B · 80–89</b><br/>Baik; sebagian besar tepat, hanya ada kekeliruan kecil.</div>
-              <div><b>C · 76–79</b><br/>Cukup; masih ada kesalahan dan perlu arahan.</div>
-              <div><b>C- · 70–75</b><br/>Belum stabil; perlu bimbingan dan pengulangan.</div>
-              <div><b>D · 0–69</b><br/>Belum menguasai; perlu pembelajaran ulang.</div>
-            </div>
+            <div style={{marginTop:9}}><b>Arti predikat nilai:</b></div>
+            <div style={{marginTop:6}}><b>A · 90–100 — Sangat Baik.</b> Bacaan sangat lancar dan stabil, penerapan kaidah sangat tepat, serta mampu membaca dengan mandiri tanpa banyak koreksi.</div>
+            <div style={{marginTop:7}}><b>B · 80–89 — Baik.</b> Bacaan lancar dan sebagian besar tepat. Ada sedikit kekeliruan, tetapi tidak berulang dan dapat memperbaiki setelah diingatkan.</div>
+            <div style={{marginTop:7}}><b>C · 76–79 — Cukup.</b> Kemampuan dasar sudah terlihat, tetapi kelancaran atau ketepatan belum konsisten dan masih memerlukan arahan penguji.</div>
+            <div style={{marginTop:7}}><b>C- · 70–75 — Belum Stabil.</b> Masih terdapat beberapa kesalahan atau keraguan dalam bacaan sehingga membutuhkan bimbingan dan latihan berulang.</div>
+            <div style={{marginTop:7}}><b>D · 0–69 — Belum Menguasai.</b> Belum mampu menunjukkan penguasaan yang memadai dan perlu pembelajaran serta penguatan kembali.</div>
             <div style={{marginTop:8,color:'#607267'}}>Predikat setiap komponen mengikuti rentang di atas. Kelulusan tetap mengikuti batas minimum masing-masing komponen dan rata-rata akhir; predikat saja tidak otomatis menentukan kelulusan.</div>
           </div>
           <form onSubmit={savePraQuranLevelExam}>
