@@ -73,6 +73,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [criteria, setCriteria] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
   const [iqroExams,setIqroExams]=useState([]);
+  const [praQuranExams,setPraQuranExams]=useState([]);
+  const [praQuranExamScores,setPraQuranExamScores]=useState({fluency:'',tajwid:'',hamzah:'',});
   const [iqroExamStudentId,setIqroExamStudentId]=useState('');
   const [levelExamType,setLevelExamType]=useState('iqro_to_pra_quran');
   const [iqroExamDate,setIqroExamDate]=useState(new Date().toISOString().slice(0,10));
@@ -280,7 +282,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_teacher_absence_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100),
       supabase.from('academic_teacher_accounts').select('id,teacher_id,username,user_id').eq('institution_id',institutionId),
       supabase.from('academic_examiner_assignments').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}),
-      supabase.from('academic_iqro_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false})
+      supabase.from('academic_iqro_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false}),
+      supabase.from('academic_pra_quran_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false})
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -292,6 +295,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setCriteria(tasks[4].data || []);
     setEvaluations(tasks[5].data || []);
     setIqroExams(tasks[15]?.data || []);
+    setPraQuranExams(tasks[16]?.data || []);
     setAssignments(tasks[6].data || []);
     setCurriculumItems(tasks[7].data || []);
     setTeachers(tasks[8].data || []);
@@ -702,6 +706,26 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(e)setError('Nilai ujian gagal disimpan: '+e.message);else{setIqroExams(old=>[data,...old]);setNotice(passed?'Ujian tersimpan. Santri LULUS dan sertifikat PDF sudah dapat dicetak.':'Ujian tersimpan. Santri BELUM LULUS karena rata-rata akhir belum mencapai 76.');setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');}
     setBusy(false);
   }
+  const praQuranExamComponents=[{key:'fluency',label:'Kelancaran',minimum:80},{key:'tajwid',label:'Hukum Tajwid',minimum:78},{key:'hamzah',label:'Hamzah Washal & Iltiqous Sakinain',minimum:70}];
+  async function savePraQuranLevelExam(event){
+    event.preventDefault();if(busy)return;
+    if(!iqroExamStudentId){setError('Pilih santri Pra Quran yang mengikuti ujian.');return;}
+    const values=praQuranExamComponents.map(c=>Number(praQuranExamScores[c.key]));
+    if(values.some((v,i)=>praQuranExamScores[praQuranExamComponents[i].key]===''||!Number.isFinite(v)||v<0||v>100)){setError('Isi seluruh komponen dengan nilai antara 0 sampai 100.');return;}
+    const average=values.reduce((a,b)=>a+b,0)/3;
+    const passed=values.every((v,i)=>v>=praQuranExamComponents[i].minimum)&&average>=76;
+    const previous=praQuranExams.filter(x=>x.student_id===iqroExamStudentId).reduce((m,x)=>Math.max(m,Number(x.attempt_number||0)),0);
+    setBusy(true);setError('');setNotice('');
+    try{
+      const uid=(await supabase.auth.getUser()).data.user?.id||null;
+      const {data,error:e}=await supabase.from('academic_pra_quran_level_exams').insert({institution_id:institutionId,student_id:iqroExamStudentId,class_id:students.find(x=>x.id===iqroExamStudentId)?.class_id||null,exam_date:iqroExamDate,component_scores:Object.fromEntries(praQuranExamComponents.map((c,i)=>[c.key,{label:c.label,minimum:c.minimum,score:values[i],grade:iqroGradeFor(values[i])}])),average_score:Number(average.toFixed(2)),passed,teacher_note:iqroExamNote||null,attempt_number:previous+1,recorded_by_user_id:uid}).select('*').single();
+      if(e)throw e;
+      setPraQuranExams(old=>[data,...old]);setNotice(passed?'Hasil ujian tersimpan. Santri LULUS Pra Quran → Qiroatul Quran.':'Hasil ujian tersimpan. Santri TIDAK LULUS. Periksa komponen yang belum mencapai batas minimum atau rata-rata.');
+      setPraQuranExamScores({fluency:'',tajwid:'',hamzah:''});setIqroExamNote('');
+    }catch(e){setError('Nilai ujian Pra Quran → Qiroatul Quran gagal disimpan: '+(e?.message||String(e)));}
+    finally{setBusy(false);}
+  }
+
   function printIqroExamCertificate(exam){
     if(!exam?.passed){setError('Sertifikat hanya tersedia untuk santri yang lulus.');return;}
     const student=students.find(x=>x.id===exam.student_id),cl=classes.find(x=>x.id===exam.class_id),scores=exam.component_scores||{};
@@ -1810,10 +1834,24 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <div style={{fontSize:12,color:'#607267',marginTop:4}}>Pilihan hanya menampilkan santri level {levelExamSelected.label.split(' → ')[0]}. Santri dari level lain tidak dapat dipilih.</div>
           {levelExamType!=='iqro_to_pra_quran'&&<label style={{display:'block',marginTop:10}}><span style={labelStyle}>Pilih santri</span><MQSelect style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{levelExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(cl=>cl.id===x.class_id)?.name||x.level||'-'}</option>)}</MQSelect></label>}
         </div>
-        {levelExamType!=='iqro_to_pra_quran'&&<div style={{padding:12,border:'1px solid #eadbb9',background:'#fff9ec',borderRadius:10,fontSize:13,color:'#745b2d'}}>
-          <b>Komponen penilaian sedang menunggu penetapan.</b>
-          <div style={{marginTop:4}}>Santri sudah difilter berdasarkan level. Formulir nilai dan penyimpanan hasil akan diaktifkan setelah rubrik khusus untuk jenis ujian ini ditetapkan.</div>
+        {levelExamType==='pra_quran_to_qiroatul_quran'&&<div style={panel}>
+          <h3 style={{marginTop:0}}>Ujian Pra Quran → Qiroatul Quran</h3>
+          <p style={{fontSize:13,color:'#718075'}}>Isi tiga komponen penilaian. Hasil ujian tersimpan terpisah dari ujian Iqro’ dan nilai harian.</p>
+          <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> Kelancaran minimal 80, Hukum Tajwid minimal 78, Hamzah Washal & Iltiqous Sakinain minimal 70, serta rata-rata akhir minimal 76. Seluruh ketentuan wajib terpenuhi.</div>
+          <form onSubmit={savePraQuranLevelExam}>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+              <label><span style={labelStyle}>Tanggal ujian *</span><input required type="date" style={fieldStyle} value={iqroExamDate} onChange={e=>setIqroExamDate(e.target.value)}/></label>
+            </div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:10,marginTop:12}}>
+              {praQuranExamComponents.map(c=><label key={c.key} style={{...panel,padding:12}}><span style={labelStyle}>{c.label}</span><input type="number" min="0" max="100" step="1" required style={fieldStyle} value={praQuranExamScores[c.key]} onChange={e=>setPraQuranExamScores(old=>({...old,[c.key]:e.target.value}))}/><div style={{fontSize:12,color:'#718075',marginTop:5}}>Minimal {c.minimum} · Predikat: {praQuranExamScores[c.key]===''?'-':iqroGradeFor(praQuranExamScores[c.key])}</div></label>)}
+            </div>
+            <label style={{display:'block',marginTop:10}}><span style={labelStyle}>Catatan / rekomendasi pembinaan</span><textarea style={{...fieldStyle,minHeight:75}} value={iqroExamNote} onChange={e=>setIqroExamNote(e.target.value)} placeholder="Catatan penguji"/></label>
+            <div style={{marginTop:12,padding:12,background:'#edf4ee',borderRadius:10,fontSize:13}}><b>Rata-rata sementara: </b>{praQuranExamComponents.every(c=>praQuranExamScores[c.key]!=='')?(praQuranExamComponents.reduce((n,c)=>n+Number(praQuranExamScores[c.key]),0)/3).toFixed(2):'Lengkapi seluruh nilai'} · <b>Status: </b>{praQuranExamComponents.every(c=>praQuranExamScores[c.key]!=='')?(praQuranExamComponents.every(c=>Number(praQuranExamScores[c.key])>=c.minimum)&&(praQuranExamComponents.reduce((n,c)=>n+Number(praQuranExamScores[c.key]),0)/3>=76)?'LULUS':'TIDAK LULUS'):'-'}</div>
+            <button style={{...btn,marginTop:12}} disabled={busy||!levelExamEligibleStudents.length}>{busy?'Menyimpan...':'Simpan Hasil Ujian'}</button>
+          </form>
+          <div style={{marginTop:18}}><h4>Riwayat Ujian Pra Quran → Qiroatul Quran</h4>{praQuranExams.length?praQuranExams.map(x=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e5ece6'}}><div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{students.find(s=>s.id===x.student_id)?.full_name||'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>Ujian ke-{x.attempt_number} · {new Date(x.exam_date+'T00:00:00').toLocaleDateString('id-ID')}</div></div><div style={{textAlign:'right'}}><b>{Number(x.average_score||0).toFixed(2)}</b><div style={{fontSize:12,fontWeight:800,color:x.passed?'#247447':'#a4473f'}}>{x.passed?'LULUS':'TIDAK LULUS'}</div></div></div><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:6,marginTop:8,fontSize:12}}>{praQuranExamComponents.map(c=>{const v=x.component_scores?.[c.key]||{};return <div key={c.key} style={{padding:8,background:'#f5f8f5',borderRadius:8}}>{c.label}<br/><b>{v.score??'-'} · minimal {c.minimum}</b></div>;})}</div>{x.teacher_note&&<p style={{fontSize:12,color:'#718075'}}>Catatan: {x.teacher_note}</p>}</div>):<p style={{fontSize:13,color:'#718075'}}>Belum ada hasil ujian tersimpan.</p>}</div>
         </div>}
+        {levelExamType==='qiroatul_quran_to_pra_tahfizh'&&<div style={{padding:12,border:'1px solid #eadbb9',background:'#fff9ec',borderRadius:10,fontSize:13,color:'#745b2d'}}><b>Rubrik ujian Qiroatul Quran → Pra Tahfizh belum ditetapkan.</b></div>}
       </div>
       {levelExamType==='iqro_to_pra_quran'&&<div style={panel}>
         <h3 style={{marginTop:0}}>Ujian Iqro’ Jilid 6 → Pra Quran</h3>
