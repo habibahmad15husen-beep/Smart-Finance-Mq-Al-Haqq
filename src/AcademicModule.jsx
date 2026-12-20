@@ -706,7 +706,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(e)setError('Nilai ujian gagal disimpan: '+e.message);else{setIqroExams(old=>[data,...old]);setNotice(passed?'Ujian tersimpan. Santri LULUS dan sertifikat PDF sudah dapat dicetak.':'Ujian tersimpan. Santri BELUM LULUS karena rata-rata akhir belum mencapai 76.');setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');}
     setBusy(false);
   }
-  const praQuranExamComponents=[{key:'fluency',label:'Kelancaran',minimum:80},{key:'tajwid',label:'Hukum Tajwid',minimum:78},{key:'hamzah',label:'Hamzah Washal & Iltiqous Sakinain',minimum:70}];
+  const praQuranExamComponents=[{key:'fluency',label:'Kelancaran dan Ketepatan 1/2 Harokat',minimum:80},{key:'tajwid',label:'Konsistensi Tajwid & Mad 4/6 Harokat',minimum:78},{key:'hamzah',label:'Hamzah Washol & Iltiqoussakinain',minimum:70}];
   async function savePraQuranLevelExam(event){
     event.preventDefault();if(busy)return;
     if(!iqroExamStudentId){setError('Pilih santri Pra Quran yang mengikuti ujian.');return;}
@@ -1837,14 +1837,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         {levelExamType==='pra_quran_to_qiroatul_quran'&&<div style={panel}>
           <h3 style={{marginTop:0}}>Ujian Pra Quran → Qiroatul Quran</h3>
           <p style={{fontSize:13,color:'#718075'}}>Isi tiga komponen penilaian. Hasil ujian tersimpan terpisah dari ujian Iqro’ dan nilai harian.</p>
-          <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> Kelancaran minimal 80, Hukum Tajwid minimal 78, Hamzah Washal & Iltiqous Sakinain minimal 70, serta rata-rata akhir minimal 76. Seluruh ketentuan wajib terpenuhi.</div>
+          <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> Kelancaran dan Ketepatan 1/2 Harokat minimal 80, Konsistensi Tajwid & Mad 4/6 Harokat minimal 78, Hamzah Washol & Iltiqoussakinain minimal 70, serta rata-rata akhir minimal 76. Seluruh ketentuan wajib terpenuhi.</div>
           <div style={{padding:12,background:'#f0f6f1',border:'1px solid #dce8df',borderRadius:10,fontSize:12,lineHeight:1.6,marginBottom:12}}>
             <b style={{fontSize:13,color:'#28583d'}}>Pedoman sistem penilaian dan predikat</b>
             <div style={{marginTop:5}}>Guru memberikan nilai <b>0–100 pada setiap komponen</b> sesuai kemampuan santri saat ujian. Nilai akhir dihitung dari jumlah ketiga nilai dibagi 3 (rata-rata sederhana, tanpa bobot).</div>
             <div style={{marginTop:9}}><b>Aspek yang dinilai:</b></div>
-            <div style={{marginTop:4}}><b>1. Kelancaran:</b> kelancaran membaca, kesinambungan bacaan, ketepatan tanpa banyak terhenti atau mengulang.</div>
-            <div><b>2. Hukum Tajwid:</b> ketepatan penerapan hukum tajwid saat membaca, termasuk konsistensi makhraj dan sifat huruf yang berkaitan dengan penerapan bacaan.</div>
-            <div><b>3. Hamzah Washal & Iltiqous Sakinain:</b> ketepatan mengenali dan menerapkan kaidah hamzah washal serta cara membaca pertemuan dua huruf sukun.</div>
+            <div style={{marginTop:4}}><b>1. Kelancaran dan Ketepatan 1/2 Harokat:</b> kelancaran membaca serta ketepatan panjang-pendek bacaan pada 1 dan 2 harokat, tanpa banyak terhenti atau mengulang.</div>
+            <div><b>2. Konsistensi Tajwid & Mad 4/6 Harokat:</b> konsistensi menerapkan hukum tajwid serta ketepatan dan kestabilan bacaan mad 4 dan 6 harokat.</div>
+            <div><b>3. Hamzah Washol & Iltiqoussakinain:</b> ketepatan mengenali dan menerapkan kaidah hamzah washol serta cara membaca pertemuan dua huruf sukun.</div>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:6,marginTop:10}}>
               <div><b>A · 90–100</b><br/>Sangat baik; sangat lancar, tepat, dan mandiri.</div>
               <div><b>B · 80–89</b><br/>Baik; sebagian besar tepat, hanya ada kekeliruan kecil.</div>
