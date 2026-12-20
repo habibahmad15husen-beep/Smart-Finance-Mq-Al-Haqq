@@ -1579,12 +1579,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}><h3 style={{marginTop:0}}>Mode Pertemuan</h3><label><span style={labelStyle}>Pelaksanaan</span><select style={fieldStyle} value={dailyTeachingMode} onChange={e=>setDailyTeachingMode(e.target.value)}><option value='offline'>Offline / Tatap Muka</option><option value='online'>Online</option></select></label>{dailyTeachingMode==='online'&&<label style={{display:'block',marginTop:9}}><span style={labelStyle}>Link Google Meet / Zoom</span><input type='url' style={fieldStyle} value={dailyMeetingUrl} onChange={e=>setDailyMeetingUrl(e.target.value)} placeholder='https://meet.google.com/...'/></label>}</div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <h3 style={{marginTop:0}}>01 · Absensi seluruh santri</h3>
+          <h3 style={{marginTop:0}}>👥 Absensi seluruh santri</h3>
           <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginBottom:10}}><span style={{fontSize:13,color:'#718075'}}>Tandai semua hadir, lalu ubah status santri tertentu bila diperlukan.</span><button type="button" style={softBtn} onClick={()=>setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,'present'])))}>✓ Tandai Semua Hadir</button></div>
           <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{background:'#f0f5f1'}}>{['No','Nama Santri','Kehadiran'].map(x=><th key={x} style={{textAlign:'left',padding:10,borderBottom:'1px solid #dbe5dc'}}>{x}</th>)}</tr></thead><tbody>{dailyStudents.map((s,i)=><tr key={s.id}><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{i+1}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8',fontWeight:700}}>{s.full_name}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}><select style={{...fieldStyle,minWidth:135,padding:8}} value={dailyAttendance[s.id]||'present'} onChange={e=>setDailyAttendance(old=>({...old,[s.id]:e.target.value}))}><option value="present">Hadir</option><option value="excused">Izin</option><option value="sick">Sakit</option><option value="absent">Alpa</option></select></td></tr>)}</tbody></table></div>
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <h3 style={{marginTop:0}}>02 · Evaluasi bacaan dan koreksian</h3>
+          <h3 style={{marginTop:0}}>📖 Evaluasi bacaan dan koreksian</h3>
           <p style={{fontSize:13,color:'#718075'}}>Catatan hanya untuk santri hadir. Riwayat bacaan terakhir ditampilkan sebagai acuan.</p>
           {isDailyQuranShared ? <div style={{padding:12,marginBottom:12,border:'1px solid #cddfcf',borderRadius:10,background:'#f3f8f3'}}><div style={{...labelStyle,marginBottom:9}}>Posisi bacaan bersama untuk seluruh kelas</div><div style={{display:'grid',gridTemplateColumns:'minmax(0,0.8fr) minmax(0,1.6fr) minmax(0,1fr)',gap:8,alignItems:'end'}}><label><span style={labelStyle}>Juz</span><input type="number" min="1" max="30" inputMode="numeric" style={fieldStyle} value={dailySharedPosition.juz} placeholder="1" onChange={e=>setDailySharedPosition(old=>({...old,juz:e.target.value}))}/></label><label><span style={labelStyle}>Surah</span><input style={fieldStyle} value={dailySharedPosition.surah} placeholder="Al-Baqarah" onChange={e=>setDailySharedPosition(old=>({...old,surah:e.target.value}))}/></label><label><span style={labelStyle}>Halaman</span><input type="number" min="1" inputMode="numeric" style={fieldStyle} value={dailySharedPosition.page} placeholder="2" onChange={e=>setDailySharedPosition(old=>({...old,page:e.target.value}))}/></label></div><div style={{fontSize:12,color:'#607565',marginTop:8}}>Isi Juz, Surah, dan Halaman pada kolom masing-masing. Posisi ini disimpan sama untuk semua santri yang hadir.</div></div> : null}
           {dailyStudents.filter(s=>dailyAttendance[s.id]==='present').map((s,i)=>{const v=dailyReadings[s.id]||{};const hist=dailyHistory.find(h=>h.student_id===s.id);return <div key={s.id} style={{padding:'13px 0',borderBottom:'1px solid #e2e9e3'}}>
@@ -1604,7 +1604,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           </div>})}
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <h3 style={{marginTop:0}}>03 · Materi pembelajaran tambahan</h3>
+          <h3 style={{marginTop:0}}>📚 Materi pembelajaran tambahan</h3>
           <p style={{fontSize:13,color:'#718075'}}>Centang materi yang benar-benar sudah diajarkan kepada kelas. Yang belum dicentang akan muncul kembali pada pertemuan berikutnya.</p>
           {dailyVisibleMaterials.length?dailyVisibleMaterials.map(x=>{const detail=dailyMaterialDetails[x.id]||{};const selected=dailyTaught.includes(x.id);const mode=x.record_mode||'class_progress';return <div key={x.id} style={{padding:'12px 2px',borderBottom:'1px solid #e5ece6',fontSize:13}}>
             <label style={{display:'flex',alignItems:'flex-start',gap:10}}>
@@ -1658,11 +1658,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           </div>
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <h3 style={{marginTop:0}}>01 · Absensi seluruh santri</h3>
+          <h3 style={{marginTop:0}}>👥 Absensi seluruh santri</h3>
           {historyAttendance.length?<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{background:'#f0f5f1'}}>{['No','Nama Santri','Status','Catatan'].map(x=><th key={x} style={{textAlign:'left',padding:10,borderBottom:'1px solid #dbe5dc'}}>{x}</th>)}</tr></thead><tbody>{historyAttendance.map((x,i)=><tr key={x.id}><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{i+1}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8',fontWeight:700}}>{x.student?.full_name||'Santri'}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{({present:'Hadir',excused:'Izin',sick:'Sakit',absent:'Alpa'})[x.status]||x.status}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{x.note||'-'}</td></tr>)}</tbody></table></div>:<p style={{color:'#718075'}}>Belum ada data absensi pada pertemuan ini.</p>}
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <h3 style={{marginTop:0}}>02 · Catatan evaluasi bacaan setiap santri</h3>
+          <h3 style={{marginTop:0}}>📖 Catatan evaluasi bacaan setiap santri</h3>
           {historyReadings.length?historyReadings.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e4ebe5'}}>
             <b>{i+1}. {x.student?.full_name||'Santri'} · {x.subject}</b>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginTop:8,fontSize:13}}>
@@ -1672,10 +1672,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           </div>):<p style={{color:'#718075'}}>Belum ada evaluasi bacaan yang tersimpan.</p>}
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <h3 style={{marginTop:0}}>03 · Materi pembelajaran tambahan</h3>
+          <h3 style={{marginTop:0}}>📚 Materi pembelajaran tambahan</h3>
           {historyMaterials.length?historyMaterials.map((x,i)=><div key={x.id} style={{padding:'10px 0',borderBottom:'1px solid #e5ece6'}}><b>{i+1}. {x.curriculum?.subject||'Materi'}</b><div>{x.curriculum?.item_title||'Materi tidak ditemukan'}</div>{x.curriculum?.description&&<small style={{color:'#718075'}}>{x.curriculum.description}</small>}<div style={{fontSize:11,color:'#28734c',marginTop:4}}>✓ Sudah diajarkan</div></div>):<p style={{color:'#718075'}}>Belum ada materi tambahan yang ditandai selesai pada pertemuan ini.</p>}
         </div>
-        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}><h3 style={{marginTop:0}}>04 · Catatan umum pengajar</h3><p style={{whiteSpace:'pre-wrap',fontSize:13}}>{historyMeeting.teacher_note||'Tidak ada catatan umum untuk pertemuan ini.'}</p></div>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}><h3 style={{marginTop:0}}>📝 Catatan umum pengajar</h3><p style={{whiteSpace:'pre-wrap',fontSize:13}}>{historyMeeting.teacher_note||'Tidak ada catatan umum untuk pertemuan ini.'}</p></div>
       </>}
     </div>}
 
