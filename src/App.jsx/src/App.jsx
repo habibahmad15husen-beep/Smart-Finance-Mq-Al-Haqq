@@ -6,7 +6,7 @@ const mqkuLogoData = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0
 import {
   Wallet, Lock, Mail, LogOut, Building2,
   PlusCircle, ArrowDownCircle, ArrowUpCircle,
-  RefreshCw, Receipt, X, Save, LayoutDashboard, ArrowLeftRight, BarChart3, FileText, GraduationCap
+  RefreshCw, Receipt, X, Save, LayoutDashboard, ArrowLeftRight, BarChart3, FileText
 } from 'lucide-react';
 
 const formatRupiahInput = value => String(value ?? '').replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -1681,7 +1681,6 @@ export default function App() {
               <button className={activePage === 'analysis' ? 'active' : ''} onClick={() => setActivePage('analysis')}><BarChart3 size={19} strokeWidth={2.2} /><span>Analisis</span></button>
               <button className={activePage === 'reports' ? 'active' : ''} onClick={() => setActivePage('reports')}><FileText size={19} strokeWidth={2.2} /><span>Laporan</span></button>
               <button className={activePage === 'mukafaah' ? 'active' : ''} onClick={() => { setActivePage('mukafaah'); loadMukafaah(); }}><GraduationCap size={19} strokeWidth={2.2} /><span>Mukafaah</span></button>
-              {institution?.id === '3f70fd18-b970-4812-8e3a-6a0962504522' && <button type="button" onClick={() => { window.location.href = '/akademik'; }}><GraduationCap size={19} strokeWidth={2.2} /><span>Akademik MQKU</span></button>}
             </nav>
 
             
