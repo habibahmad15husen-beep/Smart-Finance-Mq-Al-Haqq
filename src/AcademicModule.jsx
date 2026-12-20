@@ -1838,6 +1838,22 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <h3 style={{marginTop:0}}>Ujian Pra Quran → Qiroatul Quran</h3>
           <p style={{fontSize:13,color:'#718075'}}>Isi tiga komponen penilaian. Hasil ujian tersimpan terpisah dari ujian Iqro’ dan nilai harian.</p>
           <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> Kelancaran minimal 80, Hukum Tajwid minimal 78, Hamzah Washal & Iltiqous Sakinain minimal 70, serta rata-rata akhir minimal 76. Seluruh ketentuan wajib terpenuhi.</div>
+          <div style={{padding:12,background:'#f0f6f1',border:'1px solid #dce8df',borderRadius:10,fontSize:12,lineHeight:1.6,marginBottom:12}}>
+            <b style={{fontSize:13,color:'#28583d'}}>Pedoman sistem penilaian dan predikat</b>
+            <div style={{marginTop:5}}>Guru memberikan nilai <b>0–100 pada setiap komponen</b> sesuai kemampuan santri saat ujian. Nilai akhir dihitung dari jumlah ketiga nilai dibagi 3 (rata-rata sederhana, tanpa bobot).</div>
+            <div style={{marginTop:9}}><b>Aspek yang dinilai:</b></div>
+            <div style={{marginTop:4}}><b>1. Kelancaran:</b> kelancaran membaca, kesinambungan bacaan, ketepatan tanpa banyak terhenti atau mengulang.</div>
+            <div><b>2. Hukum Tajwid:</b> ketepatan penerapan hukum tajwid saat membaca, termasuk konsistensi makhraj dan sifat huruf yang berkaitan dengan penerapan bacaan.</div>
+            <div><b>3. Hamzah Washal & Iltiqous Sakinain:</b> ketepatan mengenali dan menerapkan kaidah hamzah washal serta cara membaca pertemuan dua huruf sukun.</div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:6,marginTop:10}}>
+              <div><b>A · 90–100</b><br/>Sangat baik; sangat lancar, tepat, dan mandiri.</div>
+              <div><b>B · 80–89</b><br/>Baik; sebagian besar tepat, hanya ada kekeliruan kecil.</div>
+              <div><b>C · 76–79</b><br/>Cukup; masih ada kesalahan dan perlu arahan.</div>
+              <div><b>C- · 70–75</b><br/>Belum stabil; perlu bimbingan dan pengulangan.</div>
+              <div><b>D · 0–69</b><br/>Belum menguasai; perlu pembelajaran ulang.</div>
+            </div>
+            <div style={{marginTop:8,color:'#607267'}}>Predikat setiap komponen mengikuti rentang di atas. Kelulusan tetap mengikuti batas minimum masing-masing komponen dan rata-rata akhir; predikat saja tidak otomatis menentukan kelulusan.</div>
+          </div>
           <form onSubmit={savePraQuranLevelExam}>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
               <label><span style={labelStyle}>Tanggal ujian *</span><input required type="date" style={fieldStyle} value={iqroExamDate} onChange={e=>setIqroExamDate(e.target.value)}/></label>
