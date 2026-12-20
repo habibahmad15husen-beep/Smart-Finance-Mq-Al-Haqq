@@ -694,12 +694,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(!iqroExamStudentId){setError('Pilih santri Iqro’ yang mengikuti ujian.');return;}
     const values=iqroExamComponents.map(c=>Number(iqroExamScores[c.key]));
     if(values.some((v,i)=>iqroExamScores[iqroExamComponents[i].key]===''||!Number.isFinite(v)||v<0||v>100)){setError('Isi seluruh komponen ujian dengan nilai 0–100.');return;}
-    const average=values.reduce((a,b)=>a+b,0)/4,passed=average>=78&&values.every(v=>v>=70);
+    const average=values.reduce((a,b)=>a+b,0)/4,passed=average>=78;
     const previous=iqroExams.filter(x=>x.student_id===iqroExamStudentId).reduce((m,x)=>Math.max(m,Number(x.attempt_number||0)),0);
     setBusy(true);setError('');setNotice('');
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
     const {data,error:e}=await supabase.from('academic_iqro_level_exams').insert({institution_id:institutionId,student_id:iqroExamStudentId,class_id:iqroExamStudent?.class_id||null,exam_date:iqroExamDate,component_scores:Object.fromEntries(iqroExamComponents.map((c,i)=>[c.key,{label:c.label,score:values[i],grade:iqroGradeFor(values[i])}])),average_score:Number(average.toFixed(2)),passed,teacher_note:iqroExamNote||null,attempt_number:previous+1,recorded_by_user_id:uid}).select('*').single();
-    if(e)setError('Nilai ujian gagal disimpan: '+e.message);else{setIqroExams(old=>[data,...old]);setNotice(passed?'Ujian tersimpan. Santri LULUS dan sertifikat PDF sudah dapat dicetak.':'Ujian tersimpan. Santri BELUM LULUS; komponen yang belum memenuhi standar perlu dibina dan diuji ulang.');setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');}
+    if(e)setError('Nilai ujian gagal disimpan: '+e.message);else{setIqroExams(old=>[data,...old]);setNotice(passed?'Ujian tersimpan. Santri LULUS dan sertifikat PDF sudah dapat dicetak.':'Ujian tersimpan. Santri BELUM LULUS karena rata-rata akhir belum mencapai 78.');setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');}
     setBusy(false);
   }
   function printIqroExamCertificate(exam){
@@ -1818,7 +1818,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {levelExamType==='iqro_to_pra_quran'&&<div style={panel}>
         <h3 style={{marginTop:0}}>Ujian Iqro’ Jilid 6 → Pra Quran</h3>
         <p style={{fontSize:13,color:'#718075'}}>Ujian ini terpisah dari nilai harian dan tidak masuk ke rapor. Sertifikat PDF hanya tersedia jika santri lulus.</p>
-        <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> rata-rata minimal 78 dan setiap komponen minimal 70. Predikat: A (90–100), B (80–89), C (76–79), C- (70–75), D (di bawah 70).</div>
+        <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> rata-rata akhir minimal 78. Tidak ada batas minimal untuk masing-masing komponen. Predikat: A (90–100), B (80–89), C (76–79), C- (70–75), D (di bawah 70).</div>
         <form onSubmit={saveIqroLevelExam}>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
             <label><span style={labelStyle}>Santri Iqro’ *</span><MQSelect required style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{levelExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(c=>c.id===x.class_id)?.name||x.level||'Iqro'}</option>)}</MQSelect></label>
@@ -1829,7 +1829,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             {iqroExamComponents.map(c=><label key={c.key} style={{...panel,padding:12}}><span style={labelStyle}>{c.label}</span><input type="number" min="0" max="100" step="1" required style={fieldStyle} value={iqroExamScores[c.key]} onChange={e=>setIqroExamScores(old=>({...old,[c.key]:e.target.value}))}/><div style={{fontSize:12,color:'#718075',marginTop:5}}>Predikat: {iqroExamScores[c.key]===''?'-':iqroGradeFor(iqroExamScores[c.key])}</div></label>)}
           </div>
           <label style={{display:'block',marginTop:10}}><span style={labelStyle}>Catatan / rekomendasi pembinaan</span><textarea style={{...fieldStyle,minHeight:75}} value={iqroExamNote} onChange={e=>setIqroExamNote(e.target.value)} placeholder="Catatan penguji"/></label>
-          <div style={{marginTop:12,padding:12,background:'#edf4ee',borderRadius:10,fontSize:13}}><b>Nilai rata-rata sementara: </b>{iqroExamComponents.every(c=>iqroExamScores[c.key]!=='')?(iqroExamComponents.reduce((n,c)=>n+Number(iqroExamScores[c.key]),0)/4).toFixed(2):'Lengkapi seluruh nilai'} · <b>Status: </b>{iqroExamComponents.every(c=>iqroExamScores[c.key]!=='')?((iqroExamComponents.reduce((n,c)=>n+Number(iqroExamScores[c.key]),0)/4>=78&&iqroExamComponents.every(c=>Number(iqroExamScores[c.key])>=70))?'LULUS':'TIDAK LULUS'):'-'}</div>
+          <div style={{marginTop:12,padding:12,background:'#edf4ee',borderRadius:10,fontSize:13}}><b>Nilai rata-rata sementara: </b>{iqroExamComponents.every(c=>iqroExamScores[c.key]!=='')?(iqroExamComponents.reduce((n,c)=>n+Number(iqroExamScores[c.key]),0)/4).toFixed(2):'Lengkapi seluruh nilai'} · <b>Status: </b>{iqroExamComponents.every(c=>iqroExamScores[c.key]!=='')?((iqroExamComponents.reduce((n,c)=>n+Number(iqroExamScores[c.key]),0)/4>=78)?'LULUS':'TIDAK LULUS'):'-'}</div>
           <button style={{...btn,marginTop:12}} disabled={busy||!iqroExamEligibleStudents.length}>{busy?'Menyimpan...':'Simpan Hasil Ujian'}</button>
         </form>
       </div>}
