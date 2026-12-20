@@ -1680,7 +1680,7 @@ export default function App() {
               <button className={activePage === 'transactions' ? 'active' : ''} onClick={() => setActivePage('transactions')}><ArrowLeftRight size={19} strokeWidth={2.2} /><span>Transaksi</span></button>
               <button className={activePage === 'analysis' ? 'active' : ''} onClick={() => setActivePage('analysis')}><BarChart3 size={19} strokeWidth={2.2} /><span>Analisis</span></button>
               <button className={activePage === 'reports' ? 'active' : ''} onClick={() => setActivePage('reports')}><FileText size={19} strokeWidth={2.2} /><span>Laporan</span></button>
-              <button className={activePage === 'mukafaah' ? 'active' : ''} onClick={() => { setActivePage('mukafaah'); loadMukafaah(); }}><GraduationCap size={19} strokeWidth={2.2} /><span>Mukafaah</span></button>
+              <button className={activePage === 'mukafaah' ? 'active' : ''} onClick={() => { setActivePage('mukafaah'); loadMukafaah(); }}><Wallet size={19} strokeWidth={2.2} /><span>Mukafaah</span></button>
             </nav>
 
             
