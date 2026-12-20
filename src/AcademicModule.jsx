@@ -37,7 +37,7 @@ function MQSelect({children,value,onChange,style,disabled=false,required=false,'
   const choose=option=>{if(option.disabled)return;onChange?.({target:{value:option.value}});setOpen(false);};
   return <div ref={rootRef} style={{position:'relative',width:style?.width||'100%',minWidth:0}}>
     <button type="button" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(v=>!v)}
-      style={{...style,width:style?.width||'100%',minHeight:48,display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,textAlign:'left',fontFamily:'inherit',fontWeight:600,color:'#203b2b',background:'#fff',border:'1.5px solid #aebfb2',borderRadius:10,padding:'11px 13px',cursor:disabled?'not-allowed':'pointer',opacity:disabled?.65:1,boxShadow:open?'0 0 0 3px rgba(40,123,80,.14)':'none'}}>
+      style={{...style,width:style?.width||'100%',minHeight:48,display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,textAlign:'left',fontFamily:'inherit',fontWeight:600,color:'#203b2b',background:'#fff',border:'1.5px solid #aebfb2',borderRadius:10,padding:'11px 13px',cursor:disabled?'not-allowed':'pointer',opacity:disabled ? .65 : 1,boxShadow:open?'0 0 0 3px rgba(40,123,80,.14)':'none'}}>
       <span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{selected?.label??(options[0]?.label??'Pilih...')}</span>
       <span aria-hidden="true" style={{fontSize:12,color:'#35684b',flexShrink:0}}>{open?'▲':'▼'}</span>
     </button>
