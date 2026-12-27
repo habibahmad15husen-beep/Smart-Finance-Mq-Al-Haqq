@@ -198,6 +198,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [statusDate,setStatusDate]=useState(new Date().toISOString().slice(0,10));
   const [showClassOptions,setShowClassOptions]=useState(false);
   const [moveForm,setMoveForm]=useState({to_class_id:'',effective_date:new Date().toISOString().slice(0,10),reason:'',movement_type:'class_transfer',exam_date:'',examiner_note:''});
+  const [promotionTargets,setPromotionTargets]=useState({});
   async function openStudentProfile(student){
     setProfileStudent(student);setProfileLoading(true);setProfileData({evaluations:[],attendance:[],readings:[]});setError('');
     const [ev,att,reads,moves,statuses]=await Promise.all([
@@ -580,6 +581,21 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const {error:e}=await supabase.rpc('move_academic_student_class',{p_institution_id:institutionId,p_student_id:profileStudent.id,p_to_class_id:moveForm.to_class_id,p_effective_date:moveForm.effective_date,p_movement_type:moveForm.movement_type,p_reason:moveForm.reason.trim()||null,p_exam_date:moveForm.movement_type==='level_promotion'?moveForm.exam_date:null,p_exam_result:moveForm.movement_type==='level_promotion'?'LULUS':null,p_examiner_note:moveForm.movement_type==='level_promotion'?(moveForm.examiner_note.trim()||null):null});
     if(e)setError('Perpindahan santri gagal disimpan: '+e.message);
     else{setNotice(moveForm.movement_type==='level_promotion'?'Kenaikan jenjang berhasil disahkan. Santri masuk ke kelas baru dan riwayat ujian tersimpan.':'Perpindahan kelas santri berhasil dicatat.');setShowMoveForm(false);await loadAll();await openStudentProfile({...profileStudent,class_id:target.id,level:target.level});}
+    setBusy(false);
+  }
+
+  async function approveLevelPromotion(item){
+    const targetId=promotionTargets[item.student.id]||'';
+    const target=classes.find(x=>x.id===targetId);
+    if(!target){setError('Pilih kelas tujuan untuk '+item.student.full_name+'.');return;}
+    const from=String(item.student.level||classes.find(x=>x.id===item.student.class_id)?.level||'').toLowerCase().replace(/[^a-z]/g,'');
+    const to=String(target.level||'').toLowerCase().replace(/[^a-z]/g,'');
+    const next={iqro:['praquran','praalquran'],iqra:['praquran','praalquran'],praquran:['qiroatulquran','qiraatulquran'],praalquran:['qiroatulquran','qiraatulquran'],qiroatulquran:['pratahfizh'],qiraatulquran:['pratahfizh'],pratahfizh:['tahfizh']};
+    if(!(next[from]||[]).includes(to)){setError('Kelas tujuan harus tepat satu jenjang di atas jenjang saat ini.');return;}
+    setBusy(true);setError('');setNotice('');
+    const {error:e}=await supabase.rpc('move_academic_student_class',{p_institution_id:institutionId,p_student_id:item.student.id,p_to_class_id:target.id,p_effective_date:new Date().toISOString().slice(0,10),p_movement_type:'level_promotion',p_reason:'Disahkan melalui menu Kenaikan Level',p_exam_date:item.exam.exam_date,p_exam_result:'LULUS',p_examiner_note:item.exam.teacher_note||null});
+    if(e)setError('Pengesahan kenaikan gagal: '+e.message);
+    else{setNotice('Kenaikan jenjang '+item.student.full_name+' berhasil disahkan.');setPromotionTargets(old=>({...old,[item.student.id]:''}));await loadAll();}
     setBusy(false);
   }
 
@@ -1196,7 +1212,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineAnyLevel)setTab('dashboard');},[isTeacher,tab,canExamineAnyLevel]);
   const tabs = isTeacher
     ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
-    : [['dashboard','Dashboard'],['students','Data Santri'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Level'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['examiners','Manajemen Penguji'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
+    : [['dashboard','Dashboard'],['students','Data Santri'],['promotions','Kenaikan Level'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Level'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['examiners','Manajemen Penguji'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     {teacherStatusDialog&&<div onClick={e=>e.stopPropagation()} style={{position:'fixed',inset:0,zIndex:2147483000,background:'rgba(20,48,34,.42)',display:'flex',alignItems:'center',justifyContent:'center',padding:18,pointerEvents:'auto',isolation:'isolate'}}><div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" style={{...panel,position:'relative',zIndex:1,pointerEvents:'auto',width:'100%',maxWidth:430,borderRadius:18,boxShadow:'0 16px 48px rgba(20,48,34,.22)',padding:20}}>
@@ -1841,6 +1857,34 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       </div>}
     </div>}
     
+    {tab==='promotions' && !isTeacher && (()=> {
+      const examRows=[
+        ...(iqroExams||[]).filter(x=>x.passed).map(exam=>({exam,type:'Iqro’ → Pra Quran',next:'Pra Qur’an'})),
+        ...(praQuranExams||[]).filter(x=>x.passed).map(exam=>({exam,type:'Pra Quran → Qiroatul Quran',next:'Qiroatul Qur’an'})),
+        ...(qiroatulPraTahfizhExams||[]).filter(x=>x.passed).map(exam=>({exam,type:'Qiroatul Quran → Pra Tahfizh',next:'Pra Tahfizh'}))
+      ].map(row=>({...row,student:students.find(s=>s.id===row.exam.student_id)}))
+       .filter(row=>row.student&&row.student.active!==false&&row.student.class_id)
+       .filter(row=>!students.some(s=>s.id===row.student.id&&String(s.level||classes.find(k=>k.id===s.class_id)?.level||'').toLowerCase().replace(/[^a-z]/g,'')===String(row.next).toLowerCase().replace(/[^a-z]/g,'')))
+       .sort((a,b)=>String(b.exam.exam_date).localeCompare(String(a.exam.exam_date)));
+      const latest=[];const seen=new Set();for(const row of examRows){if(!seen.has(row.student.id)){seen.add(row.student.id);latest.push(row);}}
+      const nextLevel={iqro:['praquran','praalquran'],iqra:['praquran','praalquran'],praquran:['qiroatulquran','qiraatulquran'],praalquran:['qiroatulquran','qiraatulquran'],qiroatulquran:['pratahfizh'],qiraatulquran:['pratahfizh'],pratahfizh:['tahfizh']};
+      const rows=latest.filter(row=>{const from=String(row.student.level||classes.find(k=>k.id===row.student.class_id)?.level||'').toLowerCase().replace(/[^a-z]/g,'');const dest=String(row.next).toLowerCase().replace(/[^a-z]/g,'');return (nextLevel[from]||[]).includes(dest);});
+      return <div style={panel}>
+        <h3 style={{marginTop:0}}>Pengesahan Kenaikan Level Santri</h3>
+        <p style={{fontSize:13,color:'#68796d'}}>Daftar ini hanya menampilkan santri aktif dengan hasil ujian LULUS yang tercatat. Admin memilih kelas tujuan dan mengesahkan kenaikan.</p>
+        <div style={{display:'grid',gap:10}}>
+          {rows.map(row=>{const current=String(row.student.level||classes.find(k=>k.id===row.student.class_id)?.level||'');const options=classes.filter(k=>k.active!==false&&k.gender===row.student.gender&&String(k.level||'').toLowerCase().replace(/[^a-z]/g,'')===String(row.next).toLowerCase().replace(/[^a-z]/g,''));return <div key={row.exam.id} style={{...panel,background:'#fbfdfb',borderColor:'#d8e6dc'}}>
+            <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b style={{fontSize:15}}>{row.student.full_name}</b><div style={{fontSize:12,color:'#68796d',marginTop:3}}>No. {row.student.student_number||row.student.student_code||'-'} · {row.type}</div></div><span style={{fontSize:11,fontWeight:800,color:'#176b45',background:'#e7f4ec',padding:'5px 9px',borderRadius:20,alignSelf:'start'}}>LULUS</span></div>
+            <div style={{fontSize:12,color:'#52675a',marginTop:8}}>Jenjang sekarang: <b>{current}</b> · Tanggal ujian: <b>{row.exam.exam_date}</b> · Nilai akhir: <b>{row.exam.average_score??'-'}</b></div>
+            <label style={{display:'block',marginTop:10}}><span style={labelStyle}>Pilih kelas tujuan · {row.next}</span><MQSelect style={fieldStyle} value={promotionTargets[row.student.id]||''} onChange={e=>setPromotionTargets(old=>({...old,[row.student.id]:e.target.value}))}><option value="">Pilih kelas yang tersedia</option>{options.map(k=><option key={k.id} value={k.id}>{k.name} · {k.level}</option>)}</MQSelect></label>
+            {!options.length&&<div style={{fontSize:12,color:'#9a641e',marginTop:7}}>Belum ada kelompok kelas aktif untuk jenjang tujuan dan gender santri ini. Buat kelas tujuan terlebih dahulu.</div>}
+            <button type="button" style={{...btn,marginTop:10,width:'100%'}} disabled={busy||!options.length} onClick={()=>approveLevelPromotion(row)}>{busy?'Memproses...':'Sahkan Kenaikan Level'}</button>
+          </div>;})}
+          {!rows.length&&<div style={{padding:18,textAlign:'center',color:'#718075',background:'#f7faf7',borderRadius:12}}>Belum ada santri yang memenuhi syarat pengesahan. Pastikan hasil ujian sudah tersimpan dengan status LULUS.</div>}
+        </div>
+      </div>;
+    })()}
+
     {tab==='iqroExam' && <div style={{display:'grid',gap:14}}>
       {isTeacher && !canExamineSelectedLevel ? <div style={{...panel,textAlign:'center',padding:'26px 18px'}}>
         <div style={{width:54,height:54,borderRadius:18,background:'#fff4e5',color:'#9a641e',display:'flex',alignItems:'center',justifyContent:'center',fontSize:27,fontWeight:800,margin:'0 auto 14px'}}>!</div>
