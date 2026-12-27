@@ -991,6 +991,41 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setNotice('Data ' + visibleStudents.length + ' santri berhasil diekspor ke CSV yang dapat dibuka di Excel.');
   }
 
+  function exportMuhaffizhCsv() {
+    const eligible = students.filter(s => {
+      const classRow = classes.find(c => c.id === s.class_id);
+      const level = String(s.level || classRow?.level || '').toLowerCase().replace(/[^a-z]/g, '');
+      return level === 'pratahfizh' || level === 'tahfizh' || level === 'tahfiz';
+    });
+    const headers = ['ID Akademik','ID Lembaga Akademik','Kode/Nomor Santri','Nama Santri','Tempat Lahir','Tanggal Lahir','Jenis Kelamin','Status','Tanggal Bergabung','Level Akademik','ID Kelas Akademik','Nama Kelas Akademik','Catatan Status'];
+    const rows = eligible.map(s => {
+      const classRow = classes.find(c => c.id === s.class_id);
+      const level = s.level || classRow?.level || '';
+      const reason = String(s.off_reason || '');
+      const status = s.active === false
+        ? (reason.toLowerCase().includes('cuti') ? 'cuti' : 'tidak_aktif')
+        : 'aktif';
+      return [
+        s.id, s.institution_id, s.student_number || s.student_code, s.full_name,
+        s.birth_place, s.birth_date, s.gender === 'L' ? 'Laki-laki' : s.gender === 'P' ? 'Perempuan' : '',
+        status, s.joined_date, level, s.class_id, classRow?.name || '', reason
+      ];
+    });
+    const csvCell = value => '"' + studentExportValue(value).replace(/"/g, '""') + '"';
+    const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'mqku-akademik-ke-muhaffizh.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    const missingIdentity = eligible.filter(s => !(s.student_number || s.student_code)).length;
+    setNotice('Ekspor Muhaffizh selesai: ' + eligible.length + ' santri Pra Tahfizh/Tahfizh. ' + (missingIdentity ? missingIdentity + ' data belum memiliki nomor induk dan perlu dilengkapi.' : 'Nomor induk tersedia untuk semua data.'));
+  }
+
   function printStudentList() {
     const rows = visibleStudents.map((s, i) => {
       const values = [
@@ -1520,6 +1555,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       <div style={{fontSize:11,color:'#64766a',marginBottom:7}}>Menampilkan {visibleStudents.length} dari {students.length} santri</div>
       {!isTeacher&&<div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'8px 0 12px'}}>
         <button type="button" style={{...btn,flex:'1 1 150px'}} onClick={exportStudentsCsv}>⬇ Unduh Excel (CSV)</button>
+        <button type="button" style={{...btn,flex:'1 1 190px',background:'#a27d35'}} onClick={exportMuhaffizhCsv}>⇧ Kirim Data Pra Tahfizh/Tahfizh</button>
         <button type="button" style={{...softBtn,flex:'1 1 130px'}} onClick={printStudentList}>🖨 Cetak Data Santri</button>
       </div>}
       {!isTeacher&&<div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10,margin:'10px 0 14px'}}><div style={{...panel,padding:13,borderLeft:'4px solid #16804a'}}><div style={{fontSize:12,color:'#64766a'}}>Santri Aktif</div><div style={{fontSize:25,fontWeight:800,color:'#16804a'}}>{students.filter(x=>x.active).length}</div></div><div style={{...panel,padding:13,borderLeft:'4px solid #dc3545'}}><div style={{fontSize:12,color:'#64766a'}}>Santri Off / Cuti</div><div style={{fontSize:25,fontWeight:800,color:'#dc3545'}}>{students.filter(x=>!x.active).length}</div></div></div>}
