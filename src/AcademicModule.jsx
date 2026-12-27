@@ -970,13 +970,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   function exportStudentsCsv() {
-    const headers = ['Nama santri','Nomor induk','Tanggal bergabung','Tempat lahir','Tanggal lahir','Jenjang','Kelas','Jenis kelamin','Nama ayah','WhatsApp ayah','Nama ibu','WhatsApp ibu','Alamat','Status','Catatan / Alasan Off-Cuti'];
+    const headers = ['Nama santri','Nomor induk','Tanggal bergabung','Tempat lahir','Tanggal lahir','Jenjang','Kelas','Jenis kelamin','Nama wali','WhatsApp wali','Nama ayah','WhatsApp ayah','Nama ibu','WhatsApp ibu','Alamat','Tahun masuk','Status','Catatan / Alasan Off-Cuti','Catatan'];
     const rows = visibleStudents.map(s => [
       s.full_name, s.student_number || s.student_code, s.joined_date, s.birth_place, s.birth_date,
       s.level || classes.find(c => c.id === s.class_id)?.level, classes.find(c => c.id === s.class_id)?.name,
       s.gender === 'L' ? 'Laki-laki' : s.gender === 'P' ? 'Perempuan' : s.gender,
-      s.father_name, s.father_whatsapp, s.mother_name, s.mother_whatsapp, s.address,
-      s.active === false ? 'Off / Cuti' : 'Aktif', s.off_reason
+      s.guardian_name, s.guardian_phone, s.father_name, s.father_whatsapp, s.mother_name, s.mother_whatsapp, s.address, s.entry_year,
+      s.active === false ? 'Off / Cuti' : 'Aktif', s.off_reason, s.notes
     ]);
     const csvCell = value => '"' + studentExportValue(value).replace(/"/g, '""') + '"';
     const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
