@@ -199,6 +199,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [showClassOptions,setShowClassOptions]=useState(false);
   const [moveForm,setMoveForm]=useState({to_class_id:'',effective_date:new Date().toISOString().slice(0,10),reason:'',movement_type:'class_transfer',exam_date:'',examiner_note:''});
   const [promotionTargets,setPromotionTargets]=useState({});
+  const [examEntryMode,setExamEntryMode]=useState('first');
   async function openStudentProfile(student){
     setProfileStudent(student);setProfileLoading(true);setProfileData({evaluations:[],attendance:[],readings:[]});setError('');
     const [ev,att,reads,moves,statuses]=await Promise.all([
@@ -233,8 +234,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const iqroExamLevel=String(iqroExamStudent?.level||iqroExamClass?.level||'').toLowerCase();
   const levelExamOptions=[{value:'iqro_to_pra_quran',label:'Iqro’ Jilid 6 → Pra Quran',source:['iqro','iqra']},{value:'pra_quran_to_qiroatul_quran',label:'Pra Quran → Qiroatul Quran',source:['praquran','praalquran']},{value:'qiroatul_quran_to_pra_tahfizh',label:'Qiroatul Quran → Pra Tahfizh',source:['qiroatulquran','qiraatulquran']}];
   const levelExamSelected=levelExamOptions.find(x=>x.value===levelExamType)||levelExamOptions[0];
-  const levelExamEligibleStudents=students.filter(x=>{const cl=classes.find(y=>y.id===x.class_id);const lv=String(x.level||cl?.level||'').toLowerCase().replace(/[^a-z]/g,'');return levelExamSelected.source.some(prefix=>lv.includes(prefix));});
-  const iqroExamEligibleStudents=students.filter(x=>{const cl=classes.find(y=>y.id===x.class_id);const lv=String(x.level||cl?.level||'').toLowerCase().replace(/[^a-z]/g,'');return lv.includes('iqro')||lv.includes('iqra');});
+  const levelExamHistory=levelExamType==='pra_quran_to_qiroatul_quran'?praQuranExams:levelExamType==='qiroatul_quran_to_pra_tahfizh'?qiroatulPraTahfizhExams:iqroExams;
+  const latestLevelExamByStudent=new Map();levelExamHistory.forEach(exam=>{const prior=latestLevelExamByStudent.get(exam.student_id);if(!prior||String(exam.exam_date||'')>String(prior.exam_date||''))latestLevelExamByStudent.set(exam.student_id,exam);});
+  const levelExamEligibleStudents=students.filter(x=>{const cl=classes.find(y=>y.id===x.class_id);const lv=String(x.level||cl?.level||'').toLowerCase().replace(/[^a-z]/g,'');const latest=latestLevelExamByStudent.get(x.id);const eligible=levelExamSelected.source.some(prefix=>lv.includes(prefix));return eligible&&(examEntryMode==='first'?!latest:!!latest&&!latest.passed);});
+  const iqroExamEligibleStudents=students.filter(x=>{const cl=classes.find(y=>y.id===x.class_id);const lv=String(x.level||cl?.level||'').toLowerCase().replace(/[^a-z]/g,'');const latest=iqroExams.filter(e=>e.student_id===x.id).sort((a,b)=>String(b.exam_date||'').localeCompare(String(a.exam_date||'')))[0];return (lv.includes('iqro')||lv.includes('iqra'))&&(examEntryMode==='first'?!latest:!!latest&&!latest.passed);});
   const selectedClass=classes.find(x=>x.id===selectedStudent?.class_id);
   const examClass=classes.find(x=>x.id===examClassId);
   const examClassStudents=students.filter(x=>x.class_id===examClassId).sort((a,b)=>a.full_name.localeCompare(b.full_name,'id'));
@@ -1897,15 +1900,16 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <h3 style={{marginTop:0}}>Pilih Jenis Ujian Kenaikan Level</h3>
         <p style={{fontSize:13,color:'#718075'}}>Pilih jenjang ujian terlebih dahulu. Daftar santri mengikuti level asal ujian yang dipilih.</p>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:9}}>
-          {levelExamOptions.map(option=><button key={option.value} type="button" onClick={()=>{setLevelExamType(option.value);setIqroExamStudentId('');setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');}} style={{...softBtn,textAlign:'left',padding:13,border:levelExamType===option.value?'2px solid #246b48':'1px solid #d5e4d8',background:levelExamType===option.value?'#edf4ee':'#fff'}}>
+          {levelExamOptions.map(option=><button key={option.value} type="button" onClick={()=>{setLevelExamType(option.value);setExamEntryMode('first');setIqroExamStudentId('');setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');}} style={{...softBtn,textAlign:'left',padding:13,border:levelExamType===option.value?'2px solid #246b48':'1px solid #d5e4d8',background:levelExamType===option.value?'#edf4ee':'#fff'}}>
             <span style={{display:'block',fontWeight:800}}>{option.label}</span>
             <span style={{display:'block',fontSize:11,fontWeight:500,color:'#718075',marginTop:5}}>{levelExamType===option.value?'Jenis ujian dipilih':'Pilih jenis ujian ini'}</span>
           </button>)}
         </div>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:14}}><button type="button" style={{...(examEntryMode==='first'?btn:softBtn),flex:1}} onClick={()=>{setExamEntryMode('first');setIqroExamStudentId('');}}>Ujian Pertama</button><button type="button" style={{...(examEntryMode==='remedial'?btn:softBtn),flex:1}} onClick={()=>{setExamEntryMode('remedial');setIqroExamStudentId('');}}>Daftar Remedial</button></div>
         <div style={{marginTop:12,padding:11,background:'#f0f6f1',borderRadius:10,fontSize:13}}>
-          <b>{levelExamEligibleStudents.length} santri sesuai level ujian</b>
-          <div style={{fontSize:12,color:'#607267',marginTop:4}}>Pilihan hanya menampilkan santri level {levelExamSelected.label.split(' → ')[0]}. Santri dari level lain tidak dapat dipilih.</div>
-          {levelExamType!=='iqro_to_pra_quran'&&<label style={{display:'block',marginTop:10}}><span style={labelStyle}>Pilih santri</span><MQSelect style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{levelExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(cl=>cl.id===x.class_id)?.name||x.level||'-'}</option>)}</MQSelect></label>}
+          <b>{levelExamEligibleStudents.length} santri tersedia untuk {examEntryMode==='first'?'ujian pertama':'remedial'}</b>
+          <div style={{fontSize:12,color:'#607267',marginTop:4}}>Pilihan hanya menampilkan santri level {levelExamSelected.label.split(' → ')[0]} yang {examEntryMode==='first'?'belum pernah ujian pada jenjang ini':'pernah ujian dan hasil terakhirnya belum lulus'}. Santri dengan hasil lulus tidak dapat dipilih lagi.</div>
+          {levelExamType!=='iqro_to_pra_quran'&&<label style={{display:'block',marginTop:10}}><span style={labelStyle}>Pilih santri</span><MQSelect style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{levelExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(cl=>cl.id===x.class_id)?.name||x.level||'-'}{examEntryMode==='remedial'?' · Remedial':''}</option>)}</MQSelect></label>}
         </div>
         {levelExamType==='pra_quran_to_qiroatul_quran'&&<div style={panel}>
           <h3 style={{marginTop:0}}>Ujian Pra Quran → Qiroatul Quran</h3>
@@ -1963,7 +1967,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{padding:12,background:'#f0f6f1',borderRadius:10,fontSize:13,marginBottom:12}}><b>Ketentuan lulus:</b> setiap komponen minimal 76 dan rata-rata akhir minimal 76 (predikat C). Predikat: A (90–100), B (80–89), C (76–79), C- (70–75), D (di bawah 70).</div>
         <form onSubmit={saveIqroLevelExam}>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
-            <label><span style={labelStyle}>Santri Iqro’ *</span><MQSelect required style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{levelExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(c=>c.id===x.class_id)?.name||x.level||'Iqro'}</option>)}</MQSelect></label>
+            <label><span style={labelStyle}>Santri Iqro’ *</span><MQSelect required style={fieldStyle} value={iqroExamStudentId} onChange={e=>setIqroExamStudentId(e.target.value)}><option value="">Pilih santri</option>{levelExamEligibleStudents.map(x=><option key={x.id} value={x.id}>{x.full_name} · {classes.find(c=>c.id===x.class_id)?.name||x.level||'Iqro'}{examEntryMode==='remedial'?' · Remedial':''}</option>)}</MQSelect></label>
             <label><span style={labelStyle}>Tanggal ujian *</span><input required type="date" style={fieldStyle} value={iqroExamDate} onChange={e=>setIqroExamDate(e.target.value)}/></label>
           </div>
           <div style={{marginTop:12,padding:12,background:"#f0f6f1",border:"1px solid #dce8df",borderRadius:10,fontSize:12,lineHeight:1.6}}><b style={{fontSize:13,color:"#28583d"}}>Pedoman pemberian nilai materi</b><div style={{marginTop:5}}>Guru mengisi <b>satu nilai 0–100 untuk setiap materi</b>. Pertimbangkan pemahaman, hafalan/kelancaran, ketepatan, praktik atau penerapan secara keseluruhan. Tidak perlu mengisi aspek-aspek tersebut secara terpisah.</div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:6,marginTop:9}}><div><b>A · 90–100</b><br/>Sangat menguasai, tepat, lancar, mandiri.</div><div><b>B · 80–89</b><br/>Menguasai dengan baik; kekurangan kecil atau sesekali diingatkan.</div><div><b>C · 76–79</b><br/>Cukup menguasai; masih ada kesalahan dan perlu beberapa arahan.</div><div><b>C- · 70–75</b><br/>Belum stabil; perlu bimbingan dan pengulangan.</div><div><b>D · 0–69</b><br/>Belum menguasai; perlu pembelajaran ulang.</div></div><div style={{marginTop:8,color:"#607267"}}>Contoh: An-Nas = 85 (B), Al-Falaq = 80 (B). Nilai diberikan berdasarkan capaian santri pada materi tersebut, bukan sekadar kehadiran.</div></div><h4 style={{color:'#246b48',marginBottom:8}}>Nilai setiap komponen</h4>
