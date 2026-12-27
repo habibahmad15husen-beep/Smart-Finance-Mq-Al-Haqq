@@ -997,7 +997,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       const level = String(s.level || classRow?.level || '').toLowerCase().replace(/[^a-z]/g, '');
       return level === 'pratahfizh' || level === 'tahfizh' || level === 'tahfiz';
     });
-    const headers = ['ID Akademik','ID Lembaga Akademik','Kode/Nomor Santri','Nama Santri','Tempat Lahir','Tanggal Lahir','Jenis Kelamin','Status','Tanggal Bergabung','Level Akademik','ID Kelas Akademik','Nama Kelas Akademik','Catatan Status'];
+    const headers = ['ID Akademik','ID Lembaga Akademik','Kode/Nomor Santri','Nama Santri','Tempat Lahir','Tanggal Lahir','Jenis Kelamin','Status','Tanggal Bergabung','Level Akademik','ID Kelas Akademik','Nama Kelas Akademik','Catatan Status','Alamat','Nama Wali','WA Wali','Nama Ayah','WA Ayah','Nama Ibu','WA Ibu','Tahun Masuk','Catatan'];
     const rows = eligible.map(s => {
       const classRow = classes.find(c => c.id === s.class_id);
       const level = s.level || classRow?.level || '';
@@ -1008,7 +1008,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       return [
         s.id, s.institution_id, s.student_number || s.student_code, s.full_name,
         s.birth_place, s.birth_date, s.gender === 'L' ? 'Laki-laki' : s.gender === 'P' ? 'Perempuan' : '',
-        status, s.joined_date, level, s.class_id, classRow?.name || '', reason
+        status, s.joined_date, level, s.class_id, classRow?.name || '', reason,
+        s.address, s.guardian_name, s.guardian_phone, s.father_name, s.father_whatsapp, s.mother_name, s.mother_whatsapp, s.entry_year, s.notes
       ];
     });
     const csvCell = value => '"' + studentExportValue(value).replace(/"/g, '""') + '"';
