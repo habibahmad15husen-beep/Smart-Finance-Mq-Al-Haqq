@@ -99,6 +99,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [absenceRequests,setAbsenceRequests]=useState([]);
   const [temporaryAssignments,setTemporaryAssignments]=useState([]);
   const [leaveSubstituteByRequest,setLeaveSubstituteByRequest]=useState({});
+  const [leaveSubstituteConfirmed,setLeaveSubstituteConfirmed]=useState({});
   const [absenceStartDate,setAbsenceStartDate]=useState(new Date().toISOString().slice(0,10));
   const [absenceEndDate,setAbsenceEndDate]=useState(new Date().toISOString().slice(0,10));
   const [absenceClassIds,setAbsenceClassIds]=useState([]);
@@ -1293,7 +1294,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
   async function approveLongLeave(r){
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
-    const choices=leaveSubstituteByRequest[r.id]||{};
+    const choices=leaveSubstituteByRequest[r.id]||r.proposed_substitutes||{};
+    if((r.class_ids||[]).some(classId=>!leaveSubstituteConfirmed[r.id]?.[classId])){setError('Konfirmasikan kesediaan calon pengganti untuk setiap kelas terlebih dahulu.');return;}
     const classesToCover=(r.class_ids||[]).map(classId=>({classId,original:assignments.find(a=>a.class_id===classId)?.teacher_user_id||r.requested_by,substitute:choices[classId]}));
     if(!classesToCover.length){setError('Pengajuan tidak memiliki kelas yang dapat ditugaskan.');return;}
     if(classesToCover.some(x=>!x.substitute)){setError('Pilih guru pengganti untuk setiap kelas.');return;}
@@ -1977,8 +1979,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <button type="button" style={{...softBtn,color:'#a4473f'}} disabled={busy} onClick={()=>rejectTeacherAbsence(r)}>Tolak pengajuan</button>
           {(r.request_type==='short_leave'||r.request_type==='long_leave')&&<div style={{display:'grid',gap:9,marginTop:10}}>
             <b style={{fontSize:13}}>Tentukan guru pengganti untuk setiap kelas</b>
-            {(r.class_ids||[]).map(classId=>{const cl=classes.find(x=>x.id===classId);const original=assignments.find(a=>a.class_id===classId)?.teacher_user_id||r.requested_by;return <label key={classId}><span style={labelStyle}>{cl?.name||'Kelas'}</span><MQSelect style={fieldStyle} value={(leaveSubstituteByRequest[r.id]||{})[classId]||''} onChange={e=>setLeaveSubstituteByRequest(old=>({...old,[r.id]:{...(old[r.id]||{}),[classId]:e.target.value}}))}><option value="">Pilih pengganti kelas ini</option>{teachers.filter(t=>t.active!==false&&t.status==='active'&&t.user_id&&t.user_id!==r.requested_by&&t.user_id!==original).map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</MQSelect></label>})}
-            <button type="button" style={btn} disabled={busy||(r.class_ids||[]).some(id=>!(leaveSubstituteByRequest[r.id]||{})[id])} onClick={()=>approveLongLeave(r)}>Setujui & Tugaskan</button>
+            {(r.class_ids||[]).map(classId=>{const cl=classes.find(x=>x.id===classId);const original=assignments.find(a=>a.class_id===classId)?.teacher_user_id||r.requested_by;const proposed=(r.proposed_substitutes||{})[classId];const chosen=(leaveSubstituteByRequest[r.id]||{})[classId]||proposed;const teacher=teachers.find(t=>t.user_id===chosen);return <div key={classId} style={{padding:9,border:'1px solid #e3ebe4',borderRadius:9}}><div style={{fontSize:13,fontWeight:600}}>{cl?.name||'Kelas'} · {teacher?.full_name||'Calon belum ditentukan'}</div><MQSelect style={{...fieldStyle,marginTop:6}} value={chosen||''} onChange={e=>setLeaveSubstituteByRequest(old=>({...old,[r.id]:{...(old[r.id]||{}),[classId]:e.target.value}}))}><option value="">Pilih guru pengganti</option>{teachers.filter(t=>t.active!==false&&t.status==='active'&&t.user_id&&t.user_id!==r.requested_by&&t.user_id!==original).map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</MQSelect><label style={{display:'flex',gap:7,alignItems:'center',fontSize:12,marginTop:7}}><input type="checkbox" checked={!!leaveSubstituteConfirmed[r.id]?.[classId]} onChange={e=>setLeaveSubstituteConfirmed(old=>({...old,[r.id]:{...(old[r.id]||{}),[classId]:e.target.checked}}))}/> Saya sudah mengonfirmasi guru ini bersedia</label></div>})}
+            <button type="button" style={btn} disabled={busy||(r.class_ids||[]).some(id=>!((leaveSubstituteByRequest[r.id]||{})[id]||(r.proposed_substitutes||{})[id])||!leaveSubstituteConfirmed[r.id]?.[id])} onClick={()=>approveLongLeave(r)}>Setujui & Tugaskan</button>
           </div>}
           {r.request_type==='single_meeting'&&<small style={{display:'block',marginTop:7,color:'#98752b'}}>Izin satu hari memerlukan tindak lanjut admin untuk memproses pilihan jadwal/kelas.</small>}
         </div>)}
