@@ -58,8 +58,7 @@ export default function StudentBulkImport({supabase,institutionId,classes=[],stu
   const issueCount=rows.length-validCount;
 
   function downloadTemplate(){
-    const example=['Contoh: Ahmad bin Ali','Laki-laki','Tanjung Selor','2018-05-20','Iqro',new Date().toISOString().slice(0,10),String(new Date().getFullYear()),'Nama kelas (opsional)','Nama wali','081234567890','Nama ayah','081234567890','Nama ibu','081234567890','Alamat lengkap','Catatan'];
-    const csv='\uFEFF'+[HEADERS,example].map(line=>line.map(csvCell).join(';')).join('\r\n');
+    const csv='\uFEFF'+HEADERS.map(csvCell).join(';');
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
     const url=URL.createObjectURL(blob);const anchor=document.createElement('a');
     anchor.href=url;anchor.download='Template-Impor-Santri-MQKU.csv';
