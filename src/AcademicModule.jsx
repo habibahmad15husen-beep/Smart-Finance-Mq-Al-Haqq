@@ -1221,8 +1221,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       return;
     }
     if(!meeting){
-      const regularTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||uid;
-      const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:regularTeacher}).select('*').single();
+      const assignedTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||null;
+      if(!uid||!assignedTeacher||assignedTeacher!==uid){setError('Akun guru ini tidak cocok dengan penugasan kelas yang dipilih. Hubungi admin untuk memeriksa Akun & Penugasan.');setDailyLoading(false);return;}
+      const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:uid,substitute_teacher_user_id:null}).select('*').single();
       meeting=created.data;meetingError=created.error;
     }else{
       const patch={...(meeting.period_id!==dailyPeriodId?{period_id:dailyPeriodId}:{})};
