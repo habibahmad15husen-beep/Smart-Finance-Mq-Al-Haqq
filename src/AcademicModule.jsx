@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { jsPDF } from 'jspdf';
+import * as XLSX from 'xlsx';
 import lpptkaLogoBase64 from './logo-lpptka.base64?raw';
 
 const GRADE = [
@@ -189,6 +190,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const LEVELS = ['Iqro','Pra Qur’an','Qiroatul Qur’an','Pra Tahfizh','Tahfizh'];
   const [studentForm, setStudentForm] = useState({ full_name: '', gender: '', level: 'Iqro', birth_place: '', birth_date: '', class_id: '', guardian_name: '', guardian_phone: '', father_name: '', father_whatsapp: '', mother_name: '', mother_whatsapp: '', entry_year: String(new Date().getFullYear()), joined_date: new Date().toISOString().slice(0,10), address: '', notes: '' });
   const [editingStudent,setEditingStudent]=useState(null);
+  const [studentImportPreview,setStudentImportPreview]=useState([]);
+  const [studentImportFileName,setStudentImportFileName]=useState('');
+  const [studentImportBusy,setStudentImportBusy]=useState(false);
+  const [studentImportResult,setStudentImportResult]=useState(null);
   const [profileStudent,setProfileStudent]=useState(null);
   const [profileData,setProfileData]=useState({evaluations:[],attendance:[],readings:[]});
   const [profileLoading,setProfileLoading]=useState(false);
@@ -720,6 +725,91 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       resetStudentForm();await loadAll();
     }catch(e){setError('Data santri belum tersimpan: '+(e?.message||String(e)));}finally{setBusy(false);}
   }
+  const studentImportHeaders=['Nama santri','Jenis kelamin','Tempat lahir','Tanggal lahir','Jenjang','Tanggal bergabung','Tahun masuk MQKU','Kelas','Nama wali','WhatsApp wali','Nama ayah','WhatsApp ayah','Nama ibu','WhatsApp ibu','Alamat','Catatan'];
+  function downloadStudentImportTemplate(){
+    const sample=['Contoh: Ahmad bin Ali','Laki-laki','Tanjung Selor','2018-05-20','Iqro',new Date().toISOString().slice(0,10),new Date().getFullYear(),'Nama kelas (opsional)','Nama wali','081234567890','Nama ayah','081234567890','Nama ibu','081234567890','Alamat lengkap','Catatan'];
+    const ws=XLSX.utils.aoa_to_sheet([studentImportHeaders,sample]);
+    ws['!cols']=studentImportHeaders.map(h=>({wch:Math.max(16,h.length+3)}));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Data Santri');
+    XLSX.writeFile(wb,'Template-Impor-Santri-MQKU.xlsx');
+  }
+  function parseImportDate(value){
+    if(value===null||value===undefined||value==='')return '';
+    if(value instanceof Date&&!Number.isNaN(value.getTime()))return value.toISOString().slice(0,10);
+    if(typeof value==='number'){const d=XLSX.SSF.parse_date_code(value);if(d)return [d.y,String(d.m).padStart(2,'0'),String(d.d).padStart(2,'0')].join('-');}
+    const raw=String(value).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+    const m=raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+    return raw;
+  }
+  async function readStudentImportFile(file){
+    setError('');setNotice('');setStudentImportResult(null);setStudentImportPreview([]);
+    if(!file)return;
+    if(!/\.xlsx?$/i.test(file.name)){setError('Gunakan berkas Excel .xlsx atau .xls dari template MQKU.');return;}
+    try{
+      const data=await file.arrayBuffer();const wb=XLSX.read(data,{type:'array',cellDates:true});
+      const ws=wb.Sheets[wb.SheetNames[0]];if(!ws)throw new Error('Lembar data tidak ditemukan.');
+      const rows=XLSX.utils.sheet_to_json(ws,{defval:'',raw:true});
+      if(!rows.length)throw new Error('Belum ada baris data. Isi template terlebih dahulu.');
+      const norm=v=>String(v??'').trim().toLowerCase();
+      const get=(row,header)=>{const key=Object.keys(row).find(k=>norm(k)===norm(header));return key?row[key]:'';};
+      const normalizePhone=v=>String(v??'').trim().replace(/[\s().-]/g,'');
+      const existingNames=new Set(students.map(x=>norm(x.full_name)));
+      const existingPhones=new Set(students.flatMap(x=>[x.father_whatsapp,x.mother_whatsapp,x.guardian_phone].filter(Boolean).map(normalizePhone)));
+      const seenNames=new Set(),seenPhones=new Set();
+      const validDate=v=>{if(!v)return true;if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const [y,m,d]=v.split('-').map(Number);const x=new Date(Date.UTC(y,m-1,d));return x.getUTCFullYear()===y&&x.getUTCMonth()===m-1&&x.getUTCDate()===d;};
+      const preview=rows.map((row,index)=>{
+        const name=String(get(row,'Nama santri')||'').trim();
+        const genderRaw=norm(get(row,'Jenis kelamin'));
+        const gender=['l','laki-laki','laki laki','putra','male'].includes(genderRaw)?'L':['p','perempuan','putri','female'].includes(genderRaw)?'P':'';
+        const levelRaw=norm(get(row,'Jenjang'));
+        const level=LEVELS.find(x=>norm(x)===levelRaw)||({'pra quran':'Pra Qur’an','pra-quran':'Pra Qur’an','qiroatul quran':'Qiroatul Qur’an','qiroatul qur’an':'Qiroatul Qur’an'}[levelRaw]||'');
+        const joined=parseImportDate(get(row,'Tanggal bergabung')),birth=parseImportDate(get(row,'Tanggal lahir'));
+        const year=Number(get(row,'Tahun masuk MQKU')||joined.slice(0,4));
+        const phone=normalizePhone(get(row,'WhatsApp ayah')),mother=normalizePhone(get(row,'WhatsApp ibu')),guardian=normalizePhone(get(row,'WhatsApp wali'));
+        const className=String(get(row,'Kelas')||'').trim();
+        const matchedClass=className?classes.find(c=>norm(c.name)===norm(className)&&c.active!==false&&c.gender===gender&&(c.level===level||(level==='Pra Qur’an'&&c.level==='Pra-Qur’an'))):null;
+        const issues=[];
+        if(!name)issues.push('Nama santri wajib diisi');
+        if(!gender)issues.push('Jenis kelamin harus Laki-laki/Perempuan');
+        if(!level)issues.push('Jenjang tidak dikenali');
+        if(!joined||!validDate(joined))issues.push('Tanggal bergabung wajib dan harus valid');
+        if(birth&&!validDate(birth))issues.push('Tanggal lahir tidak valid');
+        if(birth&&birth>new Date().toISOString().slice(0,10))issues.push('Tanggal lahir tidak boleh di masa depan');
+        if(!Number.isInteger(year)||year<2000||year>2100)issues.push('Tahun masuk harus 2000–2100');
+        [phone,mother,guardian].filter(Boolean).forEach(v=>{if(!/^\+?\d{8,15}$/.test(v))issues.push('Nomor WhatsApp harus 8–15 digit');});
+        if(className&&!matchedClass)issues.push('Kelas tidak ditemukan atau tidak sesuai jenjang/jenis kelamin');
+        const phones=[phone,mother,guardian].filter(Boolean);
+        if(existingNames.has(norm(name))||seenNames.has(norm(name)))issues.push('Nama terdeteksi sudah ada/berulang');
+        if(phones.some(v=>existingPhones.has(v)||seenPhones.has(v)))issues.push('Nomor WhatsApp terdeteksi sudah ada/berulang');
+        seenNames.add(norm(name));phones.forEach(v=>seenPhones.add(v));
+        return {rowNumber:index+2,name,gender,level,joined,birth,year,classId:matchedClass?.id||'',birthPlace:String(get(row,'Tempat lahir')||'').trim(),guardianName:String(get(row,'Nama wali')||'').trim(),guardianPhone:guardian,fatherName:String(get(row,'Nama ayah')||'').trim(),fatherPhone:phone,motherName:String(get(row,'Nama ibu')||'').trim(),motherPhone:mother,address:String(get(row,'Alamat')||'').trim(),notes:String(get(row,'Catatan')||'').trim(),issues};
+      });
+      setStudentImportPreview(preview);setStudentImportFileName(file.name);
+      setNotice('Pratinjau '+preview.length+' baris selesai. Periksa setiap baris sebelum menyimpan.');
+    }catch(e){setError('Berkas Excel tidak dapat dibaca: '+(e?.message||String(e)));}
+  }
+  async function confirmStudentImport(){
+    const valid=studentImportPreview.filter(x=>!x.issues.length);
+    if(!valid.length){setError('Tidak ada baris valid untuk diimpor.');return;}
+    if(!window.confirm('Simpan '+valid.length+' data santri valid ke Akademik MQKU? Baris bermasalah akan dilewati.'))return;
+    setStudentImportBusy(true);setError('');setNotice('');
+    let success=0;const failures=[];
+    try{
+      for(const item of valid){
+        try{
+          const {data:generatedNumber,error:generatedError}=await supabase.rpc('create_academic_student',{p_institution_id:institutionId,p_full_name:item.name,p_gender:item.gender,p_level:item.level,p_entry_year:item.year,p_birth_place:item.birthPlace||null,p_birth_date:item.birth||null,p_address:item.address||null,p_father_name:item.fatherName||null,p_father_whatsapp:item.fatherPhone||null,p_mother_name:item.motherName||null,p_mother_whatsapp:item.motherPhone||null,p_class_id:item.classId||null});
+          if(generatedError)throw generatedError;
+          const {error:updateError}=await supabase.from('academic_students').update({joined_date:item.joined,guardian_name:item.guardianName||null,guardian_phone:item.guardianPhone||null,notes:item.notes||null}).eq('institution_id',institutionId).eq('student_number',generatedNumber);
+          if(updateError)throw updateError;
+          success++;
+        }catch(e){failures.push('Baris '+item.rowNumber+' ('+item.name+'): '+(e?.message||String(e)));}
+      }
+      setStudentImportResult({success,failures,skipped:studentImportPreview.length-valid.length});
+      if(success){await loadAll();setNotice(success+' santri berhasil diimpor.');}
+      if(failures.length)setError(failures.slice(0,8).join('\n')+(failures.length>8?'\nDan '+(failures.length-8)+' kesalahan lainnya.':''));
+    }finally{setStudentImportBusy(false);}
+  }
+
   function deleteStudent(item){
     setDeleteConfirmation('');
     setDeleteDialog({type:'student',item});
@@ -1631,6 +1721,26 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'end'}}><button style={btn} disabled={busy}>{busy?'Menyimpan...':editingStudent?'Perbarui data santri':'Simpan santri & buat nomor induk'}</button>{editingStudent&&<button type="button" style={softBtn} disabled={busy} onClick={resetStudentForm}>Batal edit</button>}</div>
       </form>
       </>}
+      {!isTeacher&&<div style={{margin:'14px 0',padding:14,border:'1px solid #d7e6da',borderRadius:12,background:'#f7fbf7'}}>
+        <b style={{color:'#28583d'}}>Impor banyak data santri dari Excel</b>
+        <p style={{fontSize:12,color:'#68796d',margin:'5px 0 10px'}}>Unduh template MQKU, isi satu santri per baris, lalu unggah kembali. Nomor induk dibuat otomatis oleh sistem. Baris yang terdeteksi ganda atau tidak valid tidak akan disimpan.</p>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+          <button type="button" style={softBtn} onClick={downloadStudentImportTemplate}>Unduh Template Excel</button>
+          <label style={{...softBtn,display:'inline-flex',alignItems:'center',gap:7,cursor:'pointer'}}>Pilih berkas Excel<input type="file" accept=".xlsx,.xls" style={{display:'none'}} onChange={e=>readStudentImportFile(e.target.files?.[0])}/></label>
+        </div>
+        {studentImportFileName&&<div style={{fontSize:12,marginTop:8,color:'#52685a'}}>Berkas: {studentImportFileName}</div>}
+        {!!studentImportPreview.length&&<div style={{marginTop:12}}>
+          <div style={{fontSize:13,fontWeight:700,marginBottom:7}}>Pratinjau: {studentImportPreview.length} baris · {studentImportPreview.filter(x=>!x.issues.length).length} valid · {studentImportPreview.filter(x=>x.issues.length).length} bermasalah</div>
+          <div style={{maxHeight:300,overflow:'auto',border:'1px solid #dce8df',borderRadius:9,background:'#fff'}}>
+            <table style={{width:'100%',borderCollapse:'collapse',fontSize:11}}><thead><tr>{['Baris','Nama','Jenjang','Kelas','Status pemeriksaan'].map(h=><th key={h} style={{padding:8,textAlign:'left',background:'#edf4ee',position:'sticky',top:0}}>{h}</th>)}</tr></thead><tbody>
+              {studentImportPreview.map(x=><tr key={x.rowNumber} style={{borderTop:'1px solid #e8eee9'}}><td style={{padding:8}}>{x.rowNumber}</td><td style={{padding:8}}>{x.name||'—'}</td><td style={{padding:8}}>{x.level||'—'}</td><td style={{padding:8}}>{classes.find(c=>c.id===x.classId)?.name||'—'}</td><td style={{padding:8,color:x.issues.length?'#a4473f':'#247447'}}>{x.issues.length?x.issues.join('; '):'Valid'}</td></tr>)}
+            </tbody></table>
+          </div>
+          <button type="button" style={{...btn,marginTop:10}} disabled={studentImportBusy||!studentImportPreview.some(x=>!x.issues.length)} onClick={confirmStudentImport}>{studentImportBusy?'Mengimpor...':'Konfirmasi & Impor '+studentImportPreview.filter(x=>!x.issues.length).length+' Santri'}</button>
+          <button type="button" style={{...softBtn,marginTop:10,marginLeft:8}} disabled={studentImportBusy} onClick={()=>{setStudentImportPreview([]);setStudentImportFileName('');setStudentImportResult(null);}}>Batal / Bersihkan</button>
+        </div>}
+        {studentImportResult&&<div style={{fontSize:12,marginTop:9,color:'#28583d'}}>Berhasil: {studentImportResult.success} · Dilewati: {studentImportResult.skipped} · Gagal disimpan: {studentImportResult.failures.length}</div>}
+      </div>}
       <h3>{isTeacher ? 'Santri binaan' : 'Daftar santri'} · {students.length}</h3>
       <div style={{display:'flex',alignItems:'center',gap:7,margin:'8px 0 5px'}}>
         <input aria-label="Cari santri" style={{...fieldStyle,flex:1,minWidth:0,padding:'8px 10px',fontSize:13,borderRadius:8}} value={studentSearch} onChange={e=>setStudentSearch(e.target.value)} placeholder="Cari nama / nomor induk / orang tua"/>
