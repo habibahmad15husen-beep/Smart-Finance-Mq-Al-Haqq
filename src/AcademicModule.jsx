@@ -572,6 +572,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(e)setError('Pengesahan kenaikan gagal: '+e.message);
     else{setNotice('Kenaikan jenjang '+item.student.full_name+' berhasil disahkan.');setPromotionTargets(old=>({...old,[item.student.id]:''}));await loadAll();}
     setBusy(false);
+  }
 
   async function saveStudent(event) {
     event.preventDefault();
