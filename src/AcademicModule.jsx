@@ -1249,7 +1249,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     }
   }
   async function saveDailyMeeting(complete=false){
-    if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dibatalkan karena izin tanpa penggantian dan tidak dapat disimpan sebagai pertemuan terlaksana.');return;}
+    if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}
+    if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dikunci karena izin guru telah disetujui admin.');return;}
+    const {data:approvedAbsence,error:absenceCheckError}=await supabase.from('academic_teacher_absence_requests').select('id').eq('institution_id',institutionId).eq('status','approved').eq('resolution','no_replacement').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).maybeSingle();
+    if(absenceCheckError){setError('Status izin tidak dapat diverifikasi. Simpan dibatalkan demi keamanan data: '+absenceCheckError.message);return;}
+    if(approvedAbsence){setError('Pertemuan dikunci karena izin guru pada tanggal ini telah disetujui admin. Hubungi admin untuk memulihkan jadwal.');setDailyMeeting(old=>old?{...old,session_outcome:'cancelled_no_replacement'}:old);return;}
     const isIqroClass=dailyLevel.includes('iqro')||dailyLevel.includes('iqra');
     if(isDailyPraQuran){const missing=dailyStudents.filter(s=>dailyAttendance[s.id]==='present'&&[dailyReadings[s.id]?.bacaan_score,dailyReadings[s.id]?.tajwid_score].some(v=>v===''||v===null||v===undefined||!Number.isInteger(Number(v))||Number(v)<0||Number(v)>100));if(missing.length){setError('Nilai Bacaan dan Tajwid Pra-Quran wajib diisi 0–100 untuk setiap santri yang hadir: '+missing.map(s=>s.full_name).join(', '));return;}}
     if(isDailyQiroatul){const missing=dailyStudents.filter(s=>dailyAttendance[s.id]==='present'&&[dailyReadings[s.id]?.qiroatul_kelancaran,dailyReadings[s.id]?.qiroatul_makhraj,dailyReadings[s.id]?.qiroatul_waqaf].some(v=>v===''||v===null||v===undefined||!Number.isInteger(Number(v))||Number(v)<0||Number(v)>100));if(missing.length){setError('Tiga komponen penilaian Qiroatul Quran wajib diisi 0–100 untuk setiap santri yang hadir: '+missing.map(s=>s.full_name).join(', '));return;}}
@@ -1970,7 +1974,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         {dailyClass&&<div style={{marginTop:12,padding:12,background:'#f4f8f4',border:'1px solid #dfe9e0',borderRadius:10,fontSize:13}}><b>{dailyClass.name}</b> · {dailyClass.level} · Pengajar: {dailyClass.teacher_name||'Lihat penugasan guru'} · {dailyStudents.length} santri</div>}
       </div>
 
-      {dailyMeeting&&<>
+      {dailyMeeting&&dailyMeeting.session_outcome==='cancelled_no_replacement'?<div style={{...panel,border:'1px solid #e6c9c5',background:'#fff8f6',color:'#93483f'}}><h3 style={{marginTop:0}}>🔒 Pembelajaran dikunci</h3><p style={{marginBottom:0}}>Kelas ini sedang diliburkan berdasarkan izin guru yang telah disetujui admin pada tanggal {dailyDate}. Absensi, evaluasi bacaan, dan materi tidak dapat diisi. Jika guru ternyata tetap mengajar, hubungi admin untuk memulihkan jadwal terlebih dahulu.</p></div>:dailyMeeting&&<>
 
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}><h3 style={{marginTop:0}}>Mode Pertemuan</h3><label><span style={labelStyle}>Pelaksanaan</span><MQSelect style={fieldStyle} value={dailyTeachingMode} onChange={e=>setDailyTeachingMode(e.target.value)}><option value='offline'>Offline / Tatap Muka</option><option value='online'>Online</option></MQSelect></label>{dailyTeachingMode==='online'&&<label style={{display:'block',marginTop:9}}><span style={labelStyle}>Link Google Meet / Zoom</span><input type='url' style={fieldStyle} value={dailyMeetingUrl} onChange={e=>setDailyMeetingUrl(e.target.value)} placeholder='https://meet.google.com/...'/></label>}</div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
