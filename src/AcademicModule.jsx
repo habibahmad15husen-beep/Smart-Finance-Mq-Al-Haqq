@@ -58,6 +58,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [memberRole,setMemberRole]=useState(role);
   const [currentUserId,setCurrentUserId]=useState('');
   const isTeacher = role === 'teacher' || memberRole === 'teacher';
+  const loggedInTeacher = teachers.find(t => t.user_id === currentUserId) || null;
+  const teacherHonorific = String(loggedInTeacher?.gender || '').toLowerCase().includes('perempuan') || String(loggedInTeacher?.gender || '').toLowerCase() === 'female' ? 'Ustadzah' : 'Ustadz';
   const [tab, setTab] = useState('dashboard');
   const [attendanceForm,setAttendanceForm]=useState({student_id:'',period_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0});
   const [students, setStudents] = useState([]);
@@ -1499,6 +1501,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       return <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn),minWidth:0,whiteSpace:'normal' }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[key]||<circle cx="12" cy="12" r="8"/>}</svg><span>{title}</span></button>;
     })}</div>
 
+    {isTeacher && loggedInTeacher && <div style={{maxWidth:1000,margin:'0 auto 14px',padding:'14px 18px',borderRadius:14,background:'#fff',border:'1px solid #dce8df',color:'#24523a',fontSize:17,fontWeight:700,lineHeight:1.5}}>Assalaamu’alaykum, {teacherHonorific} {loggedInTeacher.full_name}</div>}
     {tab==='dashboard' && (()=>{
       const activeStudents=students.filter(x=>x.active!==false).length;
       const inactiveStudents=students.length-activeStudents;
