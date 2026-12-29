@@ -42,6 +42,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [criteria, setCriteria] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
   const [iqroExams,setIqroExams]=useState([]);
+  const [praQuranExams,setPraQuranExams]=useState([]);
+  const [qiroatulPraTahfizhExams,setQiroatulPraTahfizhExams]=useState([]);
   const [iqroExamStudentId,setIqroExamStudentId]=useState('');
   const [levelExamType,setLevelExamType]=useState('iqro_to_pra_quran');
   const [iqroExamDate,setIqroExamDate]=useState(new Date().toISOString().slice(0,10));
@@ -263,7 +265,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_teacher_accounts').select('id,teacher_id,username,user_id').eq('institution_id',institutionId),
       supabase.from('academic_examiner_assignments').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}),
       supabase.from('academic_iqro_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false}),
-      supabase.from('academic_teacher_temporary_assignments').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(200)
+      supabase.from('academic_teacher_temporary_assignments').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(200),
+      supabase.from('academic_pra_quran_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false}),
+      supabase.from('academic_qiroatul_pra_tahfizh_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false})
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -283,6 +287,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setSubstitutionRequests(tasks[11].data || []);
     setAbsenceRequests(tasks[12].data || []);
     setTemporaryAssignments(tasks[16]?.data || []);
+    setPraQuranExams(tasks[17]?.data || []);
+    setQiroatulPraTahfizhExams(tasks[18]?.data || []);
     setTeacherAccounts(tasks[13].data || []);
     setExaminerAssignments(tasks[14]?.data || []);
     const {data:nominations,error:nominationError}=await supabase.from('academic_level_exam_nominations').select('*').eq('institution_id',institutionId).order('nominated_at',{ascending:false});
