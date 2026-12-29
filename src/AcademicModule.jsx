@@ -1636,17 +1636,20 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {historyRows.length>0&&<div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
         <h3 style={{marginTop:0}}>Rekap Riwayat {historyRange==='week'?'Pekan':'Bulanan'}</h3>
         <p style={{fontSize:12,color:'#718075'}}>Pilih salah satu tanggal untuk membuka absensi dan catatan pembelajaran secara lengkap.</p>
-        <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:680,borderCollapse:'collapse',fontSize:12}}>
-          <thead><tr style={{background:'#edf4ee'}}>{['Tanggal','Status','Hadir','Izin','Sakit','Alpa','Evaluasi bacaan','Materi diajarkan','Detail'].map(h=><th key={h} style={{padding:10,textAlign:'left',borderBottom:'2px solid #d7e3d8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
-          <tbody>{historyRows.map(m=><tr key={m.id} style={{background:historyMeeting?.id===m.id?'#f0f7f1':'#fff'}}>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5',whiteSpace:'nowrap',fontWeight:700}}>{new Date(m.meeting_date+'T12:00:00').toLocaleDateString('id-ID',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</td>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}>{m.status==='completed'?'Selesai':'Draft'}</td>
-            {[m.present,m.excused,m.sick,m.absent].map((n,i)=><td key={i} style={{padding:10,borderBottom:'1px solid #e4ebe5',textAlign:'center'}}>{n}</td>)}
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}>{m.readings.length} catatan</td>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5',maxWidth:190}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'-'}</td>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}><button type="button" style={softBtn} onClick={()=>selectHistoryMeeting(m)}>Lihat detail</button></td>
-          </tr>)}</tbody>
-        </table></div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(245px,1fr))',gap:10}}>
+          {historyRows.map(m=><article key={m.id} style={{border:'1px solid #dfe9e1',borderRadius:12,padding:13,background:historyMeeting?.id===m.id?'#f1f8f2':'#fff',minWidth:0}}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:8,flexWrap:'wrap'}}>
+              <b style={{fontSize:14,color:'#244b34'}}>{new Date(m.meeting_date+'T12:00:00').toLocaleDateString('id-ID',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</b>
+              <span style={{padding:'4px 8px',borderRadius:20,fontSize:11,fontWeight:800,background:m.status==='completed'?'#e8f5eb':'#fff5df',color:m.status==='completed'?'#27613c':'#8a641d'}}>{m.status==='completed'?'Selesai':'Draft'}</span>
+            </div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:6,margin:'12px 0'}}>
+              {['Hadir','Izin','Sakit','Alpa'].map((label,i)=><div key={label} style={{textAlign:'center',padding:'8px 3px',borderRadius:8,background:['#edf6ef','#fff8e9','#fff8e9','#fff0ed'][i]}}><div style={{fontSize:10,color:'#68796d'}}>{label}</div><b style={{fontSize:18,color:['#27613c','#8a641d','#8a641d','#a13f32'][i]}}>{[m.present,m.excused,m.sick,m.absent][i]}</b></div>)}
+            </div>
+            <div style={{fontSize:12,color:'#607267',marginBottom:10}}>{m.readings.length} catatan bacaan · {m.materials.length} materi diajarkan</div>
+            <div style={{fontSize:12,color:'#718075',marginBottom:12,overflowWrap:'anywhere'}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'Belum ada materi tambahan tercatat'}</div>
+            <button type="button" style={{...softBtn,width:'100%'}} onClick={()=>selectHistoryMeeting(m)}>{historyMeeting?.id===m.id?'Detail sedang dibuka':'Lihat detail pertemuan'}</button>
+          </article>)}
+        </div>
       </div>}
       {historyMeeting&&<>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
