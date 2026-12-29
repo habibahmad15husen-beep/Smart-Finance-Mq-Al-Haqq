@@ -99,6 +99,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [dailyDone,setDailyDone]=useState([]);
   const [dailyHistory,setDailyHistory]=useState([]);
   const [dailyLoading,setDailyLoading]=useState(false);
+  const [dailyDraftCandidate,setDailyDraftCandidate]=useState(null);
+  const [dailyDraftReady,setDailyDraftReady]=useState(false);
   const [historyClassId,setHistoryClassId]=useState('');
   const [historyDate,setHistoryDate]=useState(new Date().toISOString().slice(0,10));
   const [historyRange,setHistoryRange]=useState('week');
@@ -300,6 +302,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
   useEffect(()=>{if(!activePeriod?.id)return;setDailyPeriodId(activePeriod.id);setExamPeriodId(activePeriod.id);setAttendanceForm(old=>({...old,period_id:activePeriod.id}));setEvalForm(old=>({...old,period_id:activePeriod.id}));setIqroReportPeriodId(activePeriod.id);setDailyMeeting(null);setExamLoaded(false);setExamScheduleLoaded(false);setExamScores({});setExamStatuses({});setExamDates({'1':'','2':'','3':''});},[activePeriod?.id]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
+  const dailyDraftStorageKey = dailyMeeting?.id && currentUserId ? 'mqku-academic-draft:'+institutionId+':'+currentUserId+':'+dailyMeeting.id : '';
+  useEffect(()=>{
+    if(!dailyDraftReady||!dailyDraftStorageKey||!dailyMeeting||dailyMeeting.status==='completed')return;
+    try{window.localStorage.setItem(dailyDraftStorageKey,JSON.stringify({savedAt:Date.now(),meetingId:dailyMeeting.id,attendance:dailyAttendance,readings:dailyReadings,sharedPosition:dailySharedPosition,taught:dailyTaught,materialDetails:dailyMaterialDetails,teachingMode:dailyTeachingMode,meetingUrl:dailyMeetingUrl}));}catch(_){}
+  },[dailyDraftReady,dailyDraftStorageKey,dailyMeeting,dailyAttendance,dailyReadings,dailySharedPosition,dailyTaught,dailyMaterialDetails,dailyTeachingMode,dailyMeetingUrl]);
+
 
   async function submitRow(table, values, successText, reset) {
     setBusy(true); setError(''); setNotice('');
@@ -975,6 +983,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const nextDailyMaterial=dailyCurriculum.find(x=>!dailyDone.includes(x.id));
   const dailyVisibleMaterials=nextDailyMaterial?[nextDailyMaterial]:[];
   async function openDailyMeeting(){
+    setDailyDraftReady(false);setDailyDraftCandidate(null);
     if(!dailyClassId||!activePeriod?.id||!dailyDate){setError('Pilih kelompok kelas, tanggal, dan pastikan Admin telah mengaktifkan periode.');return;}
     setDailyLoading(true);setError('');setNotice('');
     try {
@@ -1006,6 +1015,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
      setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);const previousRow=history.data?.find(x=>x.student_id===s.id&&x.meeting_id!==meeting.id);const previous=previousRow?.current_position||'';const repeating=!!(previousRow&&previousRow.score!==null&&previousRow.score!==undefined&&Number(previousRow.score)<70);const rubric=(()=>{try{return JSON.parse(row?.correction_note||'{}')}catch{return {}}})();return [s.id,{previous_position:row?.previous_position||previous,current_position:row?.current_position||(repeating?previous:''),score:row?.score??'',bacaan_score:rubric?.pra_quran?.bacaan_score??'',tajwid_score:rubric?.pra_quran?.tajwid_score??'',correction_note:rubric?.pra_quran?'':(row?.correction_note||''),teacher_note:row?.teacher_note||'',repeat_required:repeating,repeat_position:repeating?previous:''}]})));
     setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught([]);setDailyMaterialDetails(Object.fromEntries((materialDetails.data||[]).map(x=>[x.curriculum_item_id,{topic:x.topic||'',page_reference:x.page_reference||'',teacher_note:x.teacher_note||''}])));
     setDailyHistory(history.data||[]);
+    const draftKey='mqku-academic-draft:'+institutionId+':'+currentUserId+':'+meeting.id;
+    try{const raw=window.localStorage.getItem(draftKey);const saved=raw?JSON.parse(raw):null;if(saved&&saved.meetingId===meeting.id&&Date.now()-Number(saved.savedAt||0)<14*24*60*60*1000&&meeting.status!=='completed'){setDailyDraftCandidate(saved);}else{window.localStorage.removeItem(draftKey);setDailyDraftReady(true);}}catch(_){setDailyDraftReady(true);}
     setDailyLoading(false);
     } catch (err) {
       console.error('Gagal membuka Pembelajaran Harian:', err);
@@ -1013,6 +1024,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     } finally {
       setDailyLoading(false);
     }
+  }
+  function restoreDailyLocalDraft(){
+    if(!dailyDraftCandidate||dailyDraftCandidate.meetingId!==dailyMeeting?.id)return;
+    const d=dailyDraftCandidate;
+    setDailyAttendance(d.attendance||{});setDailyReadings(d.readings||{});setDailySharedPosition(d.sharedPosition||'');setDailyTaught(d.taught||[]);setDailyMaterialDetails(d.materialDetails||{});setDailyTeachingMode(d.teachingMode||'offline');setDailyMeetingUrl(d.meetingUrl||'');
+    setDailyDraftCandidate(null);setDailyDraftReady(true);setNotice('Catatan lokal berhasil dipulihkan. Periksa kembali lalu simpan draft ke server.');
   }
   async function saveDailyMeeting(complete=false){
     if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dibatalkan karena izin tanpa penggantian dan tidak dapat disimpan sebagai pertemuan terlaksana.');return;}
@@ -1031,6 +1048,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(detailRows.length){const {error:e}=await supabase.from('academic_meeting_material_details').upsert(detailRows,{onConflict:'meeting_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const {error:me}=await supabase.from('academic_meetings').update({status:complete?'completed':'draft',session_outcome:complete?'held':(dailyMeeting.session_outcome||'scheduled'),last_taught_by_user_id:uid,teaching_mode:dailyTeachingMode,online_meeting_url:dailyTeachingMode==='online'?(dailyMeetingUrl.trim()||null):null,updated_at:new Date().toISOString()}).eq('id',dailyMeeting.id);
     if(me){setError(me.message);setDailyLoading(false);return;}
+    try{window.localStorage.removeItem('mqku-academic-draft:'+institutionId+':'+currentUserId+':'+dailyMeeting.id);}catch(_){}
+    setDailyDraftCandidate(null);setDailyDraftReady(false);
     await openDailyMeeting();
     setDailyLoading(false);
     setError('');
@@ -1544,6 +1563,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <label><span style={labelStyle}>Tanggal pertemuan *</span><input type="date" style={fieldStyle} value={dailyDate} onChange={e=>{setDailyDate(e.target.value);setDailyMeeting(null);}}/></label>
           <button style={{...btn,alignSelf:'end'}} disabled={dailyLoading} onClick={openDailyMeeting}>{dailyLoading?'Memuat...':'Buka / Lanjutkan Pertemuan'}</button>
         </div>
+        {dailyDraftCandidate&&dailyMeeting&&<div style={{marginTop:12,padding:12,border:'1px solid #e7c978',background:'#fff9e9',borderRadius:10}}>
+          <b style={{fontSize:13,color:'#765719'}}>Ada cadangan catatan lokal yang belum dipulihkan.</b>
+          <p style={{fontSize:12,color:'#765719',margin:'5px 0 10px'}}>Disimpan {new Date(dailyDraftCandidate.savedAt).toLocaleString('id-ID')}. Pemulihan tidak langsung mengirim data ke server dan tidak menimpa catatan tersimpan sampai Anda menekan Simpan Draft.</p>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={btn} onClick={restoreDailyLocalDraft}>Pulihkan catatan lokal</button><button type="button" style={softBtn} onClick={()=>{try{window.localStorage.removeItem('mqku-academic-draft:'+institutionId+':'+currentUserId+':'+dailyMeeting.id);}catch(_){}setDailyDraftCandidate(null);setDailyDraftReady(true);}}>Abaikan cadangan</button></div>
+        </div>}
         {dailyClass&&<div style={{marginTop:12,padding:12,background:'#f4f8f4',border:'1px solid #dfe9e0',borderRadius:10,fontSize:13}}><b>{dailyClass.name}</b> · {dailyClass.level} · Pengajar: {dailyClass.teacher_name||'Lihat penugasan guru'} · {dailyStudents.length} santri</div>}
         {isTeacher&&<div style={{...panel,marginTop:12,border:'1px solid #dfe9e0'}}>
           <h3 style={{marginTop:0}}>Pengajuan Izin Guru</h3>
