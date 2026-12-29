@@ -1903,10 +1903,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:6,margin:'12px 0'}}>
               {['Hadir','Izin','Sakit','Alpa'].map((label,i)=><div key={label} style={{textAlign:'center',padding:'8px 3px',borderRadius:8,background:['#edf6ef','#fff8e9','#fff8e9','#fff0ed'][i]}}><div style={{fontSize:10,color:'#68796d'}}>{label}</div><b style={{fontSize:18,color:['#27613c','#8a641d','#8a641d','#a13f32'][i]}}>{[m.present,m.excused,m.sick,m.absent][i]}</b></div>)}
             </div>
-            <div style={{fontSize:12,color:'#607267',margin:'10px 0 5px',fontWeight:700}}>Santri hadir</div><div style={{fontSize:12,color:'#315b42',overflowWrap:'anywhere'}}>{m.attendance.filter(x=>x.status==='present').map(x=>x.student?.full_name||'Santri').join(', ')||'Belum ada yang hadir'}</div>
-            <div style={{fontSize:12,color:'#607267',margin:'10px 0 5px',fontWeight:700}}>Posisi / evaluasi bacaan</div><div style={{fontSize:12,color:'#315b42',overflowWrap:'anywhere'}}>{m.readings[0]?.current_position||'Belum ada catatan bacaan'}</div>
-            <div style={{fontSize:12,color:'#607267',margin:'10px 0 5px',fontWeight:700}}>Materi diajarkan</div><div style={{fontSize:12,color:'#718075',marginBottom:12,overflowWrap:'anywhere'}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'Belum ada materi tambahan tercatat'}</div>
-            <button type="button" style={{...softBtn,width:'100%'}} onClick={()=>selectHistoryMeeting(m)}>{historyMeeting?.id===m.id?'Detail sedang dibuka':'Lihat detail pertemuan'}</button>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap',fontSize:11,color:'#607267',margin:'2px 0 12px'}}>
+              <span>{m.readings.length} evaluasi bacaan</span><span>·</span><span>{m.materials.length} materi tercatat</span>
+            </div>
+            <button type="button" style={{...softBtn,width:'100%'}} onClick={()=>selectHistoryMeeting(m)}>Lihat detail pertemuan</button>
           </article>)}
         </div>
       </div>}
