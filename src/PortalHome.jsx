@@ -1,6 +1,6 @@
 import React from 'react';
 
-const mqkuLogoData = "/mqku-logo.jpg";
+const mqkuLogoData = "/logo-mqku.jpg";
 
 const apps = [
   { href:'/keuangan', eyebrow:'KEUANGAN & ADMINISTRASI', title:'MQKU Al Haqq Finance', description:'Transaksi, kas, laporan keuangan, dan mukafaah.', icon:'finance', tone:'finance', internal:true },
