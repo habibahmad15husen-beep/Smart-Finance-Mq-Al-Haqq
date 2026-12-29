@@ -1318,6 +1318,45 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setNotice('Cuti disetujui. Guru pengganti sementara ditetapkan per kelas; penugasan guru utama tetap tersimpan.');
     await loadAll();setBusy(false);
   }
+  async function approveSingleDayAbsence(r){
+    const uid=(await supabase.auth.getUser()).data.user?.id||null;
+    if(r.request_type!=='single_meeting'||!['holiday','reschedule'].includes(r.single_day_action)){setError('Jenis pengajuan satu hari tidak dikenali.');return;}
+    if(r.single_day_action==='reschedule'&&!r.proposed_replacement_date){setError('Tanggal pengganti belum diajukan.');return;}
+    const targetDate=r.proposed_replacement_date;
+    const periodForTarget=periods.find(p=>p.start_date<=targetDate&&p.end_date>=targetDate);
+    if(r.single_day_action==='reschedule'&&!periodForTarget){setError('Tanggal pengganti berada di luar periode akademik. Tambahkan atau aktifkan periode yang mencakup tanggal tersebut terlebih dahulu.');return;}
+    setBusy(true);setError('');setNotice('');
+    const originals=[];
+    for(const classId of (r.class_ids||[])){
+      const {data:rows,error}=await supabase.from('academic_meetings').select('*').eq('institution_id',institutionId).eq('class_id',classId).eq('meeting_date',r.start_date).limit(1);
+      if(error){setError('Gagal memeriksa jadwal kelas: '+error.message);setBusy(false);return;}
+      const original=rows?.[0];
+      if(!original||original.session_outcome!=='scheduled'){setError('Jadwal asli untuk '+(classes.find(c=>c.id===classId)?.name||'salah satu kelas')+' tidak ditemukan atau sudah diproses. Pengajuan tidak disetujui agar rekap tidak berubah keliru.');setBusy(false);return;}
+      originals.push(original);
+    }
+    if(r.single_day_action==='reschedule'){
+      for(const original of originals){
+        const {data:conflicts,error}=await supabase.from('academic_meetings').select('id').eq('institution_id',institutionId).eq('class_id',original.class_id).eq('meeting_date',targetDate).limit(1);
+        if(error){setError('Gagal memeriksa tanggal pengganti: '+error.message);setBusy(false);return;}
+        if((conflicts||[]).length){setError('Tanggal pengganti sudah memiliki jadwal untuk '+(classes.find(c=>c.id===original.class_id)?.name||'salah satu kelas')+'.');setBusy(false);return;}
+      }
+    }
+    for(const original of originals){
+      if(r.single_day_action==='holiday'){
+        const {error}=await supabase.from('academic_meetings').update({session_outcome:'cancelled_no_replacement',absence_request_id:r.id,outcome_reason:r.reason||'Kelas diliburkan atas persetujuan admin',updated_at:new Date().toISOString()}).eq('id',original.id).eq('session_outcome','scheduled');
+        if(error){setError('Gagal mencatat kelas libur: '+error.message);setBusy(false);return;}
+      }else{
+        const {error}=await supabase.from('academic_meetings').update({session_outcome:'rescheduled',rescheduled_to_date:targetDate,absence_request_id:r.id,outcome_reason:r.reason||'Jadwal diganti atas persetujuan admin',updated_at:new Date().toISOString()}).eq('id',original.id).eq('session_outcome','scheduled');
+        if(error){setError('Gagal menandai jadwal lama: '+error.message);setBusy(false);return;}
+        const {error:insertError}=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:original.class_id,period_id:periodForTarget.id,meeting_date:targetDate,teacher_user_id:original.teacher_user_id,teaching_mode:original.teaching_mode,online_meeting_url:original.online_meeting_url,session_outcome:'scheduled',status:'draft',rescheduled_from_meeting_id:original.id,absence_request_id:r.id});
+        if(insertError){await supabase.from('academic_meetings').update({session_outcome:'scheduled',rescheduled_to_date:null,absence_request_id:null,outcome_reason:null}).eq('id',original.id);setError('Jadwal pengganti gagal dibuat: '+insertError.message);setBusy(false);return;}
+      }
+    }
+    const {error:updateError}=await supabase.from('academic_teacher_absence_requests').update({status:'approved',resolution:r.single_day_action,reviewed_by:uid,reviewed_at:new Date().toISOString(),admin_note:r.single_day_action==='holiday'?'Kelas diliburkan oleh admin.':'Penggantian jadwal disetujui admin.'}).eq('id',r.id).eq('status','pending');
+    if(updateError){setError('Jadwal sudah diproses tetapi status pengajuan gagal diperbarui: '+updateError.message+' Hubungi pengelola sebelum menekan tombol lagi.');setBusy(false);return;}
+    setNotice(r.single_day_action==='holiday'?'Pengajuan disetujui. Pertemuan tercatat sebagai libur/batal.':'Pengajuan disetujui. Jadwal pengganti berhasil dibuat.');
+    await loadAll();setBusy(false);
+  }
   async function cancelTeacherAbsence(r){
     if(busy||r.status!=='pending')return;
     if(!window.confirm('Batalkan pengajuan izin/cuti ini? Pengajuan yang dibatalkan tidak dapat disetujui admin.'))return;
@@ -2008,7 +2047,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             {(r.class_ids||[]).map(classId=>{const cl=classes.find(x=>x.id===classId);const original=assignments.find(a=>a.class_id===classId)?.teacher_user_id||r.requested_by;const proposed=(r.proposed_substitutes||{})[classId];const chosen=(leaveSubstituteByRequest[r.id]||{})[classId]||proposed;const teacher=activeSubstituteTeachers.find(t=>t.authUserId===chosen);return <div key={classId} style={{padding:9,border:'1px solid #e3ebe4',borderRadius:9}}><div style={{fontSize:13,fontWeight:600}}>{cl?.name||'Kelas'} · {teacher?.full_name||'Calon belum ditentukan'}</div><MQSelect style={{...fieldStyle,marginTop:6}} value={chosen||''} onChange={e=>{setLeaveSubstituteByRequest(old=>({...old,[r.id]:{...(old[r.id]||{}),[classId]:e.target.value}}));setLeaveSubstituteConfirmed(old=>({...old,[r.id]:{...(old[r.id]||{}),[classId]:false}}));}}><option value="">Pilih guru pengganti</option>{activeSubstituteTeachers.filter(t=>t.authUserId!==r.requested_by&&t.authUserId!==original).map(t=><option key={t.authUserId} value={t.authUserId}>{t.full_name}</option>)}</MQSelect><label style={{display:'flex',gap:7,alignItems:'center',fontSize:12,marginTop:7}}><input type="checkbox" checked={!!leaveSubstituteConfirmed[r.id]?.[classId]} onChange={e=>setLeaveSubstituteConfirmed(old=>({...old,[r.id]:{...(old[r.id]||{}),[classId]:e.target.checked}}))}/> Saya sudah mengonfirmasi guru ini bersedia</label></div>})}
             <button type="button" style={btn} disabled={busy||(r.class_ids||[]).some(id=>!((leaveSubstituteByRequest[r.id]||{})[id]||(r.proposed_substitutes||{})[id])||!leaveSubstituteConfirmed[r.id]?.[id])} onClick={()=>approveLongLeave(r)}>Setujui & Tugaskan</button>
           </div>}
-          {r.request_type==='single_meeting'&&<small style={{display:'block',marginTop:7,color:'#98752b'}}>Izin satu hari memerlukan tindak lanjut admin untuk memproses pilihan jadwal/kelas.</small>}
+          {r.request_type==='single_meeting'&&r.single_day_action==='reschedule'&&<button type="button" style={{...btn,marginTop:10}} disabled={busy} onClick={()=>approveSingleDayAbsence(r)}>Setujui penggantian jadwal</button>}
+          {r.request_type==='single_meeting'&&r.single_day_action==='holiday'&&<button type="button" style={{...btn,marginTop:10}} disabled={busy} onClick={()=>approveSingleDayAbsence(r)}>Setujui & catat kelas libur</button>}
+          {r.request_type==='single_meeting'&&<small style={{display:'block',marginTop:7,color:'#718075'}}>Persetujuan akan memproses jadwal kelas sesuai tindakan yang diajukan guru.</small>}
         </div>)}
       </div>
     </div>}
