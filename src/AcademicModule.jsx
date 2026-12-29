@@ -2092,7 +2092,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <button type="button" style={softBtn} disabled={busy} onClick={()=>restoreApprovedHoliday(r)}>Pulihkan jadwal pembelajaran</button>
           </div>)}
         </div>}
-      </div>
     </div>}
     {tab==='teachingRecap' && <div style={{display:'grid',gap:14}}>
       <div style={panel}><h3 style={{marginTop:0}}>Rekap Aktivitas Mengajar Guru</h3>
