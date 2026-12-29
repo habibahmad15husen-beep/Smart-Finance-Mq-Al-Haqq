@@ -70,6 +70,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [studentLevelFilter,setStudentLevelFilter]=useState('all');
   const [studentClassFilter,setStudentClassFilter]=useState('all');
   const [showStudentFilters,setShowStudentFilters]=useState(false);
+  const [studentImportPreview,setStudentImportPreview]=useState([]);
+  const [studentImportName,setStudentImportName]=useState('');
+  const [studentImportBusy,setStudentImportBusy]=useState(false);
   const [classes, setClasses] = useState([]);
   const [periods, setPeriods] = useState([]);
   const activePeriod = periods.find(p=>p.active===true) || null;
@@ -993,6 +996,21 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setNotice('Data ' + visibleStudents.length + ' santri berhasil diekspor ke CSV yang dapat dibuka di Excel.');
   }
 
+  function downloadStudentImportTemplate(){
+    const h=['Nama santri','Tanggal bergabung','Tempat lahir','Tanggal lahir','Jenjang','Kelas','Jenis kelamin','Nama ayah','WhatsApp ayah','Nama ibu','WhatsApp ibu','Alamat'];
+    const sample=['Nama lengkap santri','2026-12-01','','','Iqro','Nama kelas','Laki-laki','','','','',''];
+    const csv='\\uFEFF'+[h,sample].map(r=>r.map(v=>'\"'+String(v).replace(/\"/g,'\"\"')+'\"').join(',')).join('\\r\\n');
+    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download='template-impor-santri-mqku.csv';a.click();URL.revokeObjectURL(url);
+  }
+  async function previewStudentImport(file){
+    if(!file)return;setStudentImportBusy(true);setError('');
+    try{const text=(await file.text()).replace(/^\\uFEFF/,'');const lines=text.split(/\\r?\\n/).filter(x=>x.trim());const parse=line=>{const out=[];let v='',q=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='\"'&&q&&line[i+1]==='\"'){v+='\"';i++;}else if(ch==='\"')q=!q;else if(ch===','&&!q){out.push(v);v='';}else v+=ch;}out.push(v);return out;};
+      if(lines.length<2)throw Error('File belum memiliki baris data.');const heads=parse(lines[0]).map(x=>x.trim().toLowerCase());const required=['nama santri','tanggal bergabung','jenjang','kelas','jenis kelamin'];const missing=required.filter(x=>!heads.includes(x));if(missing.length)throw Error('Kolom wajib hilang: '+missing.join(', '));
+      const rows=lines.slice(1).map((line,i)=>{const vals=parse(line);const get=k=>String(vals[heads.indexOf(k)]||'').trim();const x={row:i+2,name:get('nama santri'),joined:get('tanggal bergabung'),birthPlace:get('tempat lahir'),birthDate:get('tanggal lahir'),level:get('jenjang'),className:get('kelas'),gender:get('jenis kelamin'),father:get('nama ayah'),fatherWa:get('whatsapp ayah').replace(/[ .()-]/g,''),mother:get('nama ibu'),motherWa:get('whatsapp ibu').replace(/[ .()-]/g,''),address:get('alamat')};x.errors=[];if(!x.name)x.errors.push('Nama wajib');if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(x.joined))x.errors.push('Tanggal bergabung harus YYYY-MM-DD');if(x.birthDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(x.birthDate))x.errors.push('Tanggal lahir tidak valid');if(!LEVELS.includes(x.level))x.errors.push('Jenjang tidak valid');x.gender=['L','Laki-laki'].includes(x.gender)?'L':['P','Perempuan'].includes(x.gender)?'P':'';if(!x.gender)x.errors.push('Jenis kelamin tidak valid');const cl=classes.find(z=>z.name.toLowerCase()===x.className.toLowerCase()&&z.level===x.level&&z.gender===x.gender&&z.active!==false);if(!cl)x.errors.push('Kelas aktif tidak cocok');else x.classId=cl.id;for(const p of [x.fatherWa,x.motherWa])if(p&&!/^\\+?\\d{8,15}$/.test(p))x.errors.push('Nomor WhatsApp tidak valid');if(students.some(s=>s.full_name.toLowerCase()===x.name.toLowerCase()))x.errors.push('Nama sudah terdaftar');x.valid=x.errors.length===0;return x;});
+      setStudentImportPreview(rows);setStudentImportName(file.name);setNotice('Pratinjau: '+rows.filter(x=>x.valid).length+' valid, '+rows.filter(x=>!x.valid).length+' perlu diperbaiki.');
+    }catch(e){setStudentImportPreview([]);setError('File impor gagal dibaca: '+e.message);}finally{setStudentImportBusy(false);}
+  }
+  async function saveStudentImport(){const rows=studentImportPreview.filter(x=>x.valid);if(!rows.length)return;if(!window.confirm('Impor '+rows.length+' santri valid? Nomor induk akan dibuat otomatis.'))return;setStudentImportBusy(true);let ok=0;const failed=[];for(const x of rows){try{const {data:n,error:e}=await supabase.rpc('create_academic_student',{p_institution_id:institutionId,p_full_name:x.name,p_gender:x.gender,p_level:x.level,p_entry_year:Number(x.joined.slice(0,4)),p_birth_place:x.birthPlace||null,p_birth_date:x.birthDate||null,p_address:x.address||null,p_father_name:x.father||null,p_father_whatsapp:x.fatherWa||null,p_mother_name:x.mother||null,p_mother_whatsapp:x.motherWa||null,p_class_id:x.classId});if(e)throw e;const {error:de}=await supabase.from('academic_students').update({joined_date:x.joined}).eq('institution_id',institutionId).eq('student_number',n);if(de)throw de;ok++;}catch(e){failed.push('Baris '+x.row+' '+x.name+': '+e.message);}}setStudentImportPreview([]);setStudentImportName('');setNotice('Impor selesai: '+ok+' berhasil, '+failed.length+' gagal. '+failed.join(' | '));await loadAll();setStudentImportBusy(false);}
   function exportMuhaffizhCsv() {
     const eligible = students.filter(s => {
       const classRow = classes.find(c => c.id === s.class_id);
@@ -1559,6 +1577,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <MQSelect aria-label="Filter kelas" style={{...fieldStyle,padding:'8px 9px',fontSize:13}} value={studentClassFilter} onChange={e=>setStudentClassFilter(e.target.value)}><option value="all">Semua kelas</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</MQSelect>
       </div>}
       <div style={{fontSize:11,color:'#64766a',marginBottom:7}}>Menampilkan {visibleStudents.length} dari {students.length} santri</div>
+      {!isTeacher&&<div style={{...panel,margin:'10px 0',padding:13}}>
+        <b>Impor banyak data santri</b><p style={{fontSize:12,color:'#718075'}}>Unduh template CSV, isi satu santri per baris, lalu unggah untuk pratinjau dan validasi.</p>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={softBtn} onClick={downloadStudentImportTemplate}>Unduh template impor</button><label style={{...btn,cursor:'pointer'}}>Pilih file CSV<input type="file" accept=".csv,text/csv" disabled={studentImportBusy} onChange={e=>previewStudentImport(e.target.files?.[0])} style={{display:'none'}}/></label></div>
+        {studentImportName&&<p style={{fontSize:12}}>File: {studentImportName}</p>}
+        {studentImportPreview.length>0&&<div style={{marginTop:8}}><b style={{fontSize:12}}>Pratinjau: {studentImportPreview.filter(x=>x.valid).length} valid · {studentImportPreview.filter(x=>!x.valid).length} bermasalah</b><div style={{maxHeight:220,overflowY:'auto'}}>{studentImportPreview.map(x=><div key={x.row} style={{padding:7,borderBottom:'1px solid #edf1ed',fontSize:12}}><b>Baris {x.row}: {x.name||'(tanpa nama)'}</b> <span style={{color:x.valid?'#247447':'#a13f32'}}>{x.valid?'Valid':x.errors.join(' · ')}</span></div>)}</div><button type="button" style={{...btn,width:'100%',marginTop:8}} disabled={studentImportBusy||!studentImportPreview.some(x=>x.valid)} onClick={saveStudentImport}>Impor {studentImportPreview.filter(x=>x.valid).length} santri valid</button></div>}
+      </div>}
       {!isTeacher&&<div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'8px 0 12px'}}>
         <button type="button" style={{...btn,flex:'1 1 150px'}} onClick={exportStudentsCsv}>⬇ Unduh Excel (CSV)</button>
         <button type="button" style={{...btn,flex:'1 1 190px',background:'#a27d35'}} onClick={exportMuhaffizhCsv}>⇧ Kirim Data Pra Tahfizh/Tahfizh</button>
