@@ -1221,8 +1221,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       return;
     }
     if(!meeting){
-      const assignedTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||null;
-      if(!uid||!assignedTeacher||assignedTeacher!==uid){setError('Akun guru ini tidak cocok dengan penugasan kelas yang dipilih. Hubungi admin untuk memeriksa Akun & Penugasan.');setDailyLoading(false);return;}
+      if(!uid){setError('Sesi login guru tidak ditemukan. Keluar lalu masuk kembali.');setDailyLoading(false);return;}
+      const {data:assignmentRow,error:assignmentError}=await supabase.from('academic_class_assignments').select('teacher_user_id,institution_id').eq('class_id',dailyClassId).eq('institution_id',institutionId).eq('teacher_user_id',uid).maybeSingle();
+      if(assignmentError){setError('Tidak dapat memverifikasi penugasan kelas dari akun guru: '+assignmentError.message);setDailyLoading(false);return;}
+      if(!assignmentRow){setError('Akun guru yang sedang login tidak tercatat sebagai pengajar kelas ini. Minta admin memeriksa menu Akun & Penugasan. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
+      const {data:rlsAllowed,error:rlsCheckError}=await supabase.rpc('is_academic_teacher_for_class',{p_class_id:dailyClassId});
+      if(rlsCheckError){setError('Pemeriksaan izin database gagal: '+rlsCheckError.message+'. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
+      if(rlsAllowed!==true){setError('Database belum mengenali akun ini sebagai guru aktif untuk kelas yang dipilih. Periksa akun guru, status aktif, dan penugasan sementara. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
       const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:uid,substitute_teacher_user_id:null}).select('*').single();
       meeting=created.data;meetingError=created.error;
     }else{
