@@ -228,6 +228,40 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [scores, setScores] = useState({});
   const [notes, setNotes] = useState({});
   const [editingEvaluation, setEditingEvaluation] = useState(null);
+  const [restoredAcademicKey, setRestoredAcademicKey] = useState('');
+  const academicDraftKey = currentUserId ? 'mqku-academic-work:' + institutionId + ':' + currentUserId : '';
+  useEffect(() => {
+    if (!academicDraftKey) return;
+    try {
+      const raw = window.localStorage.getItem(academicDraftKey);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && Date.now() - Number(saved.savedAt || 0) < 14 * 24 * 60 * 60 * 1000) {
+          if (typeof saved.tab === 'string') setTab(saved.tab);
+          if (saved.evalForm && typeof saved.evalForm === 'object') setEvalForm(old => ({...old,...saved.evalForm}));
+          if (saved.scores && typeof saved.scores === 'object') setScores(saved.scores);
+          if (saved.notes && typeof saved.notes === 'object') setNotes(saved.notes);
+          if (saved.dailyDate) setDailyDate(saved.dailyDate);
+          if (saved.dailyClassId) setDailyClassId(saved.dailyClassId);
+          if (saved.dailyPeriodId) setDailyPeriodId(saved.dailyPeriodId);
+          if (saved.dailyAttendance) setDailyAttendance(saved.dailyAttendance);
+          if (saved.dailyReadings) setDailyReadings(saved.dailyReadings);
+          if (saved.dailySharedPosition) setDailySharedPosition(saved.dailySharedPosition);
+          if (saved.dailyTaught) setDailyTaught(saved.dailyTaught);
+          if (saved.dailyMaterialDetails) setDailyMaterialDetails(saved.dailyMaterialDetails);
+          if (saved.dailyDone) setDailyDone(saved.dailyDone);
+        }
+      }
+    } catch (_) {}
+    setRestoredAcademicKey(academicDraftKey);
+  }, [academicDraftKey]);
+  useEffect(() => {
+    if (!academicDraftKey || restoredAcademicKey !== academicDraftKey) return;
+    try {
+      window.localStorage.setItem(academicDraftKey, JSON.stringify({savedAt:Date.now(),tab,evalForm,scores,notes,dailyDate,dailyClassId,dailyPeriodId,dailyAttendance,dailyReadings,dailySharedPosition,dailyTaught,dailyMaterialDetails,dailyDone}));
+    } catch (_) {}
+  }, [academicDraftKey,restoredAcademicKey,tab,evalForm,scores,notes,dailyDate,dailyClassId,dailyPeriodId,dailyAttendance,dailyReadings,dailySharedPosition,dailyTaught,dailyMaterialDetails,dailyDone]);
+
   const [evaluationEditScores,setEvaluationEditScores]=useState({});
   const [evaluationEditNotes,setEvaluationEditNotes]=useState({});
   const [evaluationEditProgress,setEvaluationEditProgress]=useState({});
