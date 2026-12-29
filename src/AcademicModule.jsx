@@ -1932,7 +1932,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <label><span style={labelStyle}>Tanggal mulai *</span><input required type="date" style={fieldStyle} value={absenceStartDate} onChange={e=>{setAbsenceStartDate(e.target.value);if(absenceEndDate<e.target.value)setAbsenceEndDate(e.target.value);}}/></label>
             <label><span style={labelStyle}>Tanggal selesai *</span><input required type="date" min={absenceStartDate} style={fieldStyle} value={absenceEndDate} onChange={e=>setAbsenceEndDate(e.target.value)}/></label>
           </div>
-          {#if false}{/if}
           <div style={{padding:12,borderRadius:10,background:'#f4f8f4',border:'1px solid #dfe9e0',fontSize:13}}>
             <b>Kategori pengajuan: </b>{!absenceStartDate||!absenceEndDate?'Pilih tanggal':Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1===1?'Izin 1 hari':Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1<=7?'Cuti pendek (2–7 hari)':'Cuti panjang (8–30 hari)'}
           </div>
