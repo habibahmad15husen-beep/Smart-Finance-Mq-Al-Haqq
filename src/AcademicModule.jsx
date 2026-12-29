@@ -1256,7 +1256,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   async function saveDailyMeeting(complete=false){
     if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}
     if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dikunci karena izin guru telah disetujui admin.');return;}
-    const {data:approvedAbsence,error:absenceCheckError}=await supabase.from('academic_teacher_absence_requests').select('id').eq('institution_id',institutionId).eq('status','approved').eq('resolution','no_replacement').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).maybeSingle();
+    const {data:approvedAbsence,error:absenceCheckError}=await supabase.from('academic_teacher_absence_requests').select('id').eq('institution_id',institutionId).eq('status','approved').eq('requested_by',uid).eq('resolution','no_replacement').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).maybeSingle();
     if(absenceCheckError){setError('Status izin tidak dapat diverifikasi. Simpan dibatalkan demi keamanan data: '+absenceCheckError.message);return;}
     if(approvedAbsence){setError('Pertemuan dikunci karena izin guru pada tanggal ini telah disetujui admin. Hubungi admin untuk memulihkan jadwal.');setDailyMeeting(old=>old?{...old,session_outcome:'cancelled_no_replacement'}:old);return;}
     const isIqroClass=dailyLevel.includes('iqro')||dailyLevel.includes('iqra');
