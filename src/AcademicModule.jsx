@@ -54,6 +54,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [teachers,setTeachers]=useState([]);
   const [substitutionRequests,setSubstitutionRequests]=useState([]);
   const [absenceRequests,setAbsenceRequests]=useState([]);
+  const [temporaryAssignments,setTemporaryAssignments]=useState([]);
+  const [adminTempTeacherId,setAdminTempTeacherId]=useState('');
   const [absenceStartDate,setAbsenceStartDate]=useState(new Date().toISOString().slice(0,10));
   const [absenceEndDate,setAbsenceEndDate]=useState(new Date().toISOString().slice(0,10));
   const [absenceClassIds,setAbsenceClassIds]=useState([]);
@@ -248,7 +250,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_teacher_absence_requests').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(100),
       supabase.from('academic_teacher_accounts').select('id,teacher_id,username,user_id').eq('institution_id',institutionId),
       supabase.from('academic_examiner_assignments').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}),
-      supabase.from('academic_iqro_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false})
+      supabase.from('academic_iqro_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false}),
+      supabase.from('academic_teacher_temporary_assignments').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}).limit(200)
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -267,6 +270,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setMeetings(tasks[10].data || []);
     setSubstitutionRequests(tasks[11].data || []);
     setAbsenceRequests(tasks[12].data || []);
+    setTemporaryAssignments(tasks[16]?.data || []);
     setTeacherAccounts(tasks[13].data || []);
     setExaminerAssignments(tasks[14]?.data || []);
   }
@@ -999,11 +1003,23 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
   async function reviewTeacherAbsence(r,resolution){
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
+    if(resolution==='substitute'&&!adminTempTeacherId){setError('Pilih guru pengganti sementara terlebih dahulu.');return;}
     setBusy(true);setError('');setNotice('');
     const {error:e1}=await supabase.from('academic_teacher_absence_requests').update({
       status:'approved',resolution,reviewed_by:uid,reviewed_at:new Date().toISOString()
     }).eq('id',r.id).eq('status','pending');
     if(e1){setError('Persetujuan izin gagal: '+e1.message);setBusy(false);return;}
+    if(resolution==='substitute'){
+      const rows=[];
+      for(const classId of (r.class_ids||[])){
+        const owner=assignments.find(a=>a.class_id===classId&&a.teacher_user_id===r.requested_by);
+        if(!owner){setError('Pengalihan dibatalkan: penugasan guru utama tidak ditemukan untuk salah satu kelas.');setBusy(false);await loadAll();return;}
+        rows.push({institution_id:institutionId,absence_request_id:r.id,class_id:classId,original_teacher_user_id:r.requested_by,substitute_teacher_user_id:adminTempTeacherId,start_date:r.start_date,end_date:r.end_date,status:'active',created_by:uid});
+      }
+      const {error:assignError}=await supabase.from('academic_teacher_temporary_assignments').insert(rows);
+      if(assignError){setError('Izin disetujui, tetapi pengalihan penugasan gagal: '+assignError.message);setBusy(false);await loadAll();return;}
+      setAdminTempTeacherId('');
+    }
     if(resolution==='no_replacement'){
       const {data:existing,error:findError}=await supabase.from('academic_meetings').select('id').in('class_id',r.class_ids||[]).gte('meeting_date',r.start_date).lte('meeting_date',r.end_date);
       if(findError){setError('Izin disetujui, tetapi status pertemuan belum diperbarui: '+findError.message);setBusy(false);await loadAll();return;}
@@ -1013,7 +1029,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         if(upError){setError('Izin disetujui, tetapi penandaan pertemuan gagal: '+upError.message);setBusy(false);await loadAll();return;}
       }
     }
-    setNotice(resolution==='no_replacement'?'Izin disetujui tanpa penggantian. Pertemuan yang tidak terlaksana dihitung 0.':'Izin disetujui. Silakan lanjutkan pengaturan pengganti atau jadwal ulang pada pengajuan ini.');
+    setNotice(resolution==='no_replacement'?'Izin disetujui tanpa penggantian. Pertemuan yang tidak terlaksana dihitung 0.':resolution==='substitute'?'Izin disetujui dan kelas dialihkan sementara kepada guru pengganti. Guru utama dinonaktifkan dari kelas selama periode tersebut.':'Izin disetujui. Silakan atur jadwal ulang pada pengajuan ini.');
     await loadAll();setBusy(false);
   }
   async function submitSubstitutionRequest(e){
@@ -1494,8 +1510,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <h3 style={{marginTop:0}}>Persetujuan Izin Guru</h3>
           {absenceRequests.filter(x=>x.status==='pending').length===0?<p style={{fontSize:13,color:'#718075'}}>Tidak ada pengajuan izin yang menunggu.</p>:absenceRequests.filter(x=>x.status==='pending').map(r=><div key={r.id} style={{padding:'10px 0',borderBottom:'1px solid #e5ece6'}}>
             <b>{teachers.find(t=>t.user_id===r.requested_by)?.full_name||'Guru'} · {r.start_date} s.d. {r.end_date}</b>
+             <label style={{display:'block',margin:'8px 0'}}><span style={labelStyle}>Guru pengganti sementara</span><select style={fieldStyle} value={adminTempTeacherId} onChange={e=>setAdminTempTeacherId(e.target.value)}><option value=''>Pilih guru berakun</option>{teachers.filter(t=>t.active!==false&&t.status==='active'&&t.user_id&&t.user_id!==r.requested_by).map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</select></label>
             <div style={{fontSize:12,color:'#68796d',margin:'5px 0'}}>{(r.class_ids||[]).map(id=>classes.find(c=>c.id===id)?.name||'Kelas').join(', ')} · {r.reason}</div>
-            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={btn} disabled={busy} onClick={()=>reviewTeacherAbsence(r,'no_replacement')}>Setujui tanpa pengganti (0 pertemuan)</button><button type="button" style={softBtn} disabled={busy} onClick={()=>reviewTeacherAbsence(r,'substitute')}>Setujui, atur guru pengganti</button><button type="button" style={softBtn} disabled={busy} onClick={()=>reviewTeacherAbsence(r,'reschedule')}>Setujui, jadwalkan ulang</button></div>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={btn} disabled={busy} onClick={()=>reviewTeacherAbsence(r,'no_replacement')}>Setujui tanpa pengganti</button><button type="button" style={softBtn} disabled={busy||!adminTempTeacherId} onClick={()=>reviewTeacherAbsence(r,'substitute')}>Setujui & alihkan kelas sementara</button><button type="button" style={softBtn} disabled={busy} onClick={()=>reviewTeacherAbsence(r,'reschedule')}>Setujui, jadwalkan ulang</button></div>
           </div>)}
         </div>}
 
