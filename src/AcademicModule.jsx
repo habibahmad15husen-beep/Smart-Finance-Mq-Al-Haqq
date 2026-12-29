@@ -1332,7 +1332,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       if(error){setError('Gagal memeriksa jadwal kelas: '+error.message);setBusy(false);return;}
       const original=rows?.[0]||null;
       if(r.single_day_action==='reschedule'&&(!original||original.session_outcome!=='scheduled')){setError('Jadwal asli untuk '+(classes.find(c=>c.id===classId)?.name||'salah satu kelas')+' tidak ditemukan atau sudah diproses. Penggantian jadwal belum dapat disetujui.');setBusy(false);return;}
-      if(original&&original.session_outcome!=='scheduled'&&r.single_day_action==='holiday'){setError('Pertemuan '+(classes.find(c=>c.id===classId)?.name||'salah satu kelas')+' sudah diproses sebelumnya.');setBusy(false);return;}
+      if(original&&original.session_outcome!=='scheduled'&&r.single_day_action==='holiday'&&!(original.session_outcome==='cancelled_no_replacement'&&original.absence_request_id===r.id)){setError('Pertemuan '+(classes.find(c=>c.id===classId)?.name||'salah satu kelas')+' sudah diproses untuk pengajuan lain atau sudah terlaksana.');setBusy(false);return;}
       originals.push({classId,original});
     }
     if(r.single_day_action==='reschedule'){
@@ -1345,6 +1345,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     for(const {classId,original} of originals){
       if(r.single_day_action==='holiday'){
         if(!original)continue;
+        if(original.session_outcome==='cancelled_no_replacement'&&original.absence_request_id===r.id)continue;
         const {error}=await supabase.from('academic_meetings').update({session_outcome:'cancelled_no_replacement',absence_request_id:r.id,outcome_reason:r.reason||'Kelas diliburkan atas persetujuan admin',updated_at:new Date().toISOString()}).eq('id',original.id).eq('session_outcome','scheduled');
         if(error){setError('Gagal mencatat kelas libur: '+error.message);setBusy(false);return;}
       }else{
