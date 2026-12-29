@@ -227,6 +227,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [scores, setScores] = useState({});
   const [notes, setNotes] = useState({});
   const [editingEvaluation, setEditingEvaluation] = useState(null);
+  const [evaluationEditScores,setEvaluationEditScores]=useState({});
+  const [evaluationEditNotes,setEvaluationEditNotes]=useState({});
+  const [evaluationEditProgress,setEvaluationEditProgress]=useState({});
+  const [evaluationEditBusy,setEvaluationEditBusy]=useState(false);
 
   const visibleStudents=students.filter(s=>{
     const q=studentSearch.trim().toLocaleLowerCase('id');
@@ -953,16 +957,44 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   async function editEvaluation(item) {
-    const { data: scoreRows, error: scoreError } = await supabase.from('academic_scores').select('*').eq('evaluation_id', item.id);
-    if (scoreError) { setError(scoreError.message); return; }
-    const rubricId = item.rubric_id || scoreRows?.[0]?.rubric_id || '';
+    setError('');setNotice('');
+    const {data:scoreRows,error:scoreError}=await supabase.from('academic_scores').select('*').eq('evaluation_id',item.id);
+    if(scoreError){setError('Nilai evaluasi gagal dimuat: '+scoreError.message);return;}
+    const rubricCriteria=criteria.filter(c=>c.rubric_id===item.rubric_id);
+    if(!rubricCriteria.length){setError('Kriteria rubrik tidak ditemukan. Data tidak diubah.');return;}
+    const scoreMap=Object.fromEntries((scoreRows||[]).map(x=>[x.criterion_id,String(x.score??'')]));
+    setEvaluationEditScores(scoreMap);
+    setEvaluationEditNotes({teacher_note:item.teacher_note||'',strengths:item.strengths||'',improvement_note:item.improvement_note||'',next_target:item.next_target||''});
+    setEvaluationEditProgress({iqra_jilid_start:item.iqra_jilid_start||item.iqra_jilid||'',iqra_jilid_end:item.iqra_jilid_end||item.iqra_jilid||'',iqra_start_date:item.iqra_start_date||'',iqra_end_date:item.iqra_end_date||'',iqra_page_start:item.iqra_page_start??'',iqra_page_end:item.iqra_page_end??'',memorization_target:item.memorization_target||'',memorization_progress:item.memorization_progress||'',assessment_date:item.assessment_date||''});
     setEditingEvaluation(item);
-    setEvalForm({ student_id: item.student_id, period_id: item.period_id, rubric_id: rubricId, iqra_jilid_start:item.iqra_jilid_start||item.iqra_jilid||'', iqra_jilid_end:item.iqra_jilid_end||item.iqra_jilid||'', iqra_start_date:item.iqra_start_date||item.assessment_date||'', iqra_end_date:item.iqra_end_date||item.assessment_date||'', iqra_page_start:item.iqra_page_start||'', iqra_page_end:item.iqra_page_end||'', memorization_target:item.memorization_target||'', memorization_progress:item.memorization_progress||'', assessment_date: item.assessment_date });
-    setScores(Object.fromEntries((scoreRows || []).map(x => [x.criterion_id, x.score])));
-    const {data:chosenItems}=await supabase.from('academic_evaluation_items').select('curriculum_item_id').eq('evaluation_id',item.id);
-    setSelectedCurriculumItems((chosenItems||[]).map(x=>x.curriculum_item_id));
-    setNotes({ teacher_note: item.teacher_note || '', strengths: item.strengths || '', improvement_note: item.improvement_note || '', next_target: item.next_target || '' });
-    setTab('assessment');
+  }
+
+  async function saveEvaluationEdit(){
+    if(!editingEvaluation)return;
+    const rubricCriteria=criteria.filter(c=>c.rubric_id===editingEvaluation.rubric_id);
+    for(const c of rubricCriteria){const raw=evaluationEditScores[c.id];if(raw===''||raw===null||raw===undefined||!Number.isInteger(Number(raw))||Number(raw)<0||Number(raw)>100){setError('Nilai '+c.name+' wajib diisi dengan bilangan bulat 0–100. Tidak ada data yang diubah.');return;}}
+    const p=evaluationEditProgress;
+    if(String(rubrics.find(r=>r.id===editingEvaluation.rubric_id)?.title||'').toLowerCase()==='bacaan iqra'){
+      if(!p.iqra_jilid_start||!p.iqra_jilid_end||p.iqra_page_start===''||p.iqra_page_end===''||!p.iqra_start_date||!p.iqra_end_date){setError('Lengkapi seluruh data perkembangan Bacaan Iqra.');return;}
+      if(p.iqra_end_date<p.iqra_start_date||Number(p.iqra_jilid_end)*10000+Number(p.iqra_page_end)<Number(p.iqra_jilid_start)*10000+Number(p.iqra_page_start)){setError('Periksa kembali tanggal dan capaian awal/akhir Iqra.');return;}
+    }
+    setEvaluationEditBusy(true);setError('');setNotice('');
+    try{
+      const payload={assessment_date:p.assessment_date||editingEvaluation.assessment_date,teacher_note:evaluationEditNotes.teacher_note||null,strengths:evaluationEditNotes.strengths||null,improvement_note:evaluationEditNotes.improvement_note||null,next_target:evaluationEditNotes.next_target||null,iqra_jilid:p.iqra_jilid_end?Number(p.iqra_jilid_end):null,iqra_jilid_start:p.iqra_jilid_start?Number(p.iqra_jilid_start):null,iqra_jilid_end:p.iqra_jilid_end?Number(p.iqra_jilid_end):null,iqra_start_date:p.iqra_start_date||null,iqra_end_date:p.iqra_end_date||null,iqra_page_start:p.iqra_page_start===''?null:Number(p.iqra_page_start),iqra_page_end:p.iqra_page_end===''?null:Number(p.iqra_page_end),memorization_target:p.memorization_target||null,memorization_progress:p.memorization_progress||null,updated_at:new Date().toISOString()};
+      const {error:rowError}=await supabase.from('academic_evaluations').update(payload).eq('id',editingEvaluation.id).eq('institution_id',institutionId);
+      if(rowError)throw rowError;
+      const {data:existingRows,error:readError}=await supabase.from('academic_scores').select('*').eq('evaluation_id',editingEvaluation.id);
+      if(readError)throw readError;
+      for(const c of rubricCriteria){
+        const existing=(existingRows||[]).find(x=>x.criterion_id===c.id);
+        const scorePayload={score:Number(evaluationEditScores[c.id]),note:existing?.note??null};
+        if(existing){const {error:e}=await supabase.from('academic_scores').update(scorePayload).eq('id',existing.id).eq('evaluation_id',editingEvaluation.id);if(e)throw e;}
+        else{const {error:e}=await supabase.from('academic_scores').insert({institution_id:institutionId,evaluation_id:editingEvaluation.id,rubric_id:editingEvaluation.rubric_id,criterion_id:c.id,...scorePayload});if(e)throw e;}
+      }
+      setEditingEvaluation(null);setEvaluationEditScores({});setEvaluationEditNotes({});setEvaluationEditProgress({});
+      setNotice('Perubahan evaluasi berhasil disimpan.');await loadAll();
+    }catch(e){setError('Perubahan evaluasi belum selesai disimpan: '+(e?.message||'Kesalahan tidak diketahui')+'. Periksa kembali data sebelum mencoba lagi.');}
+    finally{setEvaluationEditBusy(false);}
   }
 
   function studentExportValue(value) {
@@ -2175,7 +2207,20 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       </div>
       {!evaluations.length && <p style={{color:'#6d7d71'}}>Belum ada evaluasi yang tersimpan.</p>}
       {evaluations.map(item=><div key={item.id} style={{padding:'13px 0',borderBottom:'1px solid #e6ede7'}}>
-        <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{item.academic_students?.full_name || students.find(s=>s.id===item.student_id)?.full_name || 'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>{rubrics.find(r=>r.id===item.rubric_id)?.title || 'Materi'} · {item.academic_periods?.name || periods.find(p=>p.id===item.period_id)?.name || '-'} · {item.assessment_date}</div></div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button style={softBtn} onClick={()=>editEvaluation(item)}>Edit</button>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Kisah Islami'].includes(rubrics.find(r=>r.id===item.rubric_id)?.title)&&<button style={softBtn} disabled={busy} onClick={()=>printIqroSemesterReport(item)}>Cetak rapor Iqro’ 6 bulan</button>}</div></div>
+        <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><b>{item.academic_students?.full_name || students.find(s=>s.id===item.student_id)?.full_name || 'Santri'}</b><div style={{fontSize:12,color:'#718075'}}>{rubrics.find(r=>r.id===item.rubric_id)?.title || 'Materi'} · {item.academic_periods?.name || periods.find(p=>p.id===item.period_id)?.name || '-'} · {item.assessment_date}</div></div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" style={softBtn} disabled={evaluationEditBusy} onClick={()=>editingEvaluation?.id===item.id?setEditingEvaluation(null):editEvaluation(item)}>{editingEvaluation?.id===item.id?'Tutup Edit':'Edit'}</button>{['Fiqih','Doa & Adab','Hafalan Surah Pendek','Kisah Islami'].includes(rubrics.find(r=>r.id===item.rubric_id)?.title)&&<button type="button" style={softBtn} disabled={busy} onClick={()=>printIqroSemesterReport(item)}>Cetak rapor Iqro’ 6 bulan</button>}</div></div>
+        {editingEvaluation?.id===item.id&&<div style={{marginTop:12,padding:13,border:'1px solid #cbdccf',borderRadius:12,background:'#f8fbf8'}}>
+          <h4 style={{margin:'0 0 10px'}}>Edit evaluasi · {rubrics.find(r=>r.id===item.rubric_id)?.title||'Materi'}</h4>
+          <label style={{display:'block',fontSize:12,fontWeight:700,marginBottom:8}}>Tanggal penilaian<input type="date" style={{...fieldStyle,marginTop:4}} value={evaluationEditProgress.assessment_date||''} onChange={e=>setEvaluationEditProgress(v=>({...v,assessment_date:e.target.value}))}/></label>
+          <b style={{fontSize:13}}>Nilai per kriteria (wajib 0–100)</b>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:8,marginTop:8}}>
+            {criteria.filter(c=>c.rubric_id===item.rubric_id).sort((a,b)=>a.sort_order-b.sort_order).map(c=><label key={c.id} style={{fontSize:12,fontWeight:700}}>{c.name} · Bobot {c.weight}%<input type="number" min="0" max="100" step="1" style={{...fieldStyle,marginTop:4}} value={evaluationEditScores[c.id]??''} onChange={e=>setEvaluationEditScores(v=>({...v,[c.id]:e.target.value}))}/></label>)}
+          </div>
+          {String(rubrics.find(r=>r.id===item.rubric_id)?.title||'').toLowerCase()==='bacaan iqra'&&<div style={{marginTop:10}}><b style={{fontSize:13}}>Perkembangan bacaan Iqra</b><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:8,marginTop:7}}>{[['iqra_jilid_start','Jilid awal'],['iqra_page_start','Halaman awal'],['iqra_jilid_end','Jilid akhir'],['iqra_page_end','Halaman akhir']].map(([k,l])=><label key={k} style={{fontSize:12}}>{l}<input type="number" min="1" style={{...fieldStyle,marginTop:4}} value={evaluationEditProgress[k]??''} onChange={e=>setEvaluationEditProgress(v=>({...v,[k]:e.target.value}))}/></label>)}{[['iqra_start_date','Tanggal awal'],['iqra_end_date','Tanggal akhir']].map(([k,l])=><label key={k} style={{fontSize:12}}>{l}<input type="date" style={{...fieldStyle,marginTop:4}} value={evaluationEditProgress[k]||''} onChange={e=>setEvaluationEditProgress(v=>({...v,[k]:e.target.value}))}/></label>)}</div></div>}
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:8,marginTop:10}}>
+            {Object.entries({teacher_note:'Catatan pengajar',strengths:'Kelebihan santri',improvement_note:'Hal yang perlu ditingkatkan',next_target:'Target berikutnya'}).map(([k,l])=><label key={k} style={{fontSize:12,fontWeight:700}}>{l}<textarea rows="2" style={{...fieldStyle,marginTop:4,minHeight:58}} value={evaluationEditNotes[k]||''} onChange={e=>setEvaluationEditNotes(v=>({...v,[k]:e.target.value}))}/></label>)}
+          </div>
+          <div style={{display:'flex',gap:8,justifyContent:'flex-end',marginTop:12}}><button type="button" style={softBtn} disabled={evaluationEditBusy} onClick={()=>setEditingEvaluation(null)}>Batal</button><button type="button" style={btn} disabled={evaluationEditBusy} onClick={saveEvaluationEdit}>{evaluationEditBusy?'Menyimpan...':'Simpan perubahan'}</button></div>
+        </div>}
         <div style={{fontSize:13,marginTop:6}}>Materi: {rubrics.find(r=>r.id===item.rubric_id)?.title || '-'} {(item.iqra_jilid_start||item.iqra_jilid) ? `· Iqra jilid ${item.iqra_jilid_start||item.iqra_jilid} hlm ${item.iqra_page_start} → jilid ${item.iqra_jilid_end||item.iqra_jilid} hlm ${item.iqra_page_end}` : item.memorization_target ? `· ${item.memorization_target}` : ''}</div>
         {rubrics.find(r=>r.id===item.rubric_id)?.title==='Bacaan Iqra' && (()=>{const j=iqraJourney(item);return <div style={{marginTop:9,padding:11,background:'#f0f6f1',borderRadius:10,fontSize:12}}><b>Perkembangan Iqra semester</b><div>Pertemuan perdana: {j.first?`${j.first.assessment_date} · Jilid ${j.first.iqra_jilid||'-'} halaman ${j.first.iqra_page_start||'-'}–${j.first.iqra_page_end||'-'}`:'Belum dicatat'}</div><div>Pertemuan terakhir: {j.last?`${j.last.assessment_date} · Jilid ${j.last.iqra_jilid||'-'} halaman ${j.last.iqra_page_start||'-'}–${j.last.iqra_page_end||'-'}`:'Belum dicatat'}</div><div style={{marginTop:4}}><b>Status: {j.status}</b> · Predikat: {j.grade}</div></div>})()}
         {item.teacher_note&&<div style={{fontSize:12,marginTop:7,color:'#52685a'}}>Catatan pengajar: {item.teacher_note}</div>}
