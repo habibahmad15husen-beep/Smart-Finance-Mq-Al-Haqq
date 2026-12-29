@@ -17,6 +17,7 @@ const parseIqroPosition = value => { const m=String(value||'').match(/jilid\s*(\
 const formatIqroPosition = value => value?.iqro_jilid&&value?.iqro_page ? `Jilid ${value.iqro_jilid} · Halaman ${value.iqro_page}` : value?.iqro_jilid ? `Jilid ${value.iqro_jilid}` : value?.iqro_page ? `Halaman ${value.iqro_page}` : '';
 const parseQuranPosition = value => { const t=String(value||''); const j=t.match(/juz\s*([0-9]+)/i); const p=t.match(/halaman\s*([0-9]+)/i); const surah=t.replace(/juz\s*[0-9]+/i,'').replace(/halaman\s*[0-9]+/i,'').replace(/[·|,]/g,' ').trim(); return {juz:j?.[1]||'',surah,halaman:p?.[1]||''}; };
 const formatQuranPosition = value => [value?.juz?`Juz ${value.juz}`:'',value?.surah||'',value?.halaman?`Halaman ${value.halaman}`:''].filter(Boolean).join(' · ');
+const formatReadingCorrection = value => { if(!value)return '-'; try{const data=typeof value==='string'?JSON.parse(value):value;const p=data?.pra_quran;if(p)return `Bacaan: ${p.bacaan_score??'-'}/100 · Tajwid: ${p.tajwid_score??'-'}/100 · Bobot 60% : 40%`;return typeof data==='string'?data:JSON.stringify(data);}catch{return String(value);} };
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
 const escapeHtml = value => String(value ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fieldStyle = { width: '100%', padding: '11px 12px', border: '1px solid #d8e2da', borderRadius: 10, background: '#fff', color: '#203c2c', fontSize: 14, boxSizing: 'border-box' };
@@ -1669,8 +1670,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {historyRows.length>0&&<div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
         <h3 style={{marginTop:0}}>Rekap Riwayat {historyRange==='week'?'Pekan':'Bulanan'}</h3>
         <p style={{fontSize:12,color:'#718075'}}>Pilih salah satu tanggal untuk membuka absensi dan catatan pembelajaran secara lengkap.</p>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(245px,1fr))',gap:10}}>
-          {historyRows.map(m=><article key={m.id} style={{border:'1px solid #dfe9e1',borderRadius:12,padding:13,background:historyMeeting?.id===m.id?'#f1f8f2':'#fff',minWidth:0}}>
+        <div style={{display:'flex',gap:10,overflowX:'auto',paddingBottom:6,alignItems:'stretch'}}>
+          {historyRows.map(m=><article key={m.id} style={{border:'1px solid #dfe9e1',borderRadius:12,padding:13,background:historyMeeting?.id===m.id?'#f1f8f2':'#fff',minWidth:260,flex:'1 0 270px'}}>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:8,flexWrap:'wrap'}}>
               <b style={{fontSize:14,color:'#244b34'}}>{new Date(m.meeting_date+'T12:00:00').toLocaleDateString('id-ID',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</b>
               <span style={{padding:'4px 8px',borderRadius:20,fontSize:11,fontWeight:800,background:m.status==='completed'?'#e8f5eb':'#fff5df',color:m.status==='completed'?'#27613c':'#8a641d'}}>{m.status==='completed'?'Selesai':'Draft'}</span>
@@ -1678,8 +1679,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:6,margin:'12px 0'}}>
               {['Hadir','Izin','Sakit','Alpa'].map((label,i)=><div key={label} style={{textAlign:'center',padding:'8px 3px',borderRadius:8,background:['#edf6ef','#fff8e9','#fff8e9','#fff0ed'][i]}}><div style={{fontSize:10,color:'#68796d'}}>{label}</div><b style={{fontSize:18,color:['#27613c','#8a641d','#8a641d','#a13f32'][i]}}>{[m.present,m.excused,m.sick,m.absent][i]}</b></div>)}
             </div>
-            <div style={{fontSize:12,color:'#607267',marginBottom:10}}>{m.readings.length} catatan bacaan · {m.materials.length} materi diajarkan</div>
-            <div style={{fontSize:12,color:'#718075',marginBottom:12,overflowWrap:'anywhere'}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'Belum ada materi tambahan tercatat'}</div>
+            <div style={{fontSize:12,color:'#607267',margin:'10px 0 5px',fontWeight:700}}>Santri hadir</div><div style={{fontSize:12,color:'#315b42',overflowWrap:'anywhere'}}>{m.attendance.filter(x=>x.status==='present').map(x=>x.student?.full_name||'Santri').join(', ')||'Belum ada yang hadir'}</div>
+            <div style={{fontSize:12,color:'#607267',margin:'10px 0 5px',fontWeight:700}}>Posisi / evaluasi bacaan</div><div style={{fontSize:12,color:'#315b42',overflowWrap:'anywhere'}}>{m.readings[0]?.current_position||'Belum ada catatan bacaan'}</div>
+            <div style={{fontSize:12,color:'#607267',margin:'10px 0 5px',fontWeight:700}}>Materi diajarkan</div><div style={{fontSize:12,color:'#718075',marginBottom:12,overflowWrap:'anywhere'}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'Belum ada materi tambahan tercatat'}</div>
             <button type="button" style={{...softBtn,width:'100%'}} onClick={()=>selectHistoryMeeting(m)}>{historyMeeting?.id===m.id?'Detail sedang dibuka':'Lihat detail pertemuan'}</button>
           </article>)}
         </div>
@@ -1703,7 +1705,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             {historyReadings.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).map(x=><article key={x.id} style={{padding:12,border:'1px solid #e2eae3',borderRadius:11,background:'#fff',minWidth:0}}>
               <div style={{fontWeight:800,color:'#244b34',fontSize:14,marginBottom:9}}>{x.student?.full_name||'Santri'} <span style={{fontWeight:500,color:'#718075'}}>· {x.subject}</span></div>
               {!isHistorySharedQuran&&<div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:9,marginBottom:9}}><div style={{minWidth:0}}><span style={labelStyle}>Posisi sebelumnya</span><div style={{fontSize:13,overflowWrap:'anywhere'}}>{x.previous_position||'-'}</div></div><div style={{minWidth:0}}><span style={labelStyle}>Posisi hari ini</span><div style={{fontSize:13,fontWeight:700,overflowWrap:'anywhere'}}>{x.current_position||'-'}</div></div></div>}
-              <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:9}}><div><span style={labelStyle}>Nilai</span><div style={{fontSize:13,fontWeight:700}}>{x.score===null||x.score===undefined?'-':String(x.score)+' · '+academicGradeFor(x.score)}</div></div><div style={{minWidth:0}}><span style={labelStyle}>Koreksian bacaan</span><div style={{fontSize:13,overflowWrap:'anywhere'}}>{x.correction_note||'-'}</div></div><div style={{gridColumn:'1 / -1',minWidth:0}}><span style={labelStyle}>Catatan pengajar</span><div style={{fontSize:13,overflowWrap:'anywhere'}}>{x.teacher_note||'-'}</div></div></div>
+              <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:9}}><div><span style={labelStyle}>Nilai</span><div style={{fontSize:13,fontWeight:700}}>{x.score===null||x.score===undefined?'-':String(x.score)+' · '+academicGradeFor(x.score)}</div></div><div style={{minWidth:0}}><span style={labelStyle}>Koreksian bacaan</span><div style={{fontSize:13,overflowWrap:'anywhere'}}>{formatReadingCorrection(x.correction_note)}</div></div><div style={{gridColumn:'1 / -1',minWidth:0}}><span style={labelStyle}>Catatan pengajar</span><div style={{fontSize:13,overflowWrap:'anywhere'}}>{x.teacher_note||'-'}</div></div></div>
             </article>)}
           </div>:<p style={{color:'#718075'}}>Belum ada evaluasi bacaan yang tersimpan.</p>}
         </div>
