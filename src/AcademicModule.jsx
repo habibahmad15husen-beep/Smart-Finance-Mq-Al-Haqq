@@ -15,7 +15,7 @@ const academicGradeFor = value => { const n=Number(value); return n>=91?'A':n>=8
 const iqroDecisionFor = value => Number(value)>=70?'LANJUT':'ULANGI';
 const parseIqroPosition = value => { const m=String(value||'').match(/jilid\s*(\d+).*?halaman\s*(\d+)/i); return {iqro_jilid:m?.[1]||'',iqro_page:m?.[2]||''}; };
 const formatIqroPosition = value => value?.iqro_jilid&&value?.iqro_page ? `Jilid ${value.iqro_jilid} · Halaman ${value.iqro_page}` : value?.iqro_jilid ? `Jilid ${value.iqro_jilid}` : value?.iqro_page ? `Halaman ${value.iqro_page}` : '';
-const parseQuranPosition = value => { const t=String(value||''); const j=t.match(/juz\\s*([0-9]+)/i); const p=t.match(/halaman\\s*([0-9]+)/i); const surah=t.replace(/juz\\s*[0-9]+/i,'').replace(/halaman\\s*[0-9]+/i,'').replace(/[·|,]/g,' ').trim(); return {juz:j?.[1]||'',surah,halaman:p?.[1]||''}; };
+const parseQuranPosition = value => { const t=String(value||''); const j=t.match(/juz\s*([0-9]+)/i); const p=t.match(/halaman\s*([0-9]+)/i); const surah=t.replace(/juz\s*[0-9]+/i,'').replace(/halaman\s*[0-9]+/i,'').replace(/[·|,]/g,' ').trim(); return {juz:j?.[1]||'',surah,halaman:p?.[1]||''}; };
 const formatQuranPosition = value => [value?.juz?`Juz ${value.juz}`:'',value?.surah||'',value?.halaman?`Halaman ${value.halaman}`:''].filter(Boolean).join(' · ');
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
 const escapeHtml = value => String(value ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
