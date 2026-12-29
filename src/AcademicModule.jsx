@@ -1354,7 +1354,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         if(insertError){await supabase.from('academic_meetings').update({session_outcome:'scheduled',rescheduled_to_date:null,absence_request_id:null,outcome_reason:null}).eq('id',original.id);setError('Jadwal pengganti gagal dibuat: '+insertError.message);setBusy(false);return;}
       }
     }
-    const {error:updateError}=await supabase.from('academic_teacher_absence_requests').update({status:'approved',resolution:r.single_day_action,reviewed_by:uid,reviewed_at:new Date().toISOString(),admin_note:r.single_day_action==='holiday'?'Izin disetujui admin; jika belum ada pertemuan terjadwal, tidak dibuat catatan pertemuan fiktif.':'Penggantian jadwal disetujui admin.'}).eq('id',r.id).eq('status','pending');
+    const {error:updateError}=await supabase.from('academic_teacher_absence_requests').update({status:'approved',resolution:r.single_day_action==='holiday'?'no_replacement':'reschedule',reviewed_by:uid,reviewed_at:new Date().toISOString(),admin_note:r.single_day_action==='holiday'?'Izin disetujui admin; jika belum ada pertemuan terjadwal, tidak dibuat catatan pertemuan fiktif.':'Penggantian jadwal disetujui admin.'}).eq('id',r.id).eq('status','pending');
     if(updateError){setError('Jadwal sudah diproses tetapi status pengajuan gagal diperbarui: '+updateError.message+' Hubungi pengelola sebelum menekan tombol lagi.');setBusy(false);return;}
     setNotice(r.single_day_action==='holiday'?'Pengajuan izin disetujui. Jika belum ada jadwal pertemuan pada tanggal tersebut, persetujuan tetap tersimpan tanpa membuat pertemuan fiktif.':'Pengajuan disetujui. Jadwal pengganti berhasil dibuat.');
     await loadAll();setBusy(false);
