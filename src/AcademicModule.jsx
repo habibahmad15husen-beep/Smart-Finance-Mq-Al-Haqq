@@ -229,6 +229,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [notes, setNotes] = useState({});
   const [editingEvaluation, setEditingEvaluation] = useState(null);
   const [restoredAcademicKey, setRestoredAcademicKey] = useState('');
+  const [restoredDailyWork, setRestoredDailyWork] = useState(false);
+  const [academicDataLoaded, setAcademicDataLoaded] = useState(false);
   const academicDraftKey = currentUserId ? 'mqku-academic-work:' + institutionId + ':' + currentUserId : '';
   useEffect(() => {
     if (!academicDraftKey) return;
@@ -242,6 +244,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           if (saved.scores && typeof saved.scores === 'object') setScores(saved.scores);
           if (saved.notes && typeof saved.notes === 'object') setNotes(saved.notes);
           if (saved.dailyDate) setDailyDate(saved.dailyDate);
+          if (saved.dailyClassId) setRestoredDailyWork(true);
           if (saved.dailyClassId) setDailyClassId(saved.dailyClassId);
           if (saved.dailyPeriodId) setDailyPeriodId(saved.dailyPeriodId);
           if (saved.dailyAttendance) setDailyAttendance(saved.dailyAttendance);
@@ -319,6 +322,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   function iqraJourney(item){const rows=evaluations.filter(x=>x.student_id===item.student_id&&x.period_id===item.period_id&&rubrics.find(r=>r.id===x.rubric_id)?.title==='Bacaan Iqra').sort((a,b)=>String(a.assessment_date).localeCompare(String(b.assessment_date)));const first=rows[0]||null,last=rows[rows.length-1]||null;const start=item.iqra_jilid_start||first?.iqra_jilid||null;const end=item.iqra_jilid_end||item.iqra_jilid||last?.iqra_jilid||null;const startPage=item.iqra_page_start||first?.iqra_page_start||null;const endPage=item.iqra_page_end||last?.iqra_page_end||null;const startDate=item.iqra_start_date||first?.assessment_date||null;const endDate=item.iqra_end_date||item.assessment_date||last?.assessment_date||null;const position=(j,p)=>Number(j||0)*10000+Number(p||0);const status=!start||!end?'Belum ada data':position(end,endPage)>position(start,startPage)?'Meningkat':position(end,endPage)===position(start,startPage)?'Tetap':'Perlu ditinjau';const score=item.academic_scores||[];const total=score.reduce((sum,x)=>sum+Number(x.score||0)*Number(x.academic_rubric_criteria?.weight||0)/100,0);return {first:{assessment_date:startDate,iqra_jilid:start,iqra_page_start:startPage,iqra_page_end:startPage},last:{assessment_date:endDate,iqra_jilid:end,iqra_page_start:endPage,iqra_page_end:endPage},status,grade:score.length?gradeFor(total):'-',score:score.length?total:null};}
 
   async function loadAll() {
+    setAcademicDataLoaded(false);
     setError('');
     const tasks = await Promise.all([
       supabase.from('academic_students').select('*').eq('institution_id', institutionId).order('full_name'),
@@ -363,6 +367,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setExaminerAssignments(tasks[14]?.data || []);
     const {data:nominations,error:nominationError}=await supabase.from('academic_level_exam_nominations').select('*').eq('institution_id',institutionId).order('nominated_at',{ascending:false});
     if(nominationError){setError('Daftar pengajuan ujian gagal dimuat: '+nominationError.message);}else setLevelExamNominations(nominations||[]);
+    setAcademicDataLoaded(true);
   }
 
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
@@ -1265,10 +1270,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(failed){setError(failed.error.message);setDailyLoading(false);return;}
     setDailyMeeting(meeting);
     setDailyTeachingMode(meeting.teaching_mode||'offline');setDailyMeetingUrl(meeting.online_meeting_url||'');
-    setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,att.data?.find(x=>x.student_id===s.id)?.status||'present'])));
-    setDailySharedPosition((reads.data||[]).find(x=>x.current_position)?.current_position||'');
-    setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);const previousRow=history.data?.find(x=>x.student_id===s.id&&x.meeting_id!==meeting.id);const previous=previousRow?.current_position||'';const repeating=!!(previousRow&&previousRow.score!==null&&previousRow.score!==undefined&&Number(previousRow.score)<70);const rubric=(()=>{try{return JSON.parse(row?.correction_note||'{}')}catch{return {}}})();return [s.id,{previous_position:row?.previous_position||previous,current_position:row?.current_position||(repeating?previous:''),score:row?.score??'',bacaan_score:rubric?.pra_quran?.bacaan_score??'',tajwid_score:rubric?.pra_quran?.tajwid_score??'',qiroatul_kelancaran:rubric?.qiroatul_quran?.kelancaran_score??'',qiroatul_makhraj:rubric?.qiroatul_quran?.makhraj_score??'',qiroatul_waqaf:rubric?.qiroatul_quran?.waqaf_score??'',correction_note:rubric?.pra_quran||rubric?.qiroatul_quran?'':(row?.correction_note||''),teacher_note:row?.teacher_note||'',repeat_required:repeating,repeat_position:repeating?previous:''}]})));
-    setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught((materialDetails.data||[]).map(x=>x.curriculum_item_id));setDailyMaterialDetails(Object.fromEntries((materialDetails.data||[]).map(x=>[x.curriculum_item_id,{topic:x.topic||'',page_reference:x.page_reference||'',teacher_note:x.teacher_note||''}])));
+    if(restoredDailyWork){setRestoredDailyWork(false);}else{
+      setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,att.data?.find(x=>x.student_id===s.id)?.status||'present'])));
+      setDailySharedPosition((reads.data||[]).find(x=>x.current_position)?.current_position||'');
+      setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);const previousRow=history.data?.find(x=>x.student_id===s.id&&x.meeting_id!==meeting.id);const previous=previousRow?.current_position||'';const repeating=!!(previousRow&&previousRow.score!==null&&previousRow.score!==undefined&&Number(previousRow.score)<70);const rubric=(()=>{try{return JSON.parse(row?.correction_note||'{}')}catch{return {}}})();return [s.id,{previous_position:row?.previous_position||previous,current_position:row?.current_position||(repeating?previous:''),score:row?.score??'',bacaan_score:rubric?.pra_quran?.bacaan_score??'',tajwid_score:rubric?.pra_quran?.tajwid_score??'',qiroatul_kelancaran:rubric?.qiroatul_quran?.kelancaran_score??'',qiroatul_makhraj:rubric?.qiroatul_quran?.makhraj_score??'',qiroatul_waqaf:rubric?.qiroatul_quran?.waqaf_score??'',correction_note:rubric?.pra_quran||rubric?.qiroatul_quran?'':(row?.correction_note||''),teacher_note:row?.teacher_note||'',repeat_required:repeating,repeat_position:repeating?previous:''}]})));
+      setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught((materialDetails.data||[]).map(x=>x.curriculum_item_id));setDailyMaterialDetails(Object.fromEntries((materialDetails.data||[]).map(x=>[x.curriculum_item_id,{topic:x.topic||'',page_reference:x.page_reference||'',teacher_note:x.teacher_note||''}])));
+    }
     setDailyHistory(history.data||[]);
     setDailyLoading(false);
     } catch (err) {
@@ -1278,6 +1285,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       setDailyLoading(false);
     }
   }
+  useEffect(()=>{
+    if(tab==='daily'&&academicDataLoaded&&restoredAcademicKey===academicDraftKey&&dailyClassId&&classes.some(x=>x.id===dailyClassId)&&activePeriod?.id&&!dailyMeeting&&!dailyLoading){openDailyMeeting();}
+  },[tab,academicDataLoaded,restoredAcademicKey,academicDraftKey,dailyClassId,dailyDate,activePeriod?.id,dailyMeeting,dailyLoading,classes]);
+
   async function saveDailyMeeting(complete=false){
     if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dibatalkan karena izin tanpa penggantian dan tidak dapat disimpan sebagai pertemuan terlaksana.');return;}
     const isIqroClass=dailyLevel.includes('iqro')||dailyLevel.includes('iqra');
