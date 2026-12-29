@@ -1228,8 +1228,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       const {data:rlsAllowed,error:rlsCheckError}=await supabase.rpc('is_academic_teacher_for_class',{p_class_id:dailyClassId});
       if(rlsCheckError){setError('Pemeriksaan izin database gagal: '+rlsCheckError.message+'. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
       if(rlsAllowed!==true){setError('Database belum mengenali akun ini sebagai guru aktif untuk kelas yang dipilih. Periksa akun guru, status aktif, dan penugasan sementara. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
-      const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:uid,substitute_teacher_user_id:null}).select('*').single();
-      meeting=created.data;meetingError=created.error;
+      const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:uid,substitute_teacher_user_id:null});
+      if(created.error){meetingError=created.error;}else{
+        const reread=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).single();
+        meeting=reread.data;meetingError=reread.error;
+      }
     }else{
       const patch={...(meeting.period_id!==dailyPeriodId?{period_id:dailyPeriodId}:{})};
       if(Object.keys(patch).length){const changed=await supabase.from('academic_meetings').update(patch).eq('id',meeting.id).select('*').single();meeting=changed.data;meetingError=changed.error;}
