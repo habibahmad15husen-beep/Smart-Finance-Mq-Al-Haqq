@@ -1289,23 +1289,25 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
   async function approveLongLeave(r){
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
-    const substitute=leaveSubstituteByRequest[r.id];
-    if(!substitute){setError('Pilih satu guru pengganti untuk cuti panjang ini.');return;}
-    const classesToCover=(r.class_ids||[]).map(classId=>({classId,original:assignments.find(a=>a.class_id===classId)?.teacher_user_id||r.requested_by}));
+    const choices=leaveSubstituteByRequest[r.id]||{};
+    const classesToCover=(r.class_ids||[]).map(classId=>({classId,original:assignments.find(a=>a.class_id===classId)?.teacher_user_id||r.requested_by,substitute:choices[classId]}));
     if(!classesToCover.length){setError('Pengajuan tidak memiliki kelas yang dapat ditugaskan.');return;}
-    if(classesToCover.some(x=>x.original===substitute)){setError('Guru pengganti tidak boleh sama dengan guru utama kelas.');return;}
+    if(classesToCover.some(x=>!x.substitute)){setError('Pilih guru pengganti untuk setiap kelas.');return;}
+    if(classesToCover.some(x=>x.original===x.substitute)){setError('Guru pengganti tidak boleh sama dengan guru utama kelas.');return;}
+    const eligible=classesToCover.every(x=>teachers.some(t=>t.user_id===x.substitute&&t.user_id!==r.requested_by&&t.status==='active'&&t.active!==false));
+    if(!eligible){setError('Pastikan semua guru pengganti berstatus aktif.');return;}
     setBusy(true);setError('');setNotice('');
     for(const item of classesToCover){
       const {data:conflicts,error:conflictError}=await supabase.from('academic_teacher_temporary_assignments').select('id').eq('class_id',item.classId).eq('status','active').lte('start_date',r.end_date).gte('end_date',r.start_date);
       if(conflictError){setError('Gagal memeriksa konflik penugasan: '+conflictError.message);setBusy(false);return;}
       if((conflicts||[]).length){setError('Ada penugasan sementara lain yang bertumpang tindih pada salah satu kelas. Selesaikan konflik tersebut terlebih dahulu.');setBusy(false);return;}
     }
-    const rows=classesToCover.map(x=>({institution_id:institutionId,absence_request_id:r.id,class_id:x.classId,original_teacher_user_id:x.original,substitute_teacher_user_id:substitute,start_date:r.start_date,end_date:r.end_date,status:'active',created_by:uid}));
+    const rows=classesToCover.map(x=>({institution_id:institutionId,absence_request_id:r.id,class_id:x.classId,original_teacher_user_id:x.original,substitute_teacher_user_id:x.substitute,start_date:r.start_date,end_date:r.end_date,status:'active',created_by:uid}));
     const {error:insertError}=await supabase.from('academic_teacher_temporary_assignments').insert(rows);
     if(insertError){setError('Penugasan sementara gagal dibuat: '+insertError.message);setBusy(false);return;}
-    const {error:updateError}=await supabase.from('academic_teacher_absence_requests').update({status:'approved',resolution:'substitute',reviewed_by:uid,reviewed_at:new Date().toISOString(),admin_note:'Guru pengganti sementara ditetapkan.'}).eq('id',r.id).eq('status','pending');
+    const {error:updateError}=await supabase.from('academic_teacher_absence_requests').update({status:'approved',resolution:'substitute',reviewed_by:uid,reviewed_at:new Date().toISOString(),admin_note:'Pengganti ditetapkan per kelas.'}).eq('id',r.id).eq('status','pending');
     if(updateError){await supabase.from('academic_teacher_temporary_assignments').update({status:'cancelled'}).eq('absence_request_id',r.id).eq('status','active');setError('Penugasan dibatalkan karena status pengajuan gagal diperbarui: '+updateError.message);setBusy(false);return;}
-    setNotice('Cuti disetujui. Guru pengganti sementara ditetapkan; penugasan guru utama tetap tersimpan dan akses akan kembali setelah masa cuti berakhir.');
+    setNotice('Cuti disetujui. Guru pengganti sementara ditetapkan per kelas; penugasan guru utama tetap tersimpan.');
     await loadAll();setBusy(false);
   }
   async function rejectTeacherAbsence(r){
@@ -1966,11 +1968,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <div style={{fontSize:12,color:'#68796d',margin:'5px 0'}}>{r.start_date} s.d. {r.end_date} · {(r.class_ids||[]).map(id=>classes.find(c=>c.id===id)?.name||'Kelas').join(', ')}</div>
           <div style={{fontSize:13,marginBottom:9}}>{r.reason}</div>
           <button type="button" style={{...softBtn,color:'#a4473f'}} disabled={busy} onClick={()=>rejectTeacherAbsence(r)}>Tolak pengajuan</button>
-          {r.request_type==='long_leave'&&<div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,alignItems:'end',marginTop:10}}>
-            <label><span style={labelStyle}>Tetapkan satu guru pengganti untuk seluruh masa cuti</span><MQSelect style={fieldStyle} value={leaveSubstituteByRequest[r.id]||''} onChange={e=>setLeaveSubstituteByRequest(old=>({...old,[r.id]:e.target.value}))}><option value="">Pilih guru pengganti</option>{teachers.filter(t=>t.active!==false&&t.status==='active'&&t.user_id&&t.user_id!==r.requested_by).map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</MQSelect></label>
-            <button type="button" style={btn} disabled={busy||!leaveSubstituteByRequest[r.id]} onClick={()=>approveLongLeave(r)}>Setujui & Tugaskan</button>
+          {(r.request_type==='short_leave'||r.request_type==='long_leave')&&<div style={{display:'grid',gap:9,marginTop:10}}>
+            <b style={{fontSize:13}}>Tentukan guru pengganti untuk setiap kelas</b>
+            {(r.class_ids||[]).map(classId=>{const cl=classes.find(x=>x.id===classId);const original=assignments.find(a=>a.class_id===classId)?.teacher_user_id||r.requested_by;return <label key={classId}><span style={labelStyle}>{cl?.name||'Kelas'}</span><MQSelect style={fieldStyle} value={(leaveSubstituteByRequest[r.id]||{})[classId]||''} onChange={e=>setLeaveSubstituteByRequest(old=>({...old,[r.id]:{...(old[r.id]||{}),[classId]:e.target.value}}))}><option value="">Pilih pengganti kelas ini</option>{teachers.filter(t=>t.active!==false&&t.status==='active'&&t.user_id&&t.user_id!==r.requested_by&&t.user_id!==original).map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</MQSelect></label>})}
+            <button type="button" style={btn} disabled={busy||(r.class_ids||[]).some(id=>!(leaveSubstituteByRequest[r.id]||{})[id])} onClick={()=>approveLongLeave(r)}>Setujui & Tugaskan</button>
           </div>}
-          <small style={{display:'block',marginTop:7,color:'#98752b'}}>Persetujuan dan penugasan pengganti belum diaktifkan di panel ini sampai validasi konflik jadwal dan hak akses selesai.</small>
+          {r.request_type==='single_meeting'&&<small style={{display:'block',marginTop:7,color:'#98752b'}}>Izin satu hari memerlukan tindak lanjut admin untuk memproses pilihan jadwal/kelas.</small>}
         </div>)}
       </div>
     </div>}
