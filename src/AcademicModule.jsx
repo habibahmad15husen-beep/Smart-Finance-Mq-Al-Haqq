@@ -106,6 +106,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [absenceRequestType,setAbsenceRequestType]=useState('single_meeting');
   const [singleDayAction,setSingleDayAction]=useState('reschedule');
   const [proposedReplacementDate,setProposedReplacementDate]=useState('');
+  const [proposedSubstituteByClass,setProposedSubstituteByClass]=useState({});
   const [recapMonth,setRecapMonth]=useState(new Date().toISOString().slice(0,7));
   const [recapRows,setRecapRows]=useState([]);
   const [recapLoading,setRecapLoading]=useState(false);
@@ -1274,17 +1275,20 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const duration=Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1;
     if(duration>30){setError('Pengajuan izin maksimal 30 hari.');return;}
     if(duration===1&&singleDayAction==='reschedule'&&(!proposedReplacementDate||proposedReplacementDate<=absenceStartDate)){setError('Pilih tanggal penggantian setelah tanggal izin.');return;}
+    if(duration===1&&singleDayAction==='substitute'&&selected.some(id=>!proposedSubstituteByClass[id])){setError('Pilih guru pengganti untuk setiap kelas yang ditinggalkan.');return;}
     if(duration>1&&!absenceReason.trim()){setError('Tuliskan alasan izin.');return;}
+    if(duration>1&&selected.some(id=>!proposedSubstituteByClass[id])){setError('Cuti harus mengusulkan guru pengganti untuk setiap kelas.');return;}
     const requestType=duration===1?'single_meeting':duration<=7?'short_leave':'long_leave';
     setBusy(true);setError('');setNotice('');
     const {error:e1}=await supabase.from('academic_teacher_absence_requests').insert({
       institution_id:institutionId,requested_by:uid,start_date:absenceStartDate,end_date:absenceEndDate,
       class_ids:selected,reason:absenceReason.trim()||'Izin satu hari',request_type:requestType,status:'pending',
       single_day_action:duration===1?singleDayAction:null,
-      proposed_replacement_date:duration===1&&singleDayAction==='reschedule'?proposedReplacementDate:null
+      proposed_replacement_date:duration===1&&singleDayAction==='reschedule'?proposedReplacementDate:null,
+      proposed_substitutes:(duration>1||singleDayAction==='substitute')?Object.fromEntries(selected.map(id=>[id,proposedSubstituteByClass[id]])):{ }
     });
     if(e1)setError('Pengajuan izin gagal: '+e1.message);
-    else{setNotice('Pengajuan berhasil dikirim kepada admin.');setAbsenceReason('');setAbsenceClassIds([]);setProposedReplacementDate('');await loadAll();}
+    else{setNotice('Pengajuan berhasil dikirim kepada admin.');setAbsenceReason('');setAbsenceClassIds([]);setProposedReplacementDate('');setProposedSubstituteByClass({});await loadAll();}
     setBusy(false);
   }
   async function approveLongLeave(r){
@@ -1942,9 +1946,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             <label style={{display:'flex',gap:8,alignItems:'center',marginTop:9}}><input type="radio" name="singleDayAction" checked={singleDayAction==='reschedule'} onChange={()=>setSingleDayAction('reschedule')}/> A. Ajukan penggantian jadwal</label>
             {singleDayAction==='reschedule'&&<label style={{display:'block',marginTop:8}}><span style={labelStyle}>Tanggal penggantian yang diajukan *</span><input required type="date" min={absenceStartDate} style={fieldStyle} value={proposedReplacementDate} onChange={e=>setProposedReplacementDate(e.target.value)}/></label>}
             <label style={{display:'flex',gap:8,alignItems:'center',marginTop:9}}><input type="radio" name="singleDayAction" checked={singleDayAction==='holiday'} onChange={()=>setSingleDayAction('holiday')}/> B. Meliburkan kelas</label>
+            <label style={{display:'flex',gap:8,alignItems:'center',marginTop:9}}><input type="radio" name="singleDayAction" checked={singleDayAction==='substitute'} onChange={()=>setSingleDayAction('substitute')}/> C. Ajukan guru pengganti</label>
+            {singleDayAction==='substitute'&&(absenceClassIds.length?absenceClassIds:[]).map(id=><label key={id} style={{display:'block',marginTop:8}}><span style={labelStyle}>Calon pengganti · {classes.find(x=>x.id===id)?.name||'Kelas'}</span><MQSelect style={fieldStyle} value={proposedSubstituteByClass[id]||''} onChange={e=>setProposedSubstituteByClass(old=>({...old,[id]:e.target.value}))}><option value="">Pilih guru yang sudah bersedia</option>{teachers.filter(t=>t.status==='active'&&t.active!==false&&t.user_id&&t.user_id!==currentUserId).map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</MQSelect></label>)} 
           </div>}
           {Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1>=2&&<div style={{padding:12,borderRadius:10,background:'#fff8e8',border:'1px solid #ead9ad',fontSize:13}}>
-            Kelas selama masa cuti akan dialihkan kepada pengajar yang tersedia. Pengajar pengganti ditentukan oleh admin; pengalihan dapat dibagi ke beberapa pengajar berdasarkan kelas.
+            Untuk setiap kelas, ajukan guru pengganti yang sudah bersedia menggantikan. Admin akan mengonfirmasi kesediaannya dan memeriksa jadwal sebelum menyetujui cuti.
+            {(absenceClassIds||[]).map(id=><label key={id} style={{display:'block',marginTop:8}}><span style={labelStyle}>Calon pengganti · {classes.find(x=>x.id===id)?.name||'Kelas'}</span><MQSelect style={fieldStyle} value={proposedSubstituteByClass[id]||''} onChange={e=>setProposedSubstituteByClass(old=>({...old,[id]:e.target.value}))}><option value="">Pilih guru yang sudah bersedia</option>{teachers.filter(t=>t.status==='active'&&t.active!==false&&t.user_id&&t.user_id!==currentUserId).map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</MQSelect></label>)} 
           </div>}
           <div><span style={labelStyle}>Kelas yang ditinggalkan *</span><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:7,marginTop:7}}>
             {classes.filter(x=>assignments.some(a=>a.class_id===x.id&&a.teacher_user_id===currentUserId)).map(x=><label key={x.id} style={{display:'flex',gap:7,alignItems:'center',fontSize:13}}><input type="checkbox" checked={absenceClassIds.includes(x.id)} onChange={e=>setAbsenceClassIds(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.name} · {x.level}</label>)}
