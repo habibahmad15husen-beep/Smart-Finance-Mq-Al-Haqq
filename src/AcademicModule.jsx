@@ -1286,10 +1286,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setBusy(true);setError('');setNotice('');
     const payload={institution_id:institutionId,requested_by:uid,start_date:absenceStartDate,end_date:absenceEndDate,class_ids:selected,reason:absenceReason.trim()||'Izin satu hari',request_type:requestType,status:'pending',single_day_action:duration===1?singleDayAction:null,proposed_replacement_date:duration===1&&singleDayAction==='reschedule'?proposedReplacementDate:null,proposed_substitutes:(duration>1||singleDayAction==='substitute')?Object.fromEntries(selected.map(id=>[id,proposedSubstituteByClass[id]])):{}};
     const query=editingAbsenceRequest
-      ? supabase.from('academic_teacher_absence_requests').update({start_date:payload.start_date,end_date:payload.end_date,class_ids:payload.class_ids,reason:payload.reason,request_type:payload.request_type,single_day_action:payload.single_day_action,proposed_replacement_date:payload.proposed_replacement_date,proposed_substitutes:payload.proposed_substitutes}).eq('id',editingAbsenceRequest.id).eq('requested_by',uid).eq('status','pending')
+      ? supabase.from('academic_teacher_absence_requests').update({start_date:payload.start_date,end_date:payload.end_date,class_ids:payload.class_ids,reason:payload.reason,request_type:payload.request_type,single_day_action:payload.single_day_action,proposed_replacement_date:payload.proposed_replacement_date,proposed_substitutes:payload.proposed_substitutes}).eq('id',editingAbsenceRequest.id).eq('requested_by',uid).eq('status','pending').select('id')
       : supabase.from('academic_teacher_absence_requests').insert(payload);
-    const {error:e1}=await query;
+    const {data:saved,error:e1}=await query;
     if(e1)setError((editingAbsenceRequest?'Perubahan pengajuan':'Pengajuan izin')+' gagal: '+e1.message);
+    else if(editingAbsenceRequest&&!saved?.length)setError('Pengajuan tidak dapat diedit karena statusnya sudah berubah. Muat ulang riwayat.');
     else{setNotice(editingAbsenceRequest?'Pengajuan berhasil diperbarui.':'Pengajuan berhasil dikirim kepada admin.');setEditingAbsenceRequest(null);setAbsenceReason('');setAbsenceClassIds([]);setProposedReplacementDate('');setProposedSubstituteByClass({});await loadAll();}
     setBusy(false);
   }
@@ -1995,7 +1996,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     {tab==='leaveAdmin' && <div style={{display:'grid',gap:14}}>
       <div style={panel}><h3 style={{marginTop:0}}>Pengajuan Izin & Cuti Guru</h3>
         {absenceRequests.filter(r=>r.status==='pending').length===0?<p style={{fontSize:13,color:'#718075'}}>Tidak ada pengajuan yang menunggu.</p>:absenceRequests.filter(r=>r.status==='pending').map(r=><div key={r.id} style={{padding:'12px 0',borderBottom:'1px solid #e5ece6'}}>
-          <b>{teachers.find(t=>teacherAuthId(t)===r.requested_by)?.full_name||'Guru'} · {r.request_type==='long_leave'?'Cuti panjang':r.request_type==='single_meeting'?'Izin satu pertemuan':'Pengajuan lama'}</b>
+          <b>{teachers.find(t=>teacherAuthId(t)===r.requested_by)?.full_name||'Guru'} · {r.request_type==='long_leave'?'Cuti panjang':r.request_type==='short_leave'?'Cuti pendek':r.request_type==='single_meeting'?'Izin 1 hari':'Pengajuan lama'}</b>
           <div style={{fontSize:12,color:'#68796d',margin:'5px 0'}}>{r.start_date} s.d. {r.end_date} · {(r.class_ids||[]).map(id=>classes.find(c=>c.id===id)?.name||'Kelas').join(', ')}</div>
           <div style={{fontSize:13,marginBottom:5}}><b>Tindakan: </b>{r.request_type!=='single_meeting'?(r.request_type==='short_leave'?'Cuti pendek':'Cuti panjang'):r.single_day_action==='holiday'?'Meliburkan kelas':r.single_day_action==='reschedule'?'Mengajukan penggantian jadwal':r.single_day_action==='substitute'?'Mengajukan guru pengganti':'Izin satu hari'}</div>
           {r.proposed_replacement_date&&<div style={{fontSize:12,marginBottom:5}}>Tanggal pengganti yang diajukan: <b>{r.proposed_replacement_date}</b></div>}
