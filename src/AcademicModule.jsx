@@ -1346,9 +1346,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       return {...m,attendance:a,readings:r,materials:mat,present:a.filter(x=>x.status==='present').length,excused:a.filter(x=>x.status==='excused').length,sick:a.filter(x=>x.status==='sick').length,absent:a.filter(x=>x.status==='absent').length};
     });
     setHistoryRows(rows);
-    const selected=rows.find(x=>x.meeting_date===historyDate)||rows[rows.length-1];
-    setHistoryMeeting({...selected,classInfo:classes.find(x=>x.id===selected.class_id)});
-    setHistoryAttendance(selected.attendance);setHistoryReadings(selected.readings);setHistoryMaterials(selected.materials);
+    // Keep the weekly/monthly list visible until the user explicitly opens a meeting.
+    setHistoryMeeting(null);
+    setHistoryAttendance([]);setHistoryReadings([]);setHistoryMaterials([]);
+    setHistoryStudentFilter('');
     setHistoryLoading(false);
   }
   function selectHistoryMeeting(meeting){
