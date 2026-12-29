@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import lpptkaLogoBase64 from './logo-lpptka.base64?raw';
+import StudentBulkImport from './StudentBulkImport';
 
 const GRADE = [
   { grade: 'A+', min: 96 },
@@ -1607,6 +1608,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     })()}
 
     {tab==='students' && <div style={panel}>
+      {!isTeacher && <StudentBulkImport supabase={supabase} institutionId={institutionId} students={students} classes={classes} onImported={loadAll} onError={setError} onNotice={setNotice}/>}
       {!isTeacher && <><h3 style={{ marginTop:0 }}>{editingStudent?'Edit data santri':'Tambah data santri'}</h3>
       <form onSubmit={saveStudent} style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10 }}>
         <label><span style={labelStyle}>Nama lengkap *</span><input style={fieldStyle} required value={studentForm.full_name} onChange={e=>setStudentForm({...studentForm,full_name:e.target.value})}/></label>
