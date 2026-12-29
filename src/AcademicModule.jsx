@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import StudentBulkImport from './StudentBulkImport';
 import { LayoutDashboard, UsersRound, GraduationCap, PanelsTopLeft, CalendarDays, ListChecks, Clock3, FileText, ClipboardCheck, UserRoundPlus, ShieldCheck, UserRound, BookOpen } from 'lucide-react';
 
 const GRADE = [
@@ -108,6 +107,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [historyReadings,setHistoryReadings]=useState([]);
   const [historyMaterials,setHistoryMaterials]=useState([]);
   const [historyLoading,setHistoryLoading]=useState(false);
+  const [historyStudentFilter,setHistoryStudentFilter]=useState('');
 
   const [curriculumItems,setCurriculumItems]=useState([]);
   const [selectedCurriculumItems,setSelectedCurriculumItems]=useState([]);
@@ -1272,7 +1272,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     })()}
 
     {tab==='students' && <div style={panel}>
-      {!isTeacher && <StudentBulkImport supabase={supabase} institutionId={institutionId} students={students} classes={classes} onImported={loadAll} onError={setError} onNotice={setNotice}/>} 
       {!isTeacher && <><h3 style={{ marginTop:0 }}>{editingStudent?'Edit data santri':'Tambah data santri'}</h3>
       <form onSubmit={saveStudent} style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10 }}>
         <label><span style={labelStyle}>Nama lengkap *</span><input style={fieldStyle} required value={studentForm.full_name} onChange={e=>setStudentForm({...studentForm,full_name:e.target.value})}/></label>
@@ -1656,11 +1655,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
           <h3 style={{marginTop:0}}>01 · Absensi seluruh santri</h3>
-          {historyAttendance.length?<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{background:'#f0f5f1'}}>{['No','Nama Santri','Status','Catatan'].map(x=><th key={x} style={{textAlign:'left',padding:10,borderBottom:'1px solid #dbe5dc'}}>{x}</th>)}</tr></thead><tbody>{historyAttendance.map((x,i)=><tr key={x.id}><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{i+1}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8',fontWeight:700}}>{x.student?.full_name||'Santri'}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{({present:'Hadir',excused:'Izin',sick:'Sakit',absent:'Alpa'})[x.status]||x.status}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{x.note||'-'}</td></tr>)}</tbody></table></div>:<p style={{color:'#718075'}}>Belum ada data absensi pada pertemuan ini.</p>}
+          <label style={{display:'block',marginBottom:12}}><span style={labelStyle}>Cari santri pada detail riwayat</span><input style={fieldStyle} value={historyStudentFilter} onChange={e=>setHistoryStudentFilter(e.target.value)} placeholder="Ketik nama santri..."/></label>
+          {historyAttendance.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).length?<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8}}>{historyAttendance.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).map(x=>{const status=({present:'Hadir',excused:'Izin',sick:'Sakit',absent:'Alpa'})[x.status]||x.status;const color=x.status==='present'?'#27613c':x.status==='absent'?'#a13f32':'#8a641d';const bg=x.status==='present'?'#edf6ef':x.status==='absent'?'#fff0ed':'#fff8e9';return <div key={x.id} style={{padding:11,border:'1px solid #e2eae3',borderRadius:10,background:'#fff'}}><div style={{fontWeight:800,fontSize:14}}>{x.student?.full_name||'Santri'}</div><span style={{display:'inline-block',marginTop:7,padding:'4px 9px',borderRadius:20,background:bg,color,fontSize:12,fontWeight:800}}>{status}</span>{x.note&&<div style={{fontSize:12,color:'#718075',marginTop:6}}>Catatan: {x.note}</div>}</div>})}</div>:<p style={{color:'#718075'}}>Tidak ada data santri yang cocok dengan pencarian ini.</p>}
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
           <h3 style={{marginTop:0}}>02 · Catatan evaluasi bacaan setiap santri</h3>
-          {historyReadings.length?historyReadings.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e4ebe5'}}>
+          {historyReadings.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).length?historyReadings.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e4ebe5'}}>
             <b>{i+1}. {x.student?.full_name||'Santri'} · {x.subject}</b>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginTop:8,fontSize:13}}>
               <div><span style={labelStyle}>Posisi sebelumnya</span>{x.previous_position||'-'}</div><div><span style={labelStyle}>Posisi hari ini</span>{x.current_position||'-'}</div><div><span style={labelStyle}>Nilai</span>{x.score===null||x.score===undefined?'-':String(x.score)+' · '+academicGradeFor(x.score)}</div>
