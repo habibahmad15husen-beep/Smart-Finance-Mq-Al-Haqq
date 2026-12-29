@@ -104,6 +104,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [absenceClassIds,setAbsenceClassIds]=useState([]);
   const [absenceReason,setAbsenceReason]=useState('');
   const [absenceRequestType,setAbsenceRequestType]=useState('single_meeting');
+  const [singleDayAction,setSingleDayAction]=useState('reschedule');
+  const [proposedReplacementDate,setProposedReplacementDate]=useState('');
   const [recapMonth,setRecapMonth]=useState(new Date().toISOString().slice(0,7));
   const [recapRows,setRecapRows]=useState([]);
   const [recapLoading,setRecapLoading]=useState(false);
@@ -1269,16 +1271,20 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const selected=absenceClassIds.filter(id=>ownClassIds.includes(id));
     if(!selected.length){setError('Pilih minimal satu kelas yang Anda ajar.');return;}
     if(!absenceStartDate||!absenceEndDate||absenceEndDate<absenceStartDate){setError('Rentang tanggal izin tidak valid.');return;}
-    if(absenceRequestType==='single_meeting'&&absenceStartDate!==absenceEndDate){setError('Izin satu pertemuan hanya menggunakan satu tanggal.');return;}
-    if(absenceRequestType==='long_leave'&&absenceStartDate===absenceEndDate){setError('Cuti panjang harus lebih dari satu hari.');return;}
-    if(!absenceReason.trim()){setError('Tuliskan alasan izin.');return;}
+    const duration=Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1;
+    if(duration>30){setError('Pengajuan izin maksimal 30 hari.');return;}
+    if(duration===1&&singleDayAction==='reschedule'&&(!proposedReplacementDate||proposedReplacementDate<=absenceStartDate)){setError('Pilih tanggal penggantian setelah tanggal izin.');return;}
+    if(duration>1&&!absenceReason.trim()){setError('Tuliskan alasan izin.');return;}
+    const requestType=duration===1?'single_meeting':duration<=7?'short_leave':'long_leave';
     setBusy(true);setError('');setNotice('');
     const {error:e1}=await supabase.from('academic_teacher_absence_requests').insert({
       institution_id:institutionId,requested_by:uid,start_date:absenceStartDate,end_date:absenceEndDate,
-      class_ids:selected,reason:absenceReason.trim(),request_type:absenceRequestType,status:'pending'
+      class_ids:selected,reason:absenceReason.trim()||'Izin satu hari',request_type:requestType,status:'pending',
+      single_day_action:duration===1?singleDayAction:null,
+      proposed_replacement_date:duration===1&&singleDayAction==='reschedule'?proposedReplacementDate:null
     });
     if(e1)setError('Pengajuan izin gagal: '+e1.message);
-    else{setNotice('Pengajuan berhasil dikirim kepada admin.');setAbsenceReason('');setAbsenceClassIds([]);await loadAll();}
+    else{setNotice('Pengajuan berhasil dikirim kepada admin.');setAbsenceReason('');setAbsenceClassIds([]);setProposedReplacementDate('');await loadAll();}
     setBusy(false);
   }
   async function approveLongLeave(r){
