@@ -99,6 +99,22 @@ export default function App() {
   const [showForm, setShowForm] = useState(false);
   const [editingTransactionId, setEditingTransactionId] = useState('');
   const [activePage, setActivePage] = useState('dashboard');
+  const [restoredFinanceKey, setRestoredFinanceKey] = useState('');
+  const financePageKey = session?.user?.id && selected ? 'mqku-finance-page:' + session.user.id + ':' + selected : '';
+  useEffect(() => {
+    if (!financePageKey || !workspaceConfirmed) return;
+    try {
+      const saved = window.localStorage.getItem(financePageKey);
+      const allowed = ['dashboard','transactions','analysis','reports','mukafaah'];
+      if (saved && allowed.includes(saved)) setActivePage(saved);
+    } catch (_) {}
+    setRestoredFinanceKey(financePageKey);
+  }, [financePageKey, workspaceConfirmed]);
+  useEffect(() => {
+    if (!financePageKey || restoredFinanceKey !== financePageKey || !workspaceConfirmed) return;
+    try { window.localStorage.setItem(financePageKey, activePage); } catch (_) {}
+  }, [financePageKey, restoredFinanceKey, workspaceConfirmed, activePage]);
+
   const [dashboardRange, setDashboardRange] = useState('6');
   const [expenseCompareRange, setExpenseCompareRange] = useState('6');
   const [showOtherExpenseCategories, setShowOtherExpenseCategories] = useState(false);
