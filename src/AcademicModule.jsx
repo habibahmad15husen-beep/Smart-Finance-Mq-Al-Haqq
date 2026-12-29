@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import lpptkaLogoBase64 from './logo-lpptka.base64?raw';
+import { BookOpen, ClipboardCheck, FileText, UsersRound } from 'lucide-react';
 
 const GRADE = [
   { grade: 'A+', min: 96 },
