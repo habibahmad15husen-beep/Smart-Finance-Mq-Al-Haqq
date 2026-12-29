@@ -172,7 +172,7 @@ export default function StudentBulkImport({supabase,institutionId,classes=[],stu
     }finally{setBusy(false);}
   }
 
-  const button={border:0,borderRadius:9,padding:'10px 13px',background:'#edf4ee',color:'#28583d',border:'1px solid #d5e4d8',fontWeight:700,cursor:'pointer'};
+  const button={border:'1px solid #d5e4d8',borderRadius:9,padding:'10px 13px',background:'#edf4ee',color:'#28583d',fontWeight:700,cursor:'pointer'};
   return <section style={{margin:'12px 0 18px',padding:14,border:'1px solid #d7e6da',borderRadius:12,background:'#f7fbf7'}}>
     <div style={{fontWeight:800,color:'#28583d'}}>Impor banyak data santri</div>
     <p style={{fontSize:12,color:'#68796d',margin:'5px 0 10px',lineHeight:1.5}}>
