@@ -1210,20 +1210,25 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
     let meeting=existingMeeting;let meetingError=null;
-    const {data:absence,error:absenceError}=await supabase.from('academic_teacher_absence_requests').select('id,requested_by,resolution,status,single_day_action').eq('institution_id',institutionId).eq('status','approved').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).eq('resolution','no_replacement').maybeSingle();
+    const uid=(await supabase.auth.getUser()).data.user?.id||null;
+    const {data:absence,error:absenceError}=await supabase.from('academic_teacher_absence_requests').select('id,requested_by,resolution,status,single_day_action').eq('institution_id',institutionId).eq('requested_by',uid).eq('status','approved').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).eq('resolution','no_replacement').maybeSingle();
     if(absenceError){setError('Gagal memeriksa status izin kelas: '+absenceError.message);setDailyLoading(false);return;}
     if(absence){
-      if(meeting&&meeting.session_outcome==='held'){setDailyMeeting(meeting);setError('Pertemuan ini sudah tercatat terlaksana. Hubungi admin jika status izin perlu dikoreksi.');setDailyLoading(false);return;}
-      if(meeting&&meeting.session_outcome!=='scheduled'&&!(meeting.session_outcome==='cancelled_no_replacement'&&meeting.absence_request_id===absence.id)){setDailyMeeting(meeting);setError('Pertemuan sudah diproses dengan status lain. Hubungi admin sebelum mengubah data.');setDailyLoading(false);return;}
+      setDailyMeeting({...meeting,session_outcome:'cancelled_no_replacement',absence_request_id:absence.id});
+      setError('');
+      setNotice('🔒 Kelas ini diliburkan berdasarkan izin yang telah disetujui admin. Absensi, evaluasi, dan materi dikunci untuk kelas serta tanggal ini.');
+      setDailyLoading(false);
+      return;
     }
-    if(!meeting){const uid=(await supabase.auth.getUser()).data.user?.id||null;const regularTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||uid;const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:regularTeacher,...(absence?{absence_request_id:absence.id,session_outcome:'cancelled_no_replacement',status:'draft'}:{})}).select('*').single();meeting=created.data;meetingError=created.error;}
-    else {
+    if(!meeting){
+      const regularTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||uid;
+      const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:regularTeacher}).select('*').single();
+      meeting=created.data;meetingError=created.error;
+    }else{
       const patch={...(meeting.period_id!==dailyPeriodId?{period_id:dailyPeriodId}:{})};
-      if(absence){patch.absence_request_id=absence.id;patch.session_outcome='cancelled_no_replacement';patch.status='draft';}
       if(Object.keys(patch).length){const changed=await supabase.from('academic_meetings').update(patch).eq('id',meeting.id).select('*').single();meeting=changed.data;meetingError=changed.error;}
     }
     if(meetingError){setError(meetingError.message);setDailyLoading(false);return;}
-    if(meeting.session_outcome==='cancelled_no_replacement'){setDailyMeeting(meeting);setError('Pertemuan ini tercatat tidak terlaksana karena guru izin. Tidak ada pengganti; perhitungan gaji pertemuan ini 0.');setDailyLoading(false);return;}
     const [att,reads,done,history,materialDetails]=await Promise.all([
       supabase.from('academic_attendance_records').select('*').eq('meeting_id',meeting.id),
       supabase.from('academic_reading_evaluations').select('*').eq('meeting_id',meeting.id),
