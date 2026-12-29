@@ -2164,7 +2164,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:9}}>
           <label><span style={labelStyle}>Santri</span><MQSelect style={fieldStyle} value={iqroReportStudentId} onChange={e=>setIqroReportStudentId(e.target.value)}><option value="">Pilih santri</option>{students.filter(s=>{const lv=String(classes.find(c=>c.id===s.class_id)?.level||s.level||'').toLowerCase().replace(/[^a-z]/g,'');return ['iqro','iqra','praquran','praalquran','qiroatulquran','qiraatulquran','pratahfizh','tahfizh'].some(k=>lv.includes(k));}).sort((a,b)=>String(a.full_name||'').localeCompare(String(b.full_name||''),'id')).map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</MQSelect></label>
           <label><span style={labelStyle}>Periode aktif</span><div style={{...fieldStyle,background:"#f1f6f2",display:"flex",alignItems:"center",minHeight:40,fontWeight:700}}>{activePeriod?.name||"Belum ada periode aktif"}</div></label>
-          <div style={{gridColumn:'1 / -1',display:'flex',justifyContent:'flex-end'}}><button type="button" style={{...btn,width:'100%'}} disabled={!iqroReportStudentId||!activePeriod||busy} onClick={()=>printIqroSemesterReport({student_id:iqroReportStudentId,period_id:activePeriod.id})}>Cetak Rapor Semester Santri Terpilih</button></div>
+          <div style={{gridColumn:'1 / -1',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8}}>
+            <button type="button" style={{...softBtn,width:'100%'}} disabled={!iqroReportStudentId||!activePeriod||busy} onClick={()=>printIqroSemesterReport({student_id:iqroReportStudentId,period_id:activePeriod.id})}>Cetak Rapor</button>
+            <button type="button" style={{...btn,width:'100%'}} disabled={!iqroReportStudentId||!activePeriod||busy} onClick={()=>printIqroSemesterReport({student_id:iqroReportStudentId,period_id:activePeriod.id},'download')}>Unduh PDF</button>
+            <button type="button" style={{...btn,width:'100%',background:'#18794e'}} disabled={!iqroReportStudentId||!activePeriod||busy} onClick={()=>printIqroSemesterReport({student_id:iqroReportStudentId,period_id:activePeriod.id},'share')}>Bagikan via WhatsApp</button>
+          </div>
         </div>
       </div>
       {!evaluations.length && <p style={{color:'#6d7d71'}}>Belum ada evaluasi yang tersimpan.</p>}
