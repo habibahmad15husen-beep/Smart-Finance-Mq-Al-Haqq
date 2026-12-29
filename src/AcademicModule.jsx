@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import StudentBulkImport from './StudentBulkImport';
 import { LayoutDashboard, UsersRound, GraduationCap, PanelsTopLeft, CalendarDays, ListChecks, Clock3, FileText, ClipboardCheck, UserRoundPlus, ShieldCheck, UserRound, BookOpen } from 'lucide-react';
 
 const GRADE = [
@@ -98,6 +99,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [dailyDone,setDailyDone]=useState([]);
   const [dailyHistory,setDailyHistory]=useState([]);
   const [dailyLoading,setDailyLoading]=useState(false);
+  const [dailyDraftCandidate,setDailyDraftCandidate]=useState(null);
+  const [dailyDraftReady,setDailyDraftReady]=useState(false);
   const [historyClassId,setHistoryClassId]=useState('');
   const [historyDate,setHistoryDate]=useState(new Date().toISOString().slice(0,10));
   const [historyRange,setHistoryRange]=useState('week');
@@ -107,6 +110,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [historyReadings,setHistoryReadings]=useState([]);
   const [historyMaterials,setHistoryMaterials]=useState([]);
   const [historyLoading,setHistoryLoading]=useState(false);
+  const [historyStudentFilter,setHistoryStudentFilter]=useState('');
 
   const [curriculumItems,setCurriculumItems]=useState([]);
   const [selectedCurriculumItems,setSelectedCurriculumItems]=useState([]);
@@ -298,6 +302,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
   useEffect(()=>{if(!activePeriod?.id)return;setDailyPeriodId(activePeriod.id);setExamPeriodId(activePeriod.id);setAttendanceForm(old=>({...old,period_id:activePeriod.id}));setEvalForm(old=>({...old,period_id:activePeriod.id}));setIqroReportPeriodId(activePeriod.id);setDailyMeeting(null);setExamLoaded(false);setExamScheduleLoaded(false);setExamScores({});setExamStatuses({});setExamDates({'1':'','2':'','3':''});},[activePeriod?.id]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
+  const dailyDraftStorageKey = dailyMeeting?.id && currentUserId ? 'mqku-academic-draft:'+institutionId+':'+currentUserId+':'+dailyMeeting.id : '';
+  useEffect(()=>{
+    if(!dailyDraftReady||!dailyDraftStorageKey||!dailyMeeting||dailyMeeting.status==='completed')return;
+    try{window.localStorage.setItem(dailyDraftStorageKey,JSON.stringify({savedAt:Date.now(),meetingId:dailyMeeting.id,attendance:dailyAttendance,readings:dailyReadings,sharedPosition:dailySharedPosition,taught:dailyTaught,materialDetails:dailyMaterialDetails,teachingMode:dailyTeachingMode,meetingUrl:dailyMeetingUrl}));}catch(_){}
+  },[dailyDraftReady,dailyDraftStorageKey,dailyMeeting,dailyAttendance,dailyReadings,dailySharedPosition,dailyTaught,dailyMaterialDetails,dailyTeachingMode,dailyMeetingUrl]);
+
 
   async function submitRow(table, values, successText, reset) {
     setBusy(true); setError(''); setNotice('');
@@ -973,6 +983,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const nextDailyMaterial=dailyCurriculum.find(x=>!dailyDone.includes(x.id));
   const dailyVisibleMaterials=nextDailyMaterial?[nextDailyMaterial]:[];
   async function openDailyMeeting(){
+    setDailyDraftReady(false);setDailyDraftCandidate(null);
     if(!dailyClassId||!activePeriod?.id||!dailyDate){setError('Pilih kelompok kelas, tanggal, dan pastikan Admin telah mengaktifkan periode.');return;}
     setDailyLoading(true);setError('');setNotice('');
     try {
@@ -1004,6 +1015,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
      setDailyReadings(Object.fromEntries(dailyStudents.map(s=>{const row=reads.data?.find(x=>x.student_id===s.id);const previousRow=history.data?.find(x=>x.student_id===s.id&&x.meeting_id!==meeting.id);const previous=previousRow?.current_position||'';const repeating=!!(previousRow&&previousRow.score!==null&&previousRow.score!==undefined&&Number(previousRow.score)<70);const rubric=(()=>{try{return JSON.parse(row?.correction_note||'{}')}catch{return {}}})();return [s.id,{previous_position:row?.previous_position||previous,current_position:row?.current_position||(repeating?previous:''),score:row?.score??'',bacaan_score:rubric?.pra_quran?.bacaan_score??'',tajwid_score:rubric?.pra_quran?.tajwid_score??'',correction_note:rubric?.pra_quran?'':(row?.correction_note||''),teacher_note:row?.teacher_note||'',repeat_required:repeating,repeat_position:repeating?previous:''}]})));
     setDailyDone((done.data||[]).map(x=>x.curriculum_item_id));setDailyTaught([]);setDailyMaterialDetails(Object.fromEntries((materialDetails.data||[]).map(x=>[x.curriculum_item_id,{topic:x.topic||'',page_reference:x.page_reference||'',teacher_note:x.teacher_note||''}])));
     setDailyHistory(history.data||[]);
+    const draftKey='mqku-academic-draft:'+institutionId+':'+currentUserId+':'+meeting.id;
+    try{const raw=window.localStorage.getItem(draftKey);const saved=raw?JSON.parse(raw):null;if(saved&&saved.meetingId===meeting.id&&Date.now()-Number(saved.savedAt||0)<14*24*60*60*1000&&meeting.status!=='completed'){setDailyDraftCandidate(saved);}else{window.localStorage.removeItem(draftKey);setDailyDraftReady(true);}}catch(_){setDailyDraftReady(true);}
     setDailyLoading(false);
     } catch (err) {
       console.error('Gagal membuka Pembelajaran Harian:', err);
@@ -1011,6 +1024,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     } finally {
       setDailyLoading(false);
     }
+  }
+  function restoreDailyLocalDraft(){
+    if(!dailyDraftCandidate||dailyDraftCandidate.meetingId!==dailyMeeting?.id)return;
+    const d=dailyDraftCandidate;
+    setDailyAttendance(d.attendance||{});setDailyReadings(d.readings||{});setDailySharedPosition(d.sharedPosition||'');setDailyTaught(d.taught||[]);setDailyMaterialDetails(d.materialDetails||{});setDailyTeachingMode(d.teachingMode||'offline');setDailyMeetingUrl(d.meetingUrl||'');
+    setDailyDraftCandidate(null);setDailyDraftReady(true);setNotice('Catatan lokal berhasil dipulihkan. Periksa kembali lalu simpan draft ke server.');
   }
   async function saveDailyMeeting(complete=false){
     if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dibatalkan karena izin tanpa penggantian dan tidak dapat disimpan sebagai pertemuan terlaksana.');return;}
@@ -1029,6 +1048,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(detailRows.length){const {error:e}=await supabase.from('academic_meeting_material_details').upsert(detailRows,{onConflict:'meeting_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const {error:me}=await supabase.from('academic_meetings').update({status:complete?'completed':'draft',session_outcome:complete?'held':(dailyMeeting.session_outcome||'scheduled'),last_taught_by_user_id:uid,teaching_mode:dailyTeachingMode,online_meeting_url:dailyTeachingMode==='online'?(dailyMeetingUrl.trim()||null):null,updated_at:new Date().toISOString()}).eq('id',dailyMeeting.id);
     if(me){setError(me.message);setDailyLoading(false);return;}
+    try{window.localStorage.removeItem('mqku-academic-draft:'+institutionId+':'+currentUserId+':'+dailyMeeting.id);}catch(_){}
+    setDailyDraftCandidate(null);setDailyDraftReady(false);
     await openDailyMeeting();
     setDailyLoading(false);
     setError('');
@@ -1271,6 +1292,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     })()}
 
     {tab==='students' && <div style={panel}>
+      {!isTeacher && <StudentBulkImport supabase={supabase} institutionId={institutionId} students={students} classes={classes} onImported={loadAll} onError={setError} onNotice={setNotice}/>} 
       {!isTeacher && <><h3 style={{ marginTop:0 }}>{editingStudent?'Edit data santri':'Tambah data santri'}</h3>
       <form onSubmit={saveStudent} style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10 }}>
         <label><span style={labelStyle}>Nama lengkap *</span><input style={fieldStyle} required value={studentForm.full_name} onChange={e=>setStudentForm({...studentForm,full_name:e.target.value})}/></label>
@@ -1541,6 +1563,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           <label><span style={labelStyle}>Tanggal pertemuan *</span><input type="date" style={fieldStyle} value={dailyDate} onChange={e=>{setDailyDate(e.target.value);setDailyMeeting(null);}}/></label>
           <button style={{...btn,alignSelf:'end'}} disabled={dailyLoading} onClick={openDailyMeeting}>{dailyLoading?'Memuat...':'Buka / Lanjutkan Pertemuan'}</button>
         </div>
+        {dailyDraftCandidate&&dailyMeeting&&<div style={{marginTop:12,padding:12,border:'1px solid #e7c978',background:'#fff9e9',borderRadius:10}}>
+          <b style={{fontSize:13,color:'#765719'}}>Ada cadangan catatan lokal yang belum dipulihkan.</b>
+          <p style={{fontSize:12,color:'#765719',margin:'5px 0 10px'}}>Disimpan {new Date(dailyDraftCandidate.savedAt).toLocaleString('id-ID')}. Pemulihan tidak langsung mengirim data ke server dan tidak menimpa catatan tersimpan sampai Anda menekan Simpan Draft.</p>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={btn} onClick={restoreDailyLocalDraft}>Pulihkan catatan lokal</button><button type="button" style={softBtn} onClick={()=>{try{window.localStorage.removeItem('mqku-academic-draft:'+institutionId+':'+currentUserId+':'+dailyMeeting.id);}catch(_){}setDailyDraftCandidate(null);setDailyDraftReady(true);}}>Abaikan cadangan</button></div>
+        </div>}
         {dailyClass&&<div style={{marginTop:12,padding:12,background:'#f4f8f4',border:'1px solid #dfe9e0',borderRadius:10,fontSize:13}}><b>{dailyClass.name}</b> · {dailyClass.level} · Pengajar: {dailyClass.teacher_name||'Lihat penugasan guru'} · {dailyStudents.length} santri</div>}
         {isTeacher&&<div style={{...panel,marginTop:12,border:'1px solid #dfe9e0'}}>
           <h3 style={{marginTop:0}}>Pengajuan Izin Guru</h3>
@@ -1633,17 +1660,20 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       {historyRows.length>0&&<div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
         <h3 style={{marginTop:0}}>Rekap Riwayat {historyRange==='week'?'Pekan':'Bulanan'}</h3>
         <p style={{fontSize:12,color:'#718075'}}>Pilih salah satu tanggal untuk membuka absensi dan catatan pembelajaran secara lengkap.</p>
-        <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:680,borderCollapse:'collapse',fontSize:12}}>
-          <thead><tr style={{background:'#edf4ee'}}>{['Tanggal','Status','Hadir','Izin','Sakit','Alpa','Evaluasi bacaan','Materi diajarkan','Detail'].map(h=><th key={h} style={{padding:10,textAlign:'left',borderBottom:'2px solid #d7e3d8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
-          <tbody>{historyRows.map(m=><tr key={m.id} style={{background:historyMeeting?.id===m.id?'#f0f7f1':'#fff'}}>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5',whiteSpace:'nowrap',fontWeight:700}}>{new Date(m.meeting_date+'T12:00:00').toLocaleDateString('id-ID',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</td>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}>{m.status==='completed'?'Selesai':'Draft'}</td>
-            {[m.present,m.excused,m.sick,m.absent].map((n,i)=><td key={i} style={{padding:10,borderBottom:'1px solid #e4ebe5',textAlign:'center'}}>{n}</td>)}
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}>{m.readings.length} catatan</td>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5',maxWidth:190}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'-'}</td>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}><button type="button" style={softBtn} onClick={()=>selectHistoryMeeting(m)}>Lihat detail</button></td>
-          </tr>)}</tbody>
-        </table></div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(245px,1fr))',gap:10}}>
+          {historyRows.map(m=><article key={m.id} style={{border:'1px solid #dfe9e1',borderRadius:12,padding:13,background:historyMeeting?.id===m.id?'#f1f8f2':'#fff',minWidth:0}}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:8,flexWrap:'wrap'}}>
+              <b style={{fontSize:14,color:'#244b34'}}>{new Date(m.meeting_date+'T12:00:00').toLocaleDateString('id-ID',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</b>
+              <span style={{padding:'4px 8px',borderRadius:20,fontSize:11,fontWeight:800,background:m.status==='completed'?'#e8f5eb':'#fff5df',color:m.status==='completed'?'#27613c':'#8a641d'}}>{m.status==='completed'?'Selesai':'Draft'}</span>
+            </div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:6,margin:'12px 0'}}>
+              {['Hadir','Izin','Sakit','Alpa'].map((label,i)=><div key={label} style={{textAlign:'center',padding:'8px 3px',borderRadius:8,background:['#edf6ef','#fff8e9','#fff8e9','#fff0ed'][i]}}><div style={{fontSize:10,color:'#68796d'}}>{label}</div><b style={{fontSize:18,color:['#27613c','#8a641d','#8a641d','#a13f32'][i]}}>{[m.present,m.excused,m.sick,m.absent][i]}</b></div>)}
+            </div>
+            <div style={{fontSize:12,color:'#607267',marginBottom:10}}>{m.readings.length} catatan bacaan · {m.materials.length} materi diajarkan</div>
+            <div style={{fontSize:12,color:'#718075',marginBottom:12,overflowWrap:'anywhere'}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'Belum ada materi tambahan tercatat'}</div>
+            <button type="button" style={{...softBtn,width:'100%'}} onClick={()=>selectHistoryMeeting(m)}>{historyMeeting?.id===m.id?'Detail sedang dibuka':'Lihat detail pertemuan'}</button>
+          </article>)}
+        </div>
       </div>}
       {historyMeeting&&<>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
@@ -1654,11 +1684,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
           <h3 style={{marginTop:0}}>01 · Absensi seluruh santri</h3>
-          {historyAttendance.length?<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{background:'#f0f5f1'}}>{['No','Nama Santri','Status','Catatan'].map(x=><th key={x} style={{textAlign:'left',padding:10,borderBottom:'1px solid #dbe5dc'}}>{x}</th>)}</tr></thead><tbody>{historyAttendance.map((x,i)=><tr key={x.id}><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{i+1}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8',fontWeight:700}}>{x.student?.full_name||'Santri'}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{({present:'Hadir',excused:'Izin',sick:'Sakit',absent:'Alpa'})[x.status]||x.status}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{x.note||'-'}</td></tr>)}</tbody></table></div>:<p style={{color:'#718075'}}>Belum ada data absensi pada pertemuan ini.</p>}
+          <label style={{display:'block',marginBottom:12}}><span style={labelStyle}>Cari santri pada detail riwayat</span><input style={fieldStyle} value={historyStudentFilter} onChange={e=>setHistoryStudentFilter(e.target.value)} placeholder="Ketik nama santri..."/></label>
+          {historyAttendance.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).length?<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8}}>{historyAttendance.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).map(x=>{const status=({present:'Hadir',excused:'Izin',sick:'Sakit',absent:'Alpa'})[x.status]||x.status;const color=x.status==='present'?'#27613c':x.status==='absent'?'#a13f32':'#8a641d';const bg=x.status==='present'?'#edf6ef':x.status==='absent'?'#fff0ed':'#fff8e9';return <div key={x.id} style={{padding:11,border:'1px solid #e2eae3',borderRadius:10,background:'#fff'}}><div style={{fontWeight:800,fontSize:14}}>{x.student?.full_name||'Santri'}</div><span style={{display:'inline-block',marginTop:7,padding:'4px 9px',borderRadius:20,background:bg,color,fontSize:12,fontWeight:800}}>{status}</span>{x.note&&<div style={{fontSize:12,color:'#718075',marginTop:6}}>Catatan: {x.note}</div>}</div>})}</div>:<p style={{color:'#718075'}}>Tidak ada data santri yang cocok dengan pencarian ini.</p>}
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
           <h3 style={{marginTop:0}}>02 · Catatan evaluasi bacaan setiap santri</h3>
-          {historyReadings.length?historyReadings.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e4ebe5'}}>
+          {historyReadings.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).length?historyReadings.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e4ebe5'}}>
             <b>{i+1}. {x.student?.full_name||'Santri'} · {x.subject}</b>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginTop:8,fontSize:13}}>
               <div><span style={labelStyle}>Posisi sebelumnya</span>{x.previous_position||'-'}</div><div><span style={labelStyle}>Posisi hari ini</span>{x.current_position||'-'}</div><div><span style={labelStyle}>Nilai</span>{x.score===null||x.score===undefined?'-':String(x.score)+' · '+academicGradeFor(x.score)}</div>
