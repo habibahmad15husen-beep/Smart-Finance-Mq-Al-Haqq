@@ -13,6 +13,7 @@ const gradeFor = value => GRADE.find(x => Number(value) >= x.min)?.grade || 'C';
 const iqroGradeFor = value => { const n=Number(value); return n>=90?'A':n>=80?'B':n>=76?'C':n>=70?'C-':'D'; };
 const academicGradeFor = value => { const n=Number(value); return n>=91?'A':n>=80?'B':n>=76?'C':n>=70?'C-':'D'; };
 const iqroDecisionFor = value => Number(value)>=70?'LANJUT':'ULANGI';
+const formatReadingCorrection = value => { if(!value)return '-'; try{const data=typeof value==='string'?JSON.parse(value):value;const p=data?.pra_quran;if(p)return `Bacaan: ${p.bacaan_score??'-'}/100 · Tajwid: ${p.tajwid_score??'-'}/100 · Bobot 60% : 40%`;return typeof data==='string'?data:JSON.stringify(data);}catch{return String(value);} };
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
 const escapeHtml = value => String(value ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fieldStyle = { width: '100%', padding: '11px 12px', border: '1px solid #d8e2da', borderRadius: 10, background: '#fff', color: '#203c2c', fontSize: 14, boxSizing: 'border-box' };
@@ -139,6 +140,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [historyAttendance,setHistoryAttendance]=useState([]);
   const [historyReadings,setHistoryReadings]=useState([]);
   const [historyMaterials,setHistoryMaterials]=useState([]);
+  const [historyStudentFilter,setHistoryStudentFilter]=useState('');
   const [historyLoading,setHistoryLoading]=useState(false);
 
   const [curriculumItems,setCurriculumItems]=useState([]);
@@ -1151,6 +1153,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
 
+  const historyClass=classes.find(x=>x.id===historyClassId);
+  const historyLevel=String(historyClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
+  const isHistorySharedQuran=historyLevel.includes('praalquran')||historyLevel.includes('praquran')||historyLevel.includes('qiraatulquran')||historyLevel.includes('qiroatulquran');
   const dailyClass=classes.find(x=>x.id===dailyClassId);
   const dailyStudents=students.filter(x=>x.class_id===dailyClassId&&x.active!==false);
   const dailyLevel=String(dailyClass?.level||'').toLowerCase().replace(/[^a-z]/g,'');
@@ -1878,53 +1883,59 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <h3 style={{marginTop:0}}>Riwayat Pembelajaran Harian</h3>
         <p style={{fontSize:13,color:'#718075'}}>Pilih kelas dan tanggal untuk melihat catatan pertemuan lengkap: absensi seluruh santri, evaluasi bacaan, nilai, koreksian, dan materi yang diajarkan.</p>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
-          <label><span style={labelStyle}>Kelompok kelas *</span><MQSelect style={fieldStyle} value={historyClassId} onChange={e=>{setHistoryClassId(e.target.value);setHistoryMeeting(null);setHistoryRows([]);}}><option value="">Pilih kelompok</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name} · {x.level}</option>)}</MQSelect></label>
+          <label><span style={labelStyle}>Kelompok kelas *</span><select style={fieldStyle} value={historyClassId} onChange={e=>{setHistoryClassId(e.target.value);setHistoryMeeting(null);setHistoryRows([]);}}><option value="">Pilih kelompok</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name} · {x.level}</option>)}</select></label>
           <label><span style={labelStyle}>Tanggal acuan *</span><input type="date" style={fieldStyle} value={historyDate} onChange={e=>{setHistoryDate(e.target.value);setHistoryMeeting(null);}}/></label>
-          <label><span style={labelStyle}>Rentang riwayat</span><MQSelect style={fieldStyle} value={historyRange} onChange={e=>setHistoryRange(e.target.value)}><option value="week">1 Pekan (Senin–Ahad)</option><option value="month">1 Bulan (kalender)</option></MQSelect></label>
+          <label><span style={labelStyle}>Rentang riwayat</span><select style={fieldStyle} value={historyRange} onChange={e=>setHistoryRange(e.target.value)}><option value="week">1 Pekan (Senin–Ahad)</option><option value="month">1 Bulan (kalender)</option></select></label>
           <button style={{...btn,alignSelf:'end'}} disabled={historyLoading} onClick={loadLearningHistory}>{historyLoading?'Memuat...':'Tampilkan Riwayat'}</button>
         </div>
       </div>
-      {historyRows.length>0&&<div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
+      {historyRows.length>0&&!historyMeeting&&<div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
         <h3 style={{marginTop:0}}>Rekap Riwayat {historyRange==='week'?'Pekan':'Bulanan'}</h3>
         <p style={{fontSize:12,color:'#718075'}}>Pilih salah satu tanggal untuk membuka absensi dan catatan pembelajaran secara lengkap.</p>
-        <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:680,borderCollapse:'collapse',fontSize:12}}>
-          <thead><tr style={{background:'#edf4ee'}}>{['Tanggal','Status','Hadir','Izin','Sakit','Alpa','Evaluasi bacaan','Materi diajarkan','Detail'].map(h=><th key={h} style={{padding:10,textAlign:'left',borderBottom:'2px solid #d7e3d8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
-          <tbody>{historyRows.map(m=><tr key={m.id} style={{background:historyMeeting?.id===m.id?'#f0f7f1':'#fff'}}>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5',whiteSpace:'nowrap',fontWeight:700}}>{new Date(m.meeting_date+'T12:00:00').toLocaleDateString('id-ID',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</td>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}>{m.status==='completed'?'Selesai':'Draft'}</td>
-            {[m.present,m.excused,m.sick,m.absent].map((n,i)=><td key={i} style={{padding:10,borderBottom:'1px solid #e4ebe5',textAlign:'center'}}>{n}</td>)}
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}>{m.readings.length} catatan</td>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5',maxWidth:190}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'-'}</td>
-            <td style={{padding:10,borderBottom:'1px solid #e4ebe5'}}><button type="button" style={softBtn} onClick={()=>selectHistoryMeeting(m)}>Lihat detail</button></td>
-          </tr>)}</tbody>
-        </table></div>
+        <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:12}}>
+          {historyRows.map(m=><article key={m.id} style={{border:'1px solid #dfe9e1',borderRadius:12,padding:13,background:historyMeeting?.id===m.id?'#f1f8f2':'#fff',minWidth:0,width:'100%'}}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:8,flexWrap:'wrap'}}>
+              <b style={{fontSize:14,color:'#244b34'}}>{new Date(m.meeting_date+'T12:00:00').toLocaleDateString('id-ID',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</b>
+              <span style={{padding:'4px 8px',borderRadius:20,fontSize:11,fontWeight:800,background:m.status==='completed'?'#e8f5eb':'#fff5df',color:m.status==='completed'?'#27613c':'#8a641d'}}>{m.status==='completed'?'Selesai':'Draft'}</span>
+            </div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:6,margin:'12px 0'}}>
+              {['Hadir','Izin','Sakit','Alpa'].map((label,i)=><div key={label} style={{textAlign:'center',padding:'8px 3px',borderRadius:8,background:['#edf6ef','#fff8e9','#fff8e9','#fff0ed'][i]}}><div style={{fontSize:10,color:'#68796d'}}>{label}</div><b style={{fontSize:18,color:['#27613c','#8a641d','#8a641d','#a13f32'][i]}}>{[m.present,m.excused,m.sick,m.absent][i]}</b></div>)}
+            </div>
+            <div style={{fontSize:12,color:'#607267',margin:'10px 0 5px',fontWeight:700}}>Santri hadir</div><div style={{fontSize:12,color:'#315b42',overflowWrap:'anywhere'}}>{m.attendance.filter(x=>x.status==='present').map(x=>x.student?.full_name||'Santri').join(', ')||'Belum ada yang hadir'}</div>
+            <div style={{fontSize:12,color:'#607267',margin:'10px 0 5px',fontWeight:700}}>Posisi / evaluasi bacaan</div><div style={{fontSize:12,color:'#315b42',overflowWrap:'anywhere'}}>{m.readings[0]?.current_position||'Belum ada catatan bacaan'}</div>
+            <div style={{fontSize:12,color:'#607267',margin:'10px 0 5px',fontWeight:700}}>Materi diajarkan</div><div style={{fontSize:12,color:'#718075',marginBottom:12,overflowWrap:'anywhere'}}>{m.materials.map(x=>x.curriculum?.item_title).filter(Boolean).join(', ')||'Belum ada materi tambahan tercatat'}</div>
+            <button type="button" style={{...softBtn,width:'100%'}} onClick={()=>selectHistoryMeeting(m)}>{historyMeeting?.id===m.id?'Detail sedang dibuka':'Lihat detail pertemuan'}</button>
+          </article>)}
+        </div>
       </div>}
       {historyMeeting&&<>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><h3 style={{margin:'0 0 5px'}}>Ringkasan Pertemuan</h3><b>{historyMeeting.classInfo?.name||'Kelompok kelas'}</b><div style={{fontSize:13,color:'#718075'}}>{historyMeeting.classInfo?.level||''} · {historyMeeting.meeting_date} · Pengajar: {historyMeeting.classInfo?.teacher_name||'Tidak tercatat'}</div></div><span style={{...softBtn,alignSelf:'start',cursor:'default'}}>{historyMeeting.status==='completed'?'Pertemuan selesai':'Draft / belum selesai'}</span></div>
+          <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><h3 style={{margin:'0 0 5px'}}>Detail Pertemuan</h3><b>{historyMeeting.classInfo?.name||'Kelompok kelas'}</b><div style={{fontSize:13,color:'#718075'}}>{historyMeeting.classInfo?.level||''} · {historyMeeting.meeting_date} · Pengajar: {historyMeeting.classInfo?.teacher_name||'Tidak tercatat'}</div></div><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><span style={{...softBtn,alignSelf:'start',cursor:'default'}}>{historyMeeting.status==='completed'?'Pertemuan selesai':'Draft / belum selesai'}</span><button type='button' style={softBtn} onClick={()=>{setHistoryMeeting(null);setHistoryAttendance([]);setHistoryReadings([]);setHistoryMaterials([]);setHistoryStudentFilter('');}}>Kembali ke daftar pertemuan</button></div></div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8,marginTop:14}}>
             {['present','excused','sick','absent'].map((k,i)=><div key={k} style={{padding:10,border:'1px solid #e2eae3',borderRadius:10}}><div style={{fontSize:11,color:'#718075'}}>{['Hadir','Izin','Sakit','Alpa'][i]}</div><b style={{fontSize:20}}>{historyAttendance.filter(x=>x.status===k).length}</b></div>)}
           </div>
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <h3 style={{marginTop:0}}>👥 Absensi seluruh santri</h3>
-          {historyAttendance.length?<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{background:'#f0f5f1'}}>{['No','Nama Santri','Status','Catatan'].map(x=><th key={x} style={{textAlign:'left',padding:10,borderBottom:'1px solid #dbe5dc'}}>{x}</th>)}</tr></thead><tbody>{historyAttendance.map((x,i)=><tr key={x.id}><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{i+1}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8',fontWeight:700}}>{x.student?.full_name||'Santri'}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{({present:'Hadir',excused:'Izin',sick:'Sakit',absent:'Alpa'})[x.status]||x.status}</td><td style={{padding:9,borderBottom:'1px solid #e7eee8'}}>{x.note||'-'}</td></tr>)}</tbody></table></div>:<p style={{color:'#718075'}}>Belum ada data absensi pada pertemuan ini.</p>}
+          <h3 style={{marginTop:0,display:'flex',alignItems:'center',gap:9}}><UsersRound size={21}/> Absensi seluruh santri</h3>
+          <label style={{display:'block',marginBottom:12}}><span style={labelStyle}>Cari santri pada detail riwayat</span><input style={fieldStyle} value={historyStudentFilter} onChange={e=>setHistoryStudentFilter(e.target.value)} placeholder="Ketik nama santri..."/></label>
+          {historyAttendance.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).length?<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8}}>{historyAttendance.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).map(x=>{const status=({present:'Hadir',excused:'Izin',sick:'Sakit',absent:'Alpa'})[x.status]||x.status;const color=x.status==='present'?'#27613c':x.status==='absent'?'#a13f32':'#8a641d';const bg=x.status==='present'?'#edf6ef':x.status==='absent'?'#fff0ed':'#fff8e9';return <div key={x.id} style={{padding:11,border:'1px solid #e2eae3',borderRadius:10,background:'#fff'}}><div style={{fontWeight:800,fontSize:14}}>{x.student?.full_name||'Santri'}</div><span style={{display:'inline-block',marginTop:7,padding:'4px 9px',borderRadius:20,background:bg,color,fontSize:12,fontWeight:800}}>{status}</span>{x.note&&<div style={{fontSize:12,color:'#718075',marginTop:6}}>Catatan: {x.note}</div>}</div>})}</div>:<p style={{color:'#718075'}}>Tidak ada data santri yang cocok dengan pencarian ini.</p>}
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <h3 style={{marginTop:0}}>📖 Catatan evaluasi bacaan setiap santri</h3>
-          {historyReadings.length?historyReadings.map((x,i)=><div key={x.id} style={{padding:'12px 0',borderBottom:'1px solid #e4ebe5'}}>
-            <b>{i+1}. {x.student?.full_name||'Santri'} · {x.subject}</b>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginTop:8,fontSize:13}}>
-              <div><span style={labelStyle}>Posisi sebelumnya</span>{x.previous_position||'-'}</div><div><span style={labelStyle}>Posisi hari ini</span>{x.current_position||'-'}</div><div><span style={labelStyle}>Nilai</span>{x.score===null||x.score===undefined?'-':String(x.score)+' · '+academicGradeFor(x.score)}</div>
-              <div><span style={labelStyle}>Catatan pengajar</span>{x.teacher_note||'-'}</div>
-            </div>
-          </div>):<p style={{color:'#718075'}}>Belum ada evaluasi bacaan yang tersimpan.</p>}
+          <h3 style={{marginTop:0,display:'flex',alignItems:'center',gap:9}}><ClipboardCheck size={21}/> Evaluasi bacaan</h3>
+          {historyReadings.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).length?<div style={{display:'grid',gap:10}}>
+            {isHistorySharedQuran&&<div style={{padding:12,borderRadius:11,background:'#f1f7f2',border:'1px solid #dce8de'}}><div style={{fontSize:12,fontWeight:800,color:'#315b42',marginBottom:4}}>Posisi bacaan kelas</div><div style={{fontSize:14,fontWeight:700,color:'#244b34'}}>{historyReadings.find(x=>x.current_position)?.current_position||'Tidak ada posisi bacaan tercatat.'}</div><div style={{fontSize:11,color:'#718075',marginTop:4}}>Posisi ini berlaku untuk seluruh santri pada pertemuan tersebut.</div></div>}
+            {historyReadings.filter(x=>(x.student?.full_name||'').toLocaleLowerCase('id').includes(historyStudentFilter.trim().toLocaleLowerCase('id'))).map(x=><article key={x.id} style={{padding:12,border:'1px solid #e2eae3',borderRadius:11,background:'#fff',minWidth:0}}>
+              <div style={{fontWeight:800,color:'#244b34',fontSize:14,marginBottom:9}}>{x.student?.full_name||'Santri'} <span style={{fontWeight:500,color:'#718075'}}>· {x.subject}</span></div>
+              {!isHistorySharedQuran&&<div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:9,marginBottom:9}}><div style={{minWidth:0}}><span style={labelStyle}>Posisi sebelumnya</span><div style={{fontSize:13,overflowWrap:'anywhere'}}>{x.previous_position||'-'}</div></div><div style={{minWidth:0}}><span style={labelStyle}>Posisi hari ini</span><div style={{fontSize:13,fontWeight:700,overflowWrap:'anywhere'}}>{x.current_position||'-'}</div></div></div>}
+              <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:9}}><div><span style={labelStyle}>Nilai</span><div style={{fontSize:13,fontWeight:700}}>{x.score===null||x.score===undefined?'-':String(x.score)+' · '+academicGradeFor(x.score)}</div></div><div style={{minWidth:0}}><span style={labelStyle}>Koreksian bacaan</span><div style={{fontSize:13,overflowWrap:'anywhere'}}>{formatReadingCorrection(x.correction_note)}</div></div><div style={{gridColumn:'1 / -1',minWidth:0}}><span style={labelStyle}>Catatan pengajar</span><div style={{fontSize:13,overflowWrap:'anywhere'}}>{x.teacher_note||'-'}</div></div></div>
+            </article>)}
+          </div>:<p style={{color:'#718075'}}>Belum ada evaluasi bacaan yang tersimpan.</p>}
         </div>
         <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
-          <h3 style={{marginTop:0}}>📚 Materi pembelajaran tambahan</h3>
-          {historyMaterials.length?historyMaterials.map((x,i)=><div key={x.id} style={{padding:'10px 0',borderBottom:'1px solid #e5ece6'}}><b>{i+1}. {x.curriculum?.subject||'Materi'}</b><div>{x.curriculum?.item_title||'Materi tidak ditemukan'}</div>{x.curriculum?.description&&<small style={{color:'#718075'}}>{x.curriculum.description}</small>}<div style={{fontSize:11,color:'#28734c',marginTop:4}}>✓ Sudah diajarkan</div></div>):<p style={{color:'#718075'}}>Belum ada materi tambahan yang ditandai selesai pada pertemuan ini.</p>}
+          <h3 style={{marginTop:0,display:'flex',alignItems:'center',gap:9}}><BookOpen size={21}/> Materi pembelajaran tambahan</h3>
+          {historyMaterials.length?<div style={{display:'grid',gap:8}}>{historyMaterials.map(x=><article key={x.id} style={{padding:12,border:'1px solid #e2eae3',borderRadius:10,background:'#fff'}}><div style={{fontSize:12,fontWeight:800,color:'#36704d',marginBottom:3}}>{x.curriculum?.subject||'Materi'}</div><div style={{fontWeight:700,color:'#244b34',overflowWrap:'anywhere'}}>{x.curriculum?.item_title||'Materi tidak ditemukan'}</div>{x.curriculum?.description&&<small style={{display:'block',color:'#718075',marginTop:4}}>{x.curriculum.description}</small>}<div style={{fontSize:11,color:'#28734c',fontWeight:700,marginTop:7}}>✓ Sudah diajarkan</div></article>)}</div>:<p style={{color:'#718075'}}>Belum ada materi tambahan yang ditandai selesai pada pertemuan ini.</p>}
         </div>
-        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}><h3 style={{marginTop:0}}>📝 Catatan umum pengajar</h3><p style={{whiteSpace:'pre-wrap',fontSize:13}}>{historyMeeting.teacher_note||'Tidak ada catatan umum untuk pertemuan ini.'}</p></div>
+        <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}><h3 style={{marginTop:0,display:'flex',alignItems:'center',gap:9}}><FileText size={21}/> Catatan umum pengajar</h3><p style={{whiteSpace:'pre-wrap',fontSize:13}}>{historyMeeting.teacher_note||'Tidak ada catatan umum untuk pertemuan ini.'}</p></div>
       </>}
     </div>}
 
