@@ -1210,7 +1210,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
     let meeting=existingMeeting;let meetingError=null;
-    const {data:absence}=await supabase.from('academic_teacher_absence_requests').select('id,requested_by,resolution,status').eq('institution_id',institutionId).eq('status','approved').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).eq('resolution','no_replacement').maybeSingle();
+    const {data:absence,error:absenceError}=await supabase.from('academic_teacher_absence_requests').select('id,requested_by,resolution,status,single_day_action').eq('institution_id',institutionId).eq('status','approved').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).eq('resolution','no_replacement').maybeSingle();
+    if(absenceError){setError('Gagal memeriksa status izin kelas: '+absenceError.message);setDailyLoading(false);return;}
+    if(absence){
+      if(meeting&&meeting.session_outcome==='held'){setDailyMeeting(meeting);setError('Pertemuan ini sudah tercatat terlaksana. Hubungi admin jika status izin perlu dikoreksi.');setDailyLoading(false);return;}
+      if(meeting&&meeting.session_outcome!=='scheduled'&&!(meeting.session_outcome==='cancelled_no_replacement'&&meeting.absence_request_id===absence.id)){setDailyMeeting(meeting);setError('Pertemuan sudah diproses dengan status lain. Hubungi admin sebelum mengubah data.');setDailyLoading(false);return;}
+    }
     if(!meeting){const uid=(await supabase.auth.getUser()).data.user?.id||null;const regularTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||uid;const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:regularTeacher,...(absence?{absence_request_id:absence.id,session_outcome:'cancelled_no_replacement',status:'draft'}:{})}).select('*').single();meeting=created.data;meetingError=created.error;}
     else {
       const patch={...(meeting.period_id!==dailyPeriodId?{period_id:dailyPeriodId}:{})};
@@ -1374,6 +1379,30 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(r.status!=='pending')return;
     setEditingAbsenceRequest(r);setAbsenceStartDate(r.start_date);setAbsenceEndDate(r.end_date);setAbsenceClassIds(r.class_ids||[]);setAbsenceReason(r.reason==='Izin satu hari'?'':(r.reason||''));setSingleDayAction(r.single_day_action||'reschedule');setProposedReplacementDate(r.proposed_replacement_date||'');setProposedSubstituteByClass(r.proposed_substitutes||{});setError('');setNotice('Form pengajuan dimuat untuk diedit.');
     window.scrollTo?.({top:0,behavior:'smooth'});
+  }
+  async function restoreApprovedHoliday(r){
+    if(r.status!=='approved'||r.request_type!=='single_meeting'||r.single_day_action!=='holiday'){setError('Hanya persetujuan libur satu hari yang dapat dipulihkan.');return;}
+    if(!window.confirm('Pulihkan jadwal kelas pada '+r.start_date+'? Guru akan dapat membuka kembali Pembelajaran Harian untuk kelas dan tanggal ini.'))return;
+    setBusy(true);setError('');setNotice('');
+    const {data:meetings,error:meetingError}=await supabase.from('academic_meetings').select('id,class_id,session_outcome,absence_request_id').eq('institution_id',institutionId).eq('absence_request_id',r.id);
+    if(meetingError){setError('Gagal memeriksa catatan pertemuan: '+meetingError.message);setBusy(false);return;}
+    for(const meeting of (meetings||[])){
+      if(meeting.session_outcome!=='cancelled_no_replacement'){setError('Jadwal '+(classes.find(c=>c.id===meeting.class_id)?.name||'kelas')+' sudah berubah dan tidak dapat dipulihkan otomatis. Periksa riwayat pertemuan terlebih dahulu.');setBusy(false);return;}
+      const [attendance,evaluations]=await Promise.all([
+        supabase.from('academic_attendance_records').select('id').eq('meeting_id',meeting.id).limit(1),
+        supabase.from('academic_reading_evaluations').select('id').eq('meeting_id',meeting.id).limit(1)
+      ]);
+      if(attendance.error||evaluations.error){setError('Gagal memeriksa data pembelajaran sebelum pemulihan.');setBusy(false);return;}
+      if((attendance.data||[]).length||(evaluations.data||[]).length){setError('Pertemuan sudah memiliki data absensi atau evaluasi. Pemulihan otomatis dihentikan agar data tidak tertimpa.');setBusy(false);return;}
+    }
+    for(const meeting of (meetings||[])){
+      const {error}=await supabase.from('academic_meetings').update({session_outcome:'scheduled',absence_request_id:null,outcome_reason:null,status:'draft',updated_at:new Date().toISOString()}).eq('id',meeting.id).eq('absence_request_id',r.id).eq('session_outcome','cancelled_no_replacement');
+      if(error){setError('Pemulihan jadwal gagal: '+error.message);setBusy(false);return;}
+    }
+    const {error:updateError}=await supabase.from('academic_teacher_absence_requests').update({status:'cancelled',resolution:null,admin_note:'Persetujuan libur dipulihkan oleh admin; jadwal pembelajaran dibuka kembali.'}).eq('id',r.id).eq('status','approved');
+    if(updateError){setError('Jadwal sudah dibuka, tetapi riwayat pengajuan gagal diperbarui: '+updateError.message);setBusy(false);return;}
+    setNotice('Jadwal berhasil dipulihkan. Guru dapat membuka kembali Pembelajaran Harian pada kelas dan tanggal tersebut. Riwayat pengajuan tetap tersimpan sebagai dibatalkan/dipulihkan.');
+    await loadAll();setBusy(false);
   }
   async function rejectTeacherAbsence(r){
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
@@ -2054,6 +2083,15 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           {r.request_type==='single_meeting'&&r.single_day_action==='holiday'&&<button type="button" style={{...btn,marginTop:10}} disabled={busy} onClick={()=>approveSingleDayAbsence(r)}>Setujui & catat kelas libur</button>}
           {r.request_type==='single_meeting'&&<small style={{display:'block',marginTop:7,color:'#718075'}}>Persetujuan akan memproses jadwal kelas sesuai tindakan yang diajukan guru.</small>}
         </div>)}
+      </div>
+        {absenceRequests.filter(r=>r.status==='approved'&&r.request_type==='single_meeting'&&r.single_day_action==='holiday').length>0&&<div style={{marginTop:16,paddingTop:12,borderTop:'1px solid #e5ece6'}}>
+          <h4 style={{margin:'0 0 8px'}}>Izin libur yang sudah disetujui</h4>
+          {absenceRequests.filter(r=>r.status==='approved'&&r.request_type==='single_meeting'&&r.single_day_action==='holiday').map(r=><div key={r.id} style={{padding:'10px 0',borderBottom:'1px solid #e5ece6'}}>
+            <b>{teachers.find(t=>teacherAuthId(t)===r.requested_by)?.full_name||'Guru'} · {r.start_date}</b>
+            <div style={{fontSize:12,color:'#68796d',margin:'4px 0'}}>{(r.class_ids||[]).map(id=>classes.find(c=>c.id===id)?.name||'Kelas').join(', ')}</div>
+            <button type="button" style={softBtn} disabled={busy} onClick={()=>restoreApprovedHoliday(r)}>Pulihkan jadwal pembelajaran</button>
+          </div>)}
+        </div>}
       </div>
     </div>}
     {tab==='teachingRecap' && <div style={{display:'grid',gap:14}}>
