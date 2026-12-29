@@ -108,6 +108,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [singleDayAction,setSingleDayAction]=useState('reschedule');
   const [proposedReplacementDate,setProposedReplacementDate]=useState('');
   const [proposedSubstituteByClass,setProposedSubstituteByClass]=useState({});
+  const [editingAbsenceRequest,setEditingAbsenceRequest]=useState(null);
   const [recapMonth,setRecapMonth]=useState(new Date().toISOString().slice(0,7));
   const [recapRows,setRecapRows]=useState([]);
   const [recapLoading,setRecapLoading]=useState(false);
@@ -1266,6 +1267,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setNotice(complete?'✓ Berhasil! Pertemuan, absensi, penilaian, dan materi telah tersimpan serta pertemuan ditandai selesai.':'✓ Draft berhasil disimpan. Absensi, penilaian, dan materi telah tersimpan.');
   }
 
+  const teacherAuthId = teacher => teacher?.user_id || teacherAccounts.find(a=>a.teacher_id===teacher?.id)?.user_id || '';
+  const activeSubstituteTeachers = teachers.map(t=>({...t,authUserId:teacherAuthId(t)})).filter(t=>t.status==='active'&&t.active!==false&&t.authUserId&&t.authUserId!==currentUserId);
   async function submitTeacherAbsenceRequest(e){
     e.preventDefault();
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
@@ -1281,15 +1284,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(duration>1&&selected.some(id=>!proposedSubstituteByClass[id])){setError('Cuti harus mengusulkan guru pengganti untuk setiap kelas.');return;}
     const requestType=duration===1?'single_meeting':duration<=7?'short_leave':'long_leave';
     setBusy(true);setError('');setNotice('');
-    const {error:e1}=await supabase.from('academic_teacher_absence_requests').insert({
-      institution_id:institutionId,requested_by:uid,start_date:absenceStartDate,end_date:absenceEndDate,
-      class_ids:selected,reason:absenceReason.trim()||'Izin satu hari',request_type:requestType,status:'pending',
-      single_day_action:duration===1?singleDayAction:null,
-      proposed_replacement_date:duration===1&&singleDayAction==='reschedule'?proposedReplacementDate:null,
-      proposed_substitutes:(duration>1||singleDayAction==='substitute')?Object.fromEntries(selected.map(id=>[id,proposedSubstituteByClass[id]])):{ }
-    });
-    if(e1)setError('Pengajuan izin gagal: '+e1.message);
-    else{setNotice('Pengajuan berhasil dikirim kepada admin.');setAbsenceReason('');setAbsenceClassIds([]);setProposedReplacementDate('');setProposedSubstituteByClass({});await loadAll();}
+    const payload={institution_id:institutionId,requested_by:uid,start_date:absenceStartDate,end_date:absenceEndDate,class_ids:selected,reason:absenceReason.trim()||'Izin satu hari',request_type:requestType,status:'pending',single_day_action:duration===1?singleDayAction:null,proposed_replacement_date:duration===1&&singleDayAction==='reschedule'?proposedReplacementDate:null,proposed_substitutes:(duration>1||singleDayAction==='substitute')?Object.fromEntries(selected.map(id=>[id,proposedSubstituteByClass[id]])):{}};
+    const query=editingAbsenceRequest
+      ? supabase.from('academic_teacher_absence_requests').update({start_date:payload.start_date,end_date:payload.end_date,class_ids:payload.class_ids,reason:payload.reason,request_type:payload.request_type,single_day_action:payload.single_day_action,proposed_replacement_date:payload.proposed_replacement_date,proposed_substitutes:payload.proposed_substitutes}).eq('id',editingAbsenceRequest.id).eq('requested_by',uid).eq('status','pending')
+      : supabase.from('academic_teacher_absence_requests').insert(payload);
+    const {error:e1}=await query;
+    if(e1)setError((editingAbsenceRequest?'Perubahan pengajuan':'Pengajuan izin')+' gagal: '+e1.message);
+    else{setNotice(editingAbsenceRequest?'Pengajuan berhasil diperbarui.':'Pengajuan berhasil dikirim kepada admin.');setEditingAbsenceRequest(null);setAbsenceReason('');setAbsenceClassIds([]);setProposedReplacementDate('');setProposedSubstituteByClass({});await loadAll();}
     setBusy(false);
   }
   async function approveLongLeave(r){
@@ -1315,6 +1316,21 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(updateError){await supabase.from('academic_teacher_temporary_assignments').update({status:'cancelled'}).eq('absence_request_id',r.id).eq('status','active');setError('Penugasan dibatalkan karena status pengajuan gagal diperbarui: '+updateError.message);setBusy(false);return;}
     setNotice('Cuti disetujui. Guru pengganti sementara ditetapkan per kelas; penugasan guru utama tetap tersimpan.');
     await loadAll();setBusy(false);
+  }
+  async function cancelTeacherAbsence(r){
+    if(busy||r.status!=='pending')return;
+    if(!window.confirm('Batalkan pengajuan izin/cuti ini? Pengajuan yang dibatalkan tidak dapat disetujui admin.'))return;
+    setBusy(true);setError('');setNotice('');
+    const {data,error:e}=await supabase.from('academic_teacher_absence_requests').update({status:'cancelled'}).eq('id',r.id).eq('requested_by',currentUserId).eq('status','pending').select('id');
+    if(e)setError('Pengajuan gagal dibatalkan: '+e.message);
+    else if(!data?.length)setError('Pengajuan tidak dapat dibatalkan karena statusnya sudah berubah. Muat ulang riwayat.');
+    else{setNotice('Pengajuan berhasil dibatalkan.');if(editingAbsenceRequest?.id===r.id)setEditingAbsenceRequest(null);await loadAll();}
+    setBusy(false);
+  }
+  function editTeacherAbsence(r){
+    if(r.status!=='pending')return;
+    setEditingAbsenceRequest(r);setAbsenceStartDate(r.start_date);setAbsenceEndDate(r.end_date);setAbsenceClassIds(r.class_ids||[]);setAbsenceReason(r.reason==='Izin satu hari'?'':(r.reason||''));setSingleDayAction(r.single_day_action||'reschedule');setProposedReplacementDate(r.proposed_replacement_date||'');setProposedSubstituteByClass(r.proposed_substitutes||{});setError('');setNotice('Form pengajuan dimuat untuk diedit.');
+    window.scrollTo?.({top:0,behavior:'smooth'});
   }
   async function rejectTeacherAbsence(r){
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
