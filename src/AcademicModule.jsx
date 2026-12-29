@@ -1926,23 +1926,35 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     {tab==='leave' && <div style={{display:'grid',gap:14}}>
       <div style={panel}>
         <h3 style={{marginTop:0}}>Pengajuan Izin Mengajar / Cuti</h3>
-        <p style={{fontSize:13,color:'#718075'}}>Pengajuan dibuat oleh guru yang bersangkutan. Izin satu pertemuan dan cuti panjang dicatat terpisah.</p>
+        <p style={{fontSize:13,color:'#718075'}}>Isi tanggal izin. Sistem menentukan kategori berdasarkan lama izin.</p>
         <form onSubmit={submitTeacherAbsenceRequest} style={{display:'grid',gap:10}}>
-          <label><span style={labelStyle}>Jenis pengajuan *</span><MQSelect style={fieldStyle} value={absenceRequestType} onChange={e=>{setAbsenceRequestType(e.target.value);setAbsenceEndDate(absenceStartDate);}}><option value="single_meeting">Izin satu pertemuan</option><option value="long_leave">Cuti panjang (2 minggu–1 bulan)</option></MQSelect></label>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:9}}>
-            <label><span style={labelStyle}>Tanggal mulai *</span><input required type="date" style={fieldStyle} value={absenceStartDate} onChange={e=>{setAbsenceStartDate(e.target.value);if(absenceRequestType==='single_meeting')setAbsenceEndDate(e.target.value);}}/></label>
-            {absenceRequestType==='long_leave'&&<label><span style={labelStyle}>Tanggal selesai *</span><input required type="date" min={absenceStartDate} style={fieldStyle} value={absenceEndDate} onChange={e=>setAbsenceEndDate(e.target.value)}/></label>}
+            <label><span style={labelStyle}>Tanggal mulai *</span><input required type="date" style={fieldStyle} value={absenceStartDate} onChange={e=>{setAbsenceStartDate(e.target.value);if(absenceEndDate<e.target.value)setAbsenceEndDate(e.target.value);}}/></label>
+            <label><span style={labelStyle}>Tanggal selesai *</span><input required type="date" min={absenceStartDate} style={fieldStyle} value={absenceEndDate} onChange={e=>setAbsenceEndDate(e.target.value)}/></label>
           </div>
+          {#if false}{/if}
+          <div style={{padding:12,borderRadius:10,background:'#f4f8f4',border:'1px solid #dfe9e0',fontSize:13}}>
+            <b>Kategori pengajuan: </b>{!absenceStartDate||!absenceEndDate?'Pilih tanggal':Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1===1?'Izin 1 hari':Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1<=7?'Cuti pendek (2–7 hari)':'Cuti panjang (8–30 hari)'}
+          </div>
+          {Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1===1&&<div style={{...panel,margin:0}}>
+            <b>Bagaimana kelas ditangani?</b>
+            <label style={{display:'flex',gap:8,alignItems:'center',marginTop:9}}><input type="radio" name="singleDayAction" checked={singleDayAction==='reschedule'} onChange={()=>setSingleDayAction('reschedule')}/> A. Ajukan penggantian jadwal</label>
+            {singleDayAction==='reschedule'&&<label style={{display:'block',marginTop:8}}><span style={labelStyle}>Tanggal penggantian yang diajukan *</span><input required type="date" min={absenceStartDate} style={fieldStyle} value={proposedReplacementDate} onChange={e=>setProposedReplacementDate(e.target.value)}/></label>}
+            <label style={{display:'flex',gap:8,alignItems:'center',marginTop:9}}><input type="radio" name="singleDayAction" checked={singleDayAction==='holiday'} onChange={()=>setSingleDayAction('holiday')}/> B. Meliburkan kelas</label>
+          </div>}
+          {Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1>=2&&<div style={{padding:12,borderRadius:10,background:'#fff8e8',border:'1px solid #ead9ad',fontSize:13}}>
+            Kelas selama masa cuti akan dialihkan kepada pengajar yang tersedia. Pengajar pengganti ditentukan oleh admin; pengalihan dapat dibagi ke beberapa pengajar berdasarkan kelas.
+          </div>}
           <div><span style={labelStyle}>Kelas yang ditinggalkan *</span><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:7,marginTop:7}}>
             {classes.filter(x=>assignments.some(a=>a.class_id===x.id&&a.teacher_user_id===currentUserId)).map(x=><label key={x.id} style={{display:'flex',gap:7,alignItems:'center',fontSize:13}}><input type="checkbox" checked={absenceClassIds.includes(x.id)} onChange={e=>setAbsenceClassIds(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.name} · {x.level}</label>)}
           </div></div>
-          <label><span style={labelStyle}>Alasan *</span><textarea required rows={3} style={fieldStyle} value={absenceReason} onChange={e=>setAbsenceReason(e.target.value)} placeholder="Tuliskan alasan izin/cuti"/></label>
+          <label><span style={labelStyle}>Alasan / catatan</span><textarea rows={3} style={fieldStyle} value={absenceReason} onChange={e=>setAbsenceReason(e.target.value)} placeholder="Tuliskan alasan izin/cuti"/></label>
           <button type="submit" style={btn} disabled={busy}>Kirim Pengajuan</button>
         </form>
       </div>
       <div style={panel}><h3 style={{marginTop:0}}>Riwayat Pengajuan Saya</h3>
         {absenceRequests.filter(r=>r.requested_by===currentUserId).length===0?<p style={{fontSize:13,color:'#718075'}}>Belum ada pengajuan.</p>:absenceRequests.filter(r=>r.requested_by===currentUserId).map(r=><div key={r.id} style={{padding:'10px 0',borderBottom:'1px solid #e5ece6'}}>
-          <b>{r.request_type==='long_leave'?'Cuti panjang':r.request_type==='single_meeting'?'Izin satu pertemuan':'Pengajuan lama'} · {r.start_date}{r.end_date!==r.start_date?' s.d. '+r.end_date:''}</b>
+          <b>{r.request_type==='long_leave'?'Cuti panjang':r.request_type==='short_leave'?'Cuti pendek':r.request_type==='single_meeting'?'Izin 1 hari':'Pengajuan lama'} · {r.start_date}{r.end_date!==r.start_date?' s.d. '+r.end_date:''}</b>
           <div style={{fontSize:12,color:'#68796d',marginTop:4}}>{(r.class_ids||[]).map(id=>classes.find(c=>c.id===id)?.name||'Kelas').join(', ')} · {r.reason}</div>
           <small style={{color:r.status==='approved'?'#28734c':r.status==='rejected'?'#a4473f':'#98752b'}}>Status: {r.status==='pending'?'Menunggu':r.status==='approved'?'Disetujui':r.status==='rejected'?'Ditolak':r.status}</small>
         </div>)}
