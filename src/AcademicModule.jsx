@@ -1435,10 +1435,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setBusy(false);
   }
   function exportTeachingRecapCsv(){
-    const rows=recapRows.filter(x=>(recapTeacherId==='all'||x.teacher_user_id===recapTeacherId||x.last_taught_by_user_id===recapTeacherId||x.substitute_teacher_user_id===recapTeacherId)&&(recapClassId==='all'||x.class_id===recapClassId));
+    const isHeld=x=>x.session_outcome==='held'||x.status==='completed';
+    const actualTeacherId=x=>isHeld(x)?(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id):x.teacher_user_id;
+    const rows=recapRows.filter(x=>(recapTeacherId==='all'||actualTeacherId(x)===recapTeacherId)&&(recapClassId==='all'||x.class_id===recapClassId));
     const name=id=>teachers.find(t=>t.user_id===id)?.full_name||'—';
     const status=x=>x.session_outcome==='cancelled_no_replacement'?'Libur / batal':x.session_outcome==='rescheduled'?'Pengalihan tidak terlaksana':x.session_outcome==='held'&&x.rescheduled_from_meeting_id?'Terlaksana · pengalihan jadwal':x.session_outcome==='held'||x.status==='completed'?'Terlaksana':'Terjadwal';
-    const data=[['Tanggal','Kelas','Guru utama','Guru aktual','Status','Catatan'],...rows.map(x=>[x.meeting_date,classes.find(c=>c.id===x.class_id)?.name||'Kelas',name(x.teacher_user_id),name(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id),status(x),x.outcome_reason||''])];
+    const data=[['Tanggal','Kelas','Guru utama','Guru aktual','Status','Catatan'],...rows.map(x=>[x.meeting_date,classes.find(c=>c.id===x.class_id)?.name||'Kelas',name(x.teacher_user_id),name(actualTeacherId(x)),status(x),x.outcome_reason||''])];
     const csv='\\uFEFF'+data.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\\r\\n');
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),link=document.createElement('a');
     link.href=url;link.download='rekap-mengajar-'+recapMonth+'.csv';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
@@ -2128,17 +2130,19 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8,alignItems:'end'}}>
           <label><span style={labelStyle}>Bulan</span><input type="month" style={{...fieldStyle,fontSize:13,padding:'7px 9px'}} value={recapMonth} onChange={e=>setRecapMonth(e.target.value)}/></label>
           <label><span style={labelStyle}>Pilih guru</span><MQSelect style={{...fieldStyle,fontSize:13,padding:'7px 9px'}} value={recapTeacherId} onChange={e=>{setRecapTeacherId(e.target.value);setRecapClassId('all');}}><option value="all">Semua guru</option>{teachers.map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</MQSelect></label>
-          <label><span style={labelStyle}>Pilih kelas</span><MQSelect style={{...fieldStyle,fontSize:13,padding:'7px 9px'}} value={recapClassId} onChange={e=>setRecapClassId(e.target.value)}><option value="all">Semua kelas</option>{classes.filter(cl=>recapTeacherId==='all'||recapRows.some(x=>x.class_id===cl.id&&(x.teacher_user_id===recapTeacherId||x.last_taught_by_user_id===recapTeacherId||x.substitute_teacher_user_id===recapTeacherId))).map(cl=><option key={cl.id} value={cl.id}>{cl.name}</option>)}</MQSelect></label>
+          <label><span style={labelStyle}>Pilih kelas</span><MQSelect style={{...fieldStyle,fontSize:13,padding:'7px 9px'}} value={recapClassId} onChange={e=>setRecapClassId(e.target.value)}><option value="all">Semua kelas</option>{classes.filter(cl=>recapTeacherId==='all'||recapRows.some(x=>x.class_id===cl.id&&((x.session_outcome==='held'||x.status==='completed')?(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id)===recapTeacherId:x.teacher_user_id===recapTeacherId))).map(cl=><option key={cl.id} value={cl.id}>{cl.name}</option>)}</MQSelect></label>
           <button type="button" style={{...btn,padding:'8px 12px',fontSize:12}} disabled={recapLoading} onClick={loadTeachingRecap}>{recapLoading?'Memuat...':'Tampilkan'}</button>
           <button type="button" style={{...softBtn,padding:'8px 12px',fontSize:12}} disabled={!recapRows.length} onClick={exportTeachingRecapCsv}>Unduh Excel</button>
         </div>
         {recapRows.length>0&&(()=>{
-          const rows=recapRows.filter(x=>(recapTeacherId==='all'||x.teacher_user_id===recapTeacherId||x.last_taught_by_user_id===recapTeacherId||x.substitute_teacher_user_id===recapTeacherId)&&(recapClassId==='all'||x.class_id===recapClassId));
+          const isHeld=x=>x.session_outcome==='held'||x.status==='completed';
+          const actualTeacherId=x=>isHeld(x)?(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id):x.teacher_user_id;
+          const rows=recapRows.filter(x=>(recapTeacherId==='all'||actualTeacherId(x)===recapTeacherId)&&(recapClassId==='all'||x.class_id===recapClassId));
           const [year,month]=recapMonth.split('-').map(Number);
           const firstDay=(new Date(year,month-1,1).getDay()+6)%7;
           const days=new Date(year,month,0).getDate();
           const byDay={};rows.forEach(x=>{const d=Number(x.meeting_date?.slice(8,10));if(d){(byDay[d]||(byDay[d]=[])).push(x);}});
-          const wasSubstituted=x=>!!x.substitute_teacher_user_id||(!!x.last_taught_by_user_id&&!!x.teacher_user_id&&x.last_taught_by_user_id!==x.teacher_user_id);
+          const wasSubstituted=x=>isHeld(x)&&!!actualTeacherId(x)&&actualTeacherId(x)!==x.teacher_user_id;
           const tone=x=>x.session_outcome==='cancelled_no_replacement'||x.session_outcome==='rescheduled'?'red':(x.session_outcome==='held'||x.status==='completed')?(wasSubstituted(x)?'yellow':'green'):'neutral';
           const colors={green:{bg:'#e6f4e9',border:'#9bcaa6',color:'#245d35'},yellow:{bg:'#fff4d6',border:'#e8c76e',color:'#795b12'},red:{bg:'#fde9e7',border:'#e5aaa4',color:'#963d35'},neutral:{bg:'#f2f4f2',border:'#d9dfda',color:'#66736a'}};
           const heldRows=rows.filter(x=>x.session_outcome==='held'||x.status==='completed');
@@ -2175,7 +2179,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
                 const day=i+1,items=byDay[day]||[];
                 return <div key={day} style={{minHeight:58,border:'1px solid #e3e9e4',borderRadius:7,padding:4,background:items.length?'#fff':'#fafbfa'}}>
                   <div style={{fontSize:10,fontWeight:800,color:'#68796d',marginBottom:3}}>{day}</div>
-                  {items.map(x=>{const t=colors[tone(x)];return <details key={x.id} style={{marginTop:3,padding:'3px 2px',borderRadius:4,background:t.bg,border:'1px solid '+t.border,color:t.color,fontSize:9,lineHeight:1.25,overflowWrap:'anywhere'}}><summary style={{cursor:'pointer'}}>{classes.find(cl=>cl.id===x.class_id)?.name||'Kelas'}<div style={{fontWeight:700}}>{tone(x)==='green'?'Selesai':tone(x)==='yellow'?'Guru pengganti':tone(x)==='red'?'Libur / gagal':'Terjadwal'}</div><div>{teacherName(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id)}</div></summary><div style={{paddingTop:4,borderTop:'1px solid '+t.border,marginTop:3}}>Guru utama: {teacherName(x.teacher_user_id)}<br/>Guru aktual: {teacherName(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id)}{x.outcome_reason?<><br/>Catatan: {x.outcome_reason}</>:null}</div></details>;})})}
+                  {items.map(x=>{const t=colors[tone(x)];return <details key={x.id} style={{marginTop:3,padding:'3px 2px',borderRadius:4,background:t.bg,border:'1px solid '+t.border,color:t.color,fontSize:9,lineHeight:1.25,overflowWrap:'anywhere'}}><summary style={{cursor:'pointer'}}>{classes.find(cl=>cl.id===x.class_id)?.name||'Kelas'}<div style={{fontWeight:700}}>{tone(x)==='green'?'Selesai':tone(x)==='yellow'?'Guru pengganti':tone(x)==='red'?'Libur / gagal':'Terjadwal'}</div><div>{teacherName(actualTeacherId(x))}</div></summary><div style={{paddingTop:4,borderTop:'1px solid '+t.border,marginTop:3}}>Guru utama: {teacherName(x.teacher_user_id)}<br/>Guru aktual: {teacherName(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id)}{x.outcome_reason?<><br/>Catatan: {x.outcome_reason}</>:null}</div></details>;})})}
                 </div>;
               })}
             </div>
