@@ -760,9 +760,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const rows=nominationStudentIds.filter(id=>students.some(st=>st.id===id&&st.class_id===ownedClass.id&&st.active!==false)).map(student_id=>({institution_id:institutionId,student_id,class_id:ownedClass.id,exam_scope:nominationScope,status:'pending',nominated_by_user_id:currentUserId,teacher_note:nominationNote.trim()||null}));
     if(!rows.length){setError('Tidak ada santri aktif yang valid untuk diajukan.');return;}
     setBusy(true);setError('');setNotice('');
-    const {error:e}=await supabase.from('academic_level_exam_nominations').insert(rows);
-    if(e)setError('Pengajuan santri gagal disimpan: '+e.message);else{setNotice(rows.length+' santri berhasil diajukan untuk ujian.');setNominationStudentIds([]);setNominationNote('');await loadAll();}
-    setBusy(false);
+    try{
+      const {error:e}=await supabase.from('academic_level_exam_nominations').insert(rows);
+      if(e)throw e;
+      setNotice(rows.length+' santri berhasil diajukan untuk ujian.');setNominationStudentIds([]);setNominationNote('');
+      await loadAll();
+    }catch(e){setError('Pengajuan santri gagal disimpan: '+(e?.message||String(e)));}
+    finally{setBusy(false);}
   }
 
   async function saveIqroLevelExam(event){
@@ -773,10 +777,17 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const average=values.reduce((a,b)=>a+b,0)/4,passed=average>=76;
     const previous=iqroExams.filter(x=>x.student_id===iqroExamStudentId).reduce((m,x)=>Math.max(m,Number(x.attempt_number||0)),0);
     setBusy(true);setError('');setNotice('');
-    const uid=(await supabase.auth.getUser()).data.user?.id||null;
-    const {data,error:e}=await supabase.from('academic_iqro_level_exams').insert({institution_id:institutionId,student_id:iqroExamStudentId,class_id:iqroExamStudent?.class_id||null,exam_date:iqroExamDate,component_scores:Object.fromEntries(iqroExamComponents.map((c,i)=>[c.key,{label:c.label,score:values[i],grade:iqroGradeFor(values[i])}])),average_score:Number(average.toFixed(2)),passed,teacher_note:iqroExamNote||null,attempt_number:previous+1,recorded_by_user_id:uid}).select('*').single();
-    if(e)setError('Nilai ujian gagal disimpan: '+e.message);else{await supabase.from('academic_level_exam_nominations').update({status:'examined',examined_at:new Date().toISOString(),exam_attempt_id:data.id}).eq('institution_id',institutionId).eq('student_id',iqroExamStudentId).eq('exam_scope','iqro_to_pra_quran').eq('status','pending');setIqroExams(old=>[data,...old]);setNotice(passed?'Ujian tersimpan. Santri LULUS dan sertifikat PDF sudah dapat dicetak.':'Ujian tersimpan. Santri BELUM LULUS karena rata-rata akhir belum mencapai 76.');setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');}
-    setBusy(false);
+    try{
+      const uid=(await supabase.auth.getUser()).data.user?.id||null;
+      const {data,error:e}=await supabase.from('academic_iqro_level_exams').insert({institution_id:institutionId,student_id:iqroExamStudentId,class_id:students.find(x=>x.id===iqroExamStudentId)?.class_id||null,exam_date:iqroExamDate,component_scores:Object.fromEntries(iqroExamComponents.map((c,i)=>[c.key,{label:c.label,score:values[i],grade:iqroGradeFor(values[i])}])),average_score:Number(average.toFixed(2)),passed,teacher_note:iqroExamNote||null,attempt_number:previous+1,recorded_by_user_id:uid}).select('*').single();
+      if(e)throw e;
+      const {error:nominationError}=await supabase.from('academic_level_exam_nominations').update({status:'examined',examined_at:new Date().toISOString(),exam_attempt_id:data.id}).eq('institution_id',institutionId).eq('student_id',iqroExamStudentId).eq('exam_scope','iqro_to_pra_quran').eq('status','pending');
+      setIqroExams(old=>[data,...old]);
+      setNotice(passed?'Ujian tersimpan. Santri LULUS dan sertifikat PDF sudah dapat dicetak.':'Ujian tersimpan. Santri BELUM LULUS karena rata-rata akhir belum mencapai 76.');
+      if(nominationError)setError('Nilai ujian sudah tersimpan, tetapi status pengajuan belum terbarui: '+nominationError.message);
+      setIqroExamScores({fluency:'',accuracy:'',length:'',tajwid:''});setIqroExamNote('');
+    }catch(e){setError('Nilai ujian gagal disimpan: '+(e?.message||String(e)));}
+    finally{setBusy(false);}
   }
   const praQuranExamComponents=[{key:'fluency',label:'Kelancaran dan Ketepatan 1/2 Harokat',minimum:80},{key:'tajwid',label:'Konsistensi Tajwid & Mad 4/6 Harokat',minimum:78},{key:'hamzah',label:'Hamzah Washol & Iltiqoussakinain',minimum:70}];
   async function savePraQuranLevelExam(event){
