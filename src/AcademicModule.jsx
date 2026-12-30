@@ -1436,10 +1436,10 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       originals.push({classId,original,teacherUserId:original?.teacher_user_id||null});
     }
     if(r.single_day_action==='reschedule'){
-      for(const {original} of originals){
-        const {data:conflicts,error}=await supabase.from('academic_meetings').select('id').eq('institution_id',institutionId).eq('class_id',original.class_id).eq('meeting_date',targetDate).limit(1);
+      for(const {classId} of originals){
+        const {data:conflicts,error}=await supabase.from('academic_meetings').select('id').eq('institution_id',institutionId).eq('class_id',classId).eq('meeting_date',targetDate).limit(1);
         if(error){setError('Gagal memeriksa tanggal pengganti: '+error.message);setBusy(false);return;}
-        if((conflicts||[]).length){setError('Tanggal pengganti sudah memiliki jadwal untuk '+(classes.find(c=>c.id===original.class_id)?.name||'salah satu kelas')+'.');setBusy(false);return;}
+        if((conflicts||[]).length){setError('Tanggal pengganti sudah memiliki jadwal untuk '+(classes.find(c=>c.id===classId)?.name||'salah satu kelas')+'.');setBusy(false);return;}
       }
     }
     for(const {classId,original} of originals){
