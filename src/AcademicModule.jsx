@@ -1260,18 +1260,21 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     try {
     const {data:classScheduleRows,error:scheduleError}=await supabase.from('academic_class_schedules').select('weekday,start_time,end_time,active').eq('class_id',dailyClassId).eq('institution_id',institutionId).eq('active',true);
     if(scheduleError)throw new Error('Jadwal rutin kelas gagal diperiksa: '+scheduleError.message);
-    if((classScheduleRows||[]).length){
-      const selectedWeekday=new Date(dailyDate+'T00:00:00Z').getUTCDay();
-      const scheduledToday=classScheduleRows.find(x=>Number(x.weekday)===selectedWeekday);
-      if(!scheduledToday){
-        const dayNames=['Ahad','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
-        const scheduleSummary=classScheduleRows.slice().sort((a,b)=>Number(a.weekday)-Number(b.weekday)).map(x=>dayNames[Number(x.weekday)]+' '+String(x.start_time||'').slice(0,5)+'–'+String(x.end_time||'').slice(0,5)).join(', ');
-        setNotice('⚠️ Tanggal '+dayNames[selectedWeekday]+' ini di luar jadwal rutin kelas ('+scheduleSummary+'). Jika ini pertemuan pengganti atau tambahan, Anda tetap dapat melanjutkan.');
-      }
-    }else{
-      setNotice('ℹ️ Jadwal rutin kelas ini belum diatur. Anda tetap dapat membuka pertemuan seperti biasa.');
-    }
+    const selectedWeekday=new Date(dailyDate+'T00:00:00Z').getUTCDay();
+    const scheduledToday=(classScheduleRows||[]).find(x=>Number(x.weekday)===selectedWeekday);
     const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
+    if(existingError){setError(existingError.message);setDailyLoading(false);return;}
+    if(!scheduledToday){
+      const {data:approvedReschedule,error:rescheduleError}=await supabase.from('academic_teacher_absence_requests').select('id,proposed_replacement_date,class_ids,status,resolution').eq('institution_id',institutionId).eq('status','approved').eq('resolution','reschedule').eq('proposed_replacement_date',dailyDate).contains('class_ids',[dailyClassId]).maybeSingle();
+      if(rescheduleError){setError('Gagal memeriksa persetujuan penggantian jadwal: '+rescheduleError.message);setDailyLoading(false);return;}
+      const isApprovedReplacement=!!approvedReschedule&&!!existingMeeting&&existingMeeting.absence_request_id===approvedReschedule.id&&existingMeeting.rescheduled_from_meeting_id;
+      if(!isApprovedReplacement){
+        const dayNames=['Ahad','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+        const scheduleSummary=(classScheduleRows||[]).filter(x=>x.active!==false).slice().sort((a,b)=>Number(a.weekday)-Number(b.weekday)).map(x=>dayNames[Number(x.weekday)]+' '+String(x.start_time||'').slice(0,5)+'–'+String(x.end_time||'').slice(0,5)).join(', ');
+        setError('⛔ Pembelajaran tidak dapat dibuka. '+dayNames[selectedWeekday]+' bukan jadwal rutin kelas ini'+(scheduleSummary?' (jadwal: '+scheduleSummary+').':'.')+' Guru hanya dapat mengisi di luar jadwal setelah pengajuan penggantian jadwal disetujui admin.');
+        setDailyLoading(false);return;
+      }
+    }
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
     let meeting=existingMeeting;let meetingError=null;
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
