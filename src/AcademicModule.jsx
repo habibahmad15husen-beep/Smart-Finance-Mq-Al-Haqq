@@ -27,7 +27,14 @@ const menuActionStyle = { display:'block', width:'100%', textAlign:'left', borde
 
 function MQSelect({children,value,onChange,style,disabled=false,required=false,'aria-label':ariaLabel}) {
   const [open,setOpen]=useState(false);
+  const [menuRect,setMenuRect]=useState(null);
   const rootRef=React.useRef(null);
+  const toggleMenu=()=>{
+    if(open){setOpen(false);return;}
+    const rect=rootRef.current?.getBoundingClientRect();
+    if(rect){const spaceBelow=window.innerHeight-rect.bottom-12;const maxHeight=Math.min(280,Math.max(150,spaceBelow));const placeAbove=spaceBelow<170&&rect.top>spaceBelow;setMenuRect({left:rect.left,width:rect.width,top:placeAbove?Math.max(8,rect.top-Math.min(280,rect.top-12)-6):rect.bottom+6,maxHeight:Math.min(280,placeAbove?rect.top-18:spaceBelow)});}
+    setOpen(true);
+  };
   const options=React.Children.toArray(children).filter(x=>React.isValidElement(x)&&x.type==='option').map((x,i)=>({key:x.key??i,value:String(x.props.value??x.props.children??''),label:x.props.children,disabled:!!x.props.disabled}));
   const selected=options.find(x=>x.value===String(value??''));
   useEffect(()=>{
@@ -40,13 +47,13 @@ function MQSelect({children,value,onChange,style,disabled=false,required=false,'
   },[open]);
   const choose=option=>{if(option.disabled)return;onChange?.({target:{value:option.value}});setOpen(false);};
   return <div ref={rootRef} style={{position:'relative',width:style?.width||'100%',minWidth:0}}>
-    <button type="button" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(v=>!v)}
+    <button type="button" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={toggleMenu}
       style={{...style,width:style?.width||'100%',minHeight:48,display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,textAlign:'left',fontFamily:'inherit',fontWeight:600,color:'#203b2b',background:'#fff',border:'1.5px solid #aebfb2',borderRadius:10,padding:'11px 13px',cursor:disabled?'not-allowed':'pointer',opacity:disabled ? .65 : 1,boxShadow:open?'0 0 0 3px rgba(40,123,80,.14)':'none'}}>
       <span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{selected?.label??(options[0]?.label??'Pilih...')}</span>
       <span aria-hidden="true" style={{fontSize:12,color:'#35684b',flexShrink:0}}>{open?'▲':'▼'}</span>
     </button>
     {required&&<input aria-hidden="true" tabIndex={-1} value={value??''} required readOnly style={{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none',bottom:0,left:0}}/>}
-    {open&&<div role="listbox" aria-label={ariaLabel||'Pilihan'} style={{position:'absolute',zIndex:10000,top:'calc(100% + 6px)',left:0,right:0,maxHeight:280,overflowY:'auto',overscrollBehavior:'contain',background:'#fff',color:'#203b2b',border:'1px solid #b9cbbd',borderRadius:12,boxShadow:'0 12px 30px rgba(18,55,35,.18)',padding:5}}>
+    {open&&<div role="listbox" aria-label={ariaLabel||'Pilihan'} style={{position:'fixed',zIndex:2147483000,top:menuRect?.top??0,left:menuRect?.left??0,width:menuRect?.width??'100%',maxHeight:menuRect?.maxHeight??280,overflowY:'auto',overscrollBehavior:'contain',background:'#fff',color:'#203b2b',border:'1px solid #b9cbbd',borderRadius:12,boxShadow:'0 12px 30px rgba(18,55,35,.18)',padding:5,boxSizing:'border-box'}}>
       {options.map(option=><button key={option.key} type="button" role="option" aria-selected={String(value??'')===option.value} disabled={option.disabled} onClick={()=>choose(option)}
         style={{display:'block',width:'100%',minHeight:44,textAlign:'left',padding:'10px 12px',border:0,borderRadius:8,background:String(value??'')===option.value?'#e8f2ea':'#fff',color:option.disabled?'#91a096':'#203b2b',fontFamily:'inherit',fontSize:'inherit',fontWeight:String(value??'')===option.value?700:500,cursor:option.disabled?'not-allowed':'pointer'}}>
         {option.label}
