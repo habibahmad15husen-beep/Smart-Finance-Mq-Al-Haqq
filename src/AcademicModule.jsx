@@ -2141,8 +2141,18 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           const wasSubstituted=x=>!!x.substitute_teacher_user_id||(!!x.last_taught_by_user_id&&!!x.teacher_user_id&&x.last_taught_by_user_id!==x.teacher_user_id);
           const tone=x=>x.session_outcome==='cancelled_no_replacement'||x.session_outcome==='rescheduled'?'red':(x.session_outcome==='held'||x.status==='completed')?(wasSubstituted(x)?'yellow':'green'):'neutral';
           const colors={green:{bg:'#e6f4e9',border:'#9bcaa6',color:'#245d35'},yellow:{bg:'#fff4d6',border:'#e8c76e',color:'#795b12'},red:{bg:'#fde9e7',border:'#e5aaa4',color:'#963d35'},neutral:{bg:'#f2f4f2',border:'#d9dfda',color:'#66736a'}};
+          const heldRows=rows.filter(x=>x.session_outcome==='held'||x.status==='completed');
+          const substitutedRows=heldRows.filter(wasSubstituted);
+          const redRows=rows.filter(x=>x.session_outcome==='cancelled_no_replacement'||x.session_outcome==='rescheduled');
           const classGroups=(recapClassId==='all'?classes.filter(cl=>rows.some(x=>x.class_id===cl.id)):classes.filter(cl=>cl.id===recapClassId)).map(cl=>{const items=rows.filter(x=>x.class_id===cl.id);const held=items.filter(x=>x.session_outcome==='held'||x.status==='completed');return {cl,completed:held.filter(x=>!wasSubstituted(x)).length,substituted:held.filter(wasSubstituted).length,red:items.filter(x=>x.session_outcome==='cancelled_no_replacement'||x.session_outcome==='rescheduled').length};});
+          const teacherName=id=>teachers.find(t=>t.user_id===id)?.full_name||'Belum tercatat';
           return <div style={{marginTop:12}}>
+            <div style={{fontSize:12,fontWeight:800,color:'#315b42',marginBottom:7}}>Ringkasan bulan {new Date(year,month-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'})}</div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:6,marginBottom:13}}>
+              <div style={{background:'#e6f4e9',borderRadius:8,padding:8,textAlign:'center'}}><b style={{display:'block',fontSize:19,color:'#245d35'}}>{heldRows.length}</b><span style={{fontSize:10,color:'#245d35'}}>Total terlaksana</span></div>
+              <div style={{background:'#fff4d6',borderRadius:8,padding:8,textAlign:'center'}}><b style={{display:'block',fontSize:19,color:'#795b12'}}>{substitutedRows.length}</b><span style={{fontSize:10,color:'#795b12'}}>Guru pengganti</span></div>
+              <div style={{background:'#fde9e7',borderRadius:8,padding:8,textAlign:'center'}}><b style={{display:'block',fontSize:19,color:'#963d35'}}>{redRows.length}</b><span style={{fontSize:10,color:'#963d35'}}>Libur / gagal</span></div>
+            </div>
             <div style={{fontSize:12,fontWeight:800,color:'#315b42',marginBottom:7}}>Hitungan per kelas</div>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:7,marginBottom:12}}>
               {classGroups.map(({cl,completed,substituted,red})=><div key={cl.id} style={{border:'1px solid #e0e8e1',borderRadius:9,padding:9,background:'#fff'}}>
@@ -2165,7 +2175,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
                 const day=i+1,items=byDay[day]||[];
                 return <div key={day} style={{minHeight:58,border:'1px solid #e3e9e4',borderRadius:7,padding:4,background:items.length?'#fff':'#fafbfa'}}>
                   <div style={{fontSize:10,fontWeight:800,color:'#68796d',marginBottom:3}}>{day}</div>
-                  {items.map(x=>{const t=colors[tone(x)];return <div key={x.id} title={(classes.find(cl=>cl.id===x.class_id)?.name||'Kelas')+' · '+(x.outcome_reason||'')} style={{marginTop:3,padding:'3px 2px',borderRadius:4,background:t.bg,border:'1px solid '+t.border,color:t.color,fontSize:9,lineHeight:1.25,overflowWrap:'anywhere'}}>{classes.find(cl=>cl.id===x.class_id)?.name||'Kelas'}<div style={{fontWeight:700}}>{tone(x)==='green'?'Selesai':tone(x)==='yellow'?'Alih jadwal':tone(x)==='red'?'Libur / batal':'Terjadwal'}</div></div>;})}
+                  {items.map(x=>{const t=colors[tone(x)];return <div key={x.id} title={(classes.find(cl=>cl.id===x.class_id)?.name||'Kelas')+' · '+(x.outcome_reason||'')} style={{marginTop:3,padding:'3px 2px',borderRadius:4,background:t.bg,border:'1px solid '+t.border,color:t.color,fontSize:9,lineHeight:1.25,overflowWrap:'anywhere'}}>{classes.find(cl=>cl.id===x.class_id)?.name||'Kelas'}<div style={{fontWeight:700}}>{tone(x)==='green'?'Selesai':tone(x)==='yellow'?'Guru pengganti':tone(x)==='red'?'Libur / gagal':'Terjadwal'}</div><div>{teacherName(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id)}</div></div>;})}
                 </div>;
               })}
             </div>
