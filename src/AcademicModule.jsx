@@ -2140,7 +2140,20 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           const byDay={};rows.forEach(x=>{const d=Number(x.meeting_date?.slice(8,10));if(d){(byDay[d]||(byDay[d]=[])).push(x);}});
           const tone=x=>x.session_outcome==='cancelled_no_replacement'||x.session_outcome==='rescheduled'?'red':x.session_outcome==='held'&&x.rescheduled_from_meeting_id?'yellow':x.session_outcome==='held'||x.status==='completed'?'green':'neutral';
           const colors={green:{bg:'#e6f4e9',border:'#9bcaa6',color:'#245d35'},yellow:{bg:'#fff4d6',border:'#e8c76e',color:'#795b12'},red:{bg:'#fde9e7',border:'#e5aaa4',color:'#963d35'},neutral:{bg:'#f2f4f2',border:'#d9dfda',color:'#66736a'}};
+          const classGroups=(recapClassId==='all'?classes.filter(cl=>rows.some(x=>x.class_id===cl.id)):classes.filter(cl=>cl.id===recapClassId)).map(cl=>{const items=rows.filter(x=>x.class_id===cl.id);return {cl,completed:items.filter(x=>x.session_outcome==='held'||x.status==='completed').length,holiday:items.filter(x=>x.session_outcome==='cancelled_no_replacement').length,notHeld:items.filter(x=>x.session_outcome==='rescheduled').length};});
           return <div style={{marginTop:12}}>
+            <div style={{fontSize:12,fontWeight:800,color:'#315b42',marginBottom:7}}>Hitungan per kelas</div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:7,marginBottom:12}}>
+              {classGroups.map(({cl,completed,holiday,notHeld})=><div key={cl.id} style={{border:'1px solid #e0e8e1',borderRadius:9,padding:9,background:'#fff'}}>
+                <div style={{fontSize:12,fontWeight:800,color:'#244b34',marginBottom:7}}>{cl.name}</div>
+                <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:5}}>
+                  <div style={{background:'#e6f4e9',borderRadius:6,padding:'6px 4px',textAlign:'center'}}><b style={{display:'block',fontSize:16,color:'#245d35'}}>{completed}</b><span style={{fontSize:9,color:'#245d35'}}>Terlaksana*</span></div>
+                  <div style={{background:'#fff4d6',borderRadius:6,padding:'6px 4px',textAlign:'center'}}><b style={{display:'block',fontSize:16,color:'#795b12'}}>{holiday}</b><span style={{fontSize:9,color:'#795b12'}}>Libur</span></div>
+                  <div style={{background:'#fde9e7',borderRadius:6,padding:'6px 4px',textAlign:'center'}}><b style={{display:'block',fontSize:16,color:'#963d35'}}>{notHeld}</b><span style={{fontSize:9,color:'#963d35'}}>Pengajuan gagal</span></div>
+                </div>
+              </div>)}
+            </div>
+            <div style={{fontSize:10,color:'#718075',marginBottom:10}}>*Terlaksana termasuk pertemuan yang berhasil dijalankan setelah pengalihan jadwal.</div>
             <div style={{display:'flex',gap:10,flexWrap:'wrap',fontSize:11,marginBottom:10,color:'#53665a'}}>
               <span><b style={{color:'#287343'}}>■</b> Terlaksana</span><span><b style={{color:'#b88918'}}>■</b> Terlaksana dengan pengalihan jadwal</span><span><b style={{color:'#bd5148'}}>■</b> Libur / pengalihan tidak terlaksana</span>
             </div>
