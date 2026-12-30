@@ -949,40 +949,55 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     for(const subject of requiredSubjects){
       const rubric=allowedRubrics.find(r=>r.title===subject);
       const cs=criteria.filter(c=>c.rubric_id===rubric?.id);
-      if(!rubric||!cs.length||false){setError('Lengkapi penilaian untuk '+subject+'.');return;}
+      if(!rubric||!cs.length){setError('Rubrik atau kriteria penilaian '+subject+' belum tersedia. Hubungi admin.');return;}
       if(subject==='Bacaan Iqra'){
         const p=subjectProgress[rubric.id]||{};
         if(!p.iqra_start_date||!p.iqra_end_date||!p.iqra_jilid_start||!p.iqra_jilid_end||!p.iqra_page_start||!p.iqra_page_end){setError('Lengkapi seluruh data perkembangan Bacaan Iqra.');return;}
         if(p.iqra_end_date<p.iqra_start_date||Number(p.iqra_jilid_end)*10000+Number(p.iqra_page_end)<Number(p.iqra_jilid_start)*10000+Number(p.iqra_page_start)){setError('Periksa kembali tanggal dan capaian awal/akhir Iqra.');return;}
       }
     }
+    const student=students.find(x=>x.id===evalForm.student_id);
+    if(!student){setError('Data santri tidak ditemukan. Muat ulang halaman lalu coba kembali.');return;}
     setBusy(true);setError('');setNotice('');
     try {
-    const student=students.find(x=>x.id===evalForm.student_id);
-    const userId=(await supabase.auth.getUser()).data.user?.id||null;
-    for(const subject of requiredSubjects){
-      const rubric=allowedRubrics.find(r=>r.title===subject), p=subjectProgress[rubric.id]||{}, n=subjectNotes[rubric.id]||{};
-      const cs=criteria.filter(c=>c.rubric_id===rubric.id);
-      const payload={institution_id:institutionId,student_id:evalForm.student_id,period_id:currentEvalPeriodId,class_id:student?.class_id||null,rubric_id:rubric.id,assessment_date:evalForm.assessment_date,
-        iqra_jilid:p.iqra_jilid_end?Number(p.iqra_jilid_end):null,iqra_jilid_start:p.iqra_jilid_start?Number(p.iqra_jilid_start):null,iqra_jilid_end:p.iqra_jilid_end?Number(p.iqra_jilid_end):null,iqra_start_date:p.iqra_start_date||null,iqra_end_date:p.iqra_end_date||null,iqra_page_start:p.iqra_page_start?Number(p.iqra_page_start):null,iqra_page_end:p.iqra_page_end?Number(p.iqra_page_end):null,
-        memorization_target:p.memorization_target||null,memorization_progress:p.memorization_progress||null,meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0,teacher_note:n.teacher_note||null,strengths:n.strengths||null,improvement_note:n.improvement_note||null,next_target:n.next_target||null,created_by:userId,updated_at:new Date().toISOString()};
-      const {data:existing,error:findErr}=await supabase.from('academic_evaluations').select('id').eq('institution_id',institutionId).eq('student_id',evalForm.student_id).eq('period_id',currentEvalPeriodId).eq('rubric_id',rubric.id).maybeSingle();
-      if(findErr){setError(findErr.message);setBusy(false);return;}
-      let id=existing?.id;
-      if(id){const {error:e}=await supabase.from('academic_evaluations').update(payload).eq('id',id);if(e){setError(e.message);setBusy(false);return;}
-        const {error:de}=await supabase.from('academic_scores').delete().eq('evaluation_id',id);if(de){setError(de.message);setBusy(false);return;}
-      }else{const {data,error:e}=await supabase.from('academic_evaluations').insert(payload).select('id').single();if(e){setError(e.message);setBusy(false);return;}id=data.id;}
-      const scoreRows=cs.map(c=>({institution_id:institutionId,evaluation_id:id,rubric_id:rubric.id,criterion_id:c.id,score:Number(subjectScores[rubric.id]?.[c.id]??80),note:null}));
-      const {error:se}=await supabase.from('academic_scores').insert(scoreRows);if(se){setError(se.message);setBusy(false);return;}
-      const {error:ide}=await supabase.from('academic_evaluation_items').delete().eq('evaluation_id',id);if(ide){setError(ide.message);setBusy(false);return;}
-      const chosen=subjectItems[rubric.id]||[];
-      if(chosen.length){const {error:ie}=await supabase.from('academic_evaluation_items').insert(chosen.map(curriculum_item_id=>({institution_id:institutionId,evaluation_id:id,curriculum_item_id,completion_status:'taught'})));if(ie){setError(ie.message);setBusy(false);return;}}
-    }
-    setNotice('Semua materi wajib berhasil disimpan.');setEditingEvaluation(null);setSubjectScores({});setSubjectItems({});setSubjectProgress({});setSubjectNotes({});
-    setEvalForm({student_id:'',period_id:periods.find(p=>p.active)?.id||'',rubric_id:'',iqra_jilid_start:'',iqra_jilid_end:'',iqra_start_date:'',iqra_end_date:'',iqra_page_start:'',iqra_page_end:'',memorization_target:'',memorization_progress:'',assessment_date:new Date().toISOString().slice(0,10)});
-    await loadAll();
+      const userResult=await supabase.auth.getUser();
+      if(userResult.error||!userResult.data.user?.id)throw new Error('Sesi login tidak valid. Silakan login kembali.');
+      const userId=userResult.data.user.id;
+      const rows=requiredSubjects.map(subject=>{
+        const rubric=allowedRubrics.find(r=>r.title===subject);
+        const p=subjectProgress[rubric.id]||{}, n=subjectNotes[rubric.id]||{};
+        const cs=criteria.filter(c=>c.rubric_id===rubric.id);
+        return {
+          evaluation:{
+            institution_id:institutionId,student_id:evalForm.student_id,period_id:currentEvalPeriodId,
+            class_id:student.class_id||null,rubric_id:rubric.id,assessment_date:evalForm.assessment_date,
+            iqra_jilid:p.iqra_jilid_end?Number(p.iqra_jilid_end):null,
+            iqra_jilid_start:p.iqra_jilid_start?Number(p.iqra_jilid_start):null,
+            iqra_jilid_end:p.iqra_jilid_end?Number(p.iqra_jilid_end):null,
+            iqra_start_date:p.iqra_start_date||null,iqra_end_date:p.iqra_end_date||null,
+            iqra_page_start:p.iqra_page_start?Number(p.iqra_page_start):null,
+            iqra_page_end:p.iqra_page_end?Number(p.iqra_page_end):null,
+            memorization_target:p.memorization_target||null,memorization_progress:p.memorization_progress||null,
+            meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0,
+            teacher_note:n.teacher_note||null,strengths:n.strengths||null,
+            improvement_note:n.improvement_note||null,next_target:n.next_target||null,created_by:userId
+          },
+          scores:cs.map(c=>({criterion_id:c.id,score:Number(subjectScores[rubric.id]?.[c.id]??80),note:null})),
+          items:(subjectItems[rubric.id]||[]).map(curriculum_item_id=>({curriculum_item_id,completion_status:'taught'}))
+        };
+      });
+      const {data,error:saveError}=await supabase.rpc('save_academic_evaluations_atomic',{
+        p_institution_id:institutionId,p_rows:rows
+      });
+      if(saveError)throw saveError;
+      const savedCount=Number(data?.saved||0);
+      if(savedCount!==requiredSubjects.length)throw new Error('Jumlah materi yang dikonfirmasi tersimpan tidak sesuai. Silakan periksa kembali sebelum mengulangi penyimpanan.');
+      setNotice('Semua materi wajib berhasil disimpan sekaligus.');
+      setEditingEvaluation(null);setSubjectScores({});setSubjectItems({});setSubjectProgress({});setSubjectNotes({});
+      setEvalForm({student_id:'',period_id:periods.find(p=>p.active)?.id||'',rubric_id:'',iqra_jilid_start:'',iqra_jilid_end:'',iqra_start_date:'',iqra_end_date:'',iqra_page_start:'',iqra_page_end:'',memorization_target:'',memorization_progress:'',assessment_date:new Date().toISOString().slice(0,10)});
+      await loadAll();
     } catch (err) {
-      setError('Penilaian gagal diproses: '+(err?.message||String(err)));
+      setError('Penilaian gagal disimpan: '+(err?.message||String(err)));
     } finally {
       setBusy(false);
     }
