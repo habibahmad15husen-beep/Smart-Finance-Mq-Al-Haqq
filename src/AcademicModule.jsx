@@ -326,7 +326,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
     setStudents([...(tasks[0].data || [])].sort((a,b)=>String(a.full_name||'').localeCompare(String(b.full_name||''),'id',{sensitivity:'base',numeric:true})));
-    setClasses(tasks[1].data || []);
+    setClasses((tasks[1].data || []).filter(Boolean));
     setPeriods(tasks[2].data || []);
     if(!examClassId&&(tasks[1].data||[]).length)setExamClassId(tasks[1].data[0].id);
     setRubrics(tasks[3].data || []);
@@ -335,14 +335,14 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setIqroExams(tasks[16]?.data || []);
     setPraQuranExams(tasks[17]?.data || []);
     setQiroatulPraTahfizhExams(tasks[18]?.data || []);
-    setAssignments(tasks[6].data || []);
+    setAssignments((tasks[6].data || []).filter(Boolean));
     setCurriculumItems(tasks[7].data || []);
     setTeachers(tasks[8].data || []);
     setAttendanceSummaries(tasks[9].data || []);
-    setMeetings(tasks[10].data || []);
+    setMeetings((tasks[10].data || []).filter(Boolean));
     setSubstitutionRequests(tasks[11].data || []);
-    setAbsenceRequests(tasks[12].data || []);
-    setTemporaryAssignments(tasks[13].data || []);
+    setAbsenceRequests((tasks[12].data || []).filter(Boolean));
+    setTemporaryAssignments((tasks[13].data || []).filter(Boolean));
     setTeacherAccounts(tasks[14].data || []);
     setExaminerAssignments(tasks[15]?.data || []);
     const {data:nominations,error:nominationError}=await supabase.from('academic_level_exam_nominations').select('*').eq('institution_id',institutionId).order('nominated_at',{ascending:false});
