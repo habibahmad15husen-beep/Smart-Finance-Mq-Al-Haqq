@@ -239,7 +239,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setProfileData({evaluations:ev.data||[],attendance:att.data||[],readings:reads.data||[]});setProfileClassHistory(moves.data||[]);setProfileStatusHistory(statuses.data||[]);setMoveForm({to_class_id:'',effective_date:new Date().toISOString().slice(0,10),reason:''});setShowMoveForm(false);setProfileLoading(false);
   }
 
-  const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', gender: '', teacher_name: '' });
+  const [classForm, setClassForm] = useState({ name: '', level: 'Iqro', gender: '', teacher_name: '', class_type: 'weekday' });
+  const [classScheduleForm,setClassScheduleForm]=useState({});
+  const classScheduleDays=[{day:1,label:'Senin',group:'weekday'},{day:2,label:'Selasa',group:'weekday'},{day:3,label:'Rabu',group:'weekday'},{day:4,label:'Kamis',group:'weekday'},{day:5,label:'Jumat',group:'weekend'},{day:6,label:'Sabtu',group:'weekend'},{day:0,label:'Ahad',group:'weekend'}];
   const [periodForm, setPeriodForm] = useState({ name: '', start_date: '', end_date: '', cycle_iqro:'A', cycle_quran:'A' });
   const [editingPeriod,setEditingPeriod]=useState(null);
   const [evalForm, setEvalForm] = useState({ student_id: '', period_id: '', rubric_id: '', iqra_jilid_start:'', iqra_jilid_end:'', iqra_start_date:'', iqra_end_date:'', iqra_page_start:'', iqra_page_end:'', memorization_target:'', memorization_progress:'', assessment_date: new Date().toISOString().slice(0,10) });
@@ -549,27 +551,42 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(!LEVELS.includes(level)){setError('Pilih jenjang kelompok yang benar.');return;}
     const gender=classForm.gender;
     if(!['L','P'].includes(gender)){setError('Pilih jenis kelompok laki-laki atau perempuan.');return;}
+    if(!['weekday','weekend'].includes(classForm.class_type)){setError('Pilih jenis waktu kelas.');return;}
+    const allowedDays=classScheduleDays.filter(x=>x.group===classForm.class_type);
+    const selectedSchedules=allowedDays.filter(x=>classScheduleForm[x.day]?.enabled).map(x=>({weekday:x.day,start_time:classScheduleForm[x.day].start_time||'',end_time:classScheduleForm[x.day].end_time||''}));
+    for(const item of selectedSchedules){if(!item.start_time||!item.end_time||item.end_time<=item.start_time){setError('Lengkapi jam mulai dan selesai dengan benar untuk setiap hari yang dipilih.');return;}}
     const duplicate=classes.find(x=>x.id!==editingClass?.id&&String(x.name||'').trim().toLocaleLowerCase('id')===name.toLocaleLowerCase('id'));
     if(duplicate){setError('Nama kelompok sudah digunakan. Gunakan nama yang berbeda agar mudah dibedakan.');return;}
     if(editingClass){
       const assigned=students.filter(x=>x.class_id===editingClass.id);
-      if(editingClass.level!==level&&assigned.length){
-        setError('Jenjang kelompok tidak dapat diubah karena masih memiliki '+assigned.length+' santri. Pindahkan santri melalui proses akademik yang sesuai terlebih dahulu.');
-        return;
-      }
+      if(editingClass.level!==level&&assigned.length){setError('Jenjang kelompok tidak dapat diubah karena masih memiliki '+assigned.length+' santri. Pindahkan santri melalui proses akademik yang sesuai terlebih dahulu.');return;}
       const incompatible=assigned.filter(x=>x.gender!==gender);
-      if(incompatible.length){
-        setError('Jenis kelompok tidak sesuai dengan '+incompatible.length+' santri yang sudah menjadi anggota. Pindahkan santri tersebut terlebih dahulu.');
-        return;
-      }
+      if(incompatible.length){setError('Jenis kelompok tidak sesuai dengan '+incompatible.length+' santri yang sudah menjadi anggota. Pindahkan santri tersebut terlebih dahulu.');return;}
     }
     setBusy(true);
-    const payload={name,level,gender,institution_id:institutionId,teacher_name:classForm.teacher_name||null};
-    const query=editingClass?supabase.from('academic_classes').update(payload).eq('id',editingClass.id).eq('institution_id',institutionId):supabase.from('academic_classes').insert(payload);
-    const {error:e}=await query;
-    if(e)setError('Kelompok/kelas gagal disimpan: '+e.message);
-    else{setNotice(editingClass?'Kelompok/kelas berhasil diperbarui.':'Kelompok/kelas berhasil ditambahkan.');setClassForm({name:'',level:'Iqro',gender:'',teacher_name:''});setEditingClass(null);await loadAll();}
-    setBusy(false);
+    try{
+      const payload={name,level,gender,class_type:classForm.class_type,institution_id:institutionId,teacher_name:classForm.teacher_name||null};
+      let classId=editingClass?.id;
+      if(editingClass){
+        const {error:e}=await supabase.from('academic_classes').update(payload).eq('id',classId).eq('institution_id',institutionId);
+        if(e)throw e;
+      }else{
+        const {data,error:e}=await supabase.from('academic_classes').insert(payload).select('id').single();
+        if(e)throw e;classId=data.id;
+      }
+      const {data:existingSchedules,error:readError}=await supabase.from('academic_class_schedules').select('id,weekday').eq('class_id',classId).eq('institution_id',institutionId);
+      if(readError)throw readError;
+      const keepDays=selectedSchedules.map(x=>x.weekday);
+      const removeIds=(existingSchedules||[]).filter(x=>!keepDays.includes(Number(x.weekday))).map(x=>x.id);
+      if(removeIds.length){const {error:e}=await supabase.from('academic_class_schedules').delete().in('id',removeIds).eq('institution_id',institutionId);if(e)throw e;}
+      if(selectedSchedules.length){
+        const rows=selectedSchedules.map(x=>({...x,class_id:classId,institution_id:institutionId,active:true}));
+        const {error:e}=await supabase.from('academic_class_schedules').upsert(rows,{onConflict:'class_id,weekday'});if(e)throw e;
+      }
+      setNotice(editingClass?'Kelompok/kelas dan jadwal berhasil diperbarui.':'Kelompok/kelas berhasil ditambahkan beserta jadwalnya.');
+      setClassForm({name:'',level:'Iqro',gender:'',teacher_name:'',class_type:'weekday'});setClassScheduleForm({});setEditingClass(null);await loadAll();
+    }catch(e){setError('Penyimpanan kelas/jadwal gagal: '+(e?.message||String(e)));}
+    finally{setBusy(false);}
   }
   async function toggleClass(item) {
     setBusy(true);setError('');const {error:e}=await supabase.from('academic_classes').update({active:!item.active}).eq('id',item.id).eq('institution_id',institutionId);
@@ -1871,16 +1888,30 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
     </div>}
     {tab==='classes' && !isTeacher && <div style={panel}>
-      <h3 style={{marginTop:0}}>Kelola kelompok & kelas MQKU</h3><p style={{fontSize:13,color:'#68796d',marginTop:-4}}>Nama kelompok bebas (misalnya Mangga atau Anggur), tetapi setiap kelompok hanya memiliki satu jenjang. Santri yang ditempatkan di dalamnya wajib sesuai jenjang kelompok.</p>
+      <h3 style={{marginTop:0}}>Kelola kelompok & kelas MQKU</h3><p style={{fontSize:13,color:'#68796d',marginTop:-4}}>Nama kelompok bebas, setiap kelompok memiliki satu jenjang dan jenis waktu kelas. Jadwal pertemuan dapat dipilih sesuai kebutuhan; jam setiap hari bisa berbeda.</p>
       <form onSubmit={saveClass} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Nama kelompok / kelas *</span><input style={fieldStyle} required maxLength={60} value={classForm.name} onChange={e=>setClassForm({...classForm,name:e.target.value})} placeholder="Contoh: Mangga, Anggur, Utsman"/><small style={{display:'block',fontSize:11,color:'#718075',marginTop:4}}>Nama bebas; jenjang ditetapkan khusus untuk kelompok ini.</small></label>
-        <label><span style={labelStyle}>Jenjang kelompok *</span><MQSelect required style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{LEVELS.map(x=><option key={x}>{x}</option>)}</MQSelect><small style={{display:'block',fontSize:11,color:'#718075',marginTop:4}}>Semua santri dalam kelompok wajib memiliki jenjang yang sama.</small></label>
-        <label><span style={labelStyle}>Jenis kelompok / gender *</span><MQSelect required style={fieldStyle} value={classForm.gender} onChange={e=>setClassForm({...classForm,gender:e.target.value})}><option value="">Pilih jenis kelompok</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></MQSelect><small style={{display:'block',fontSize:11,color:'#718075',marginTop:4}}>Kelompok hanya menerima santri dengan jenis kelamin yang sama.</small></label>
+        <label><span style={labelStyle}>Jenjang kelompok *</span><MQSelect required style={fieldStyle} value={classForm.level} onChange={e=>setClassForm({...classForm,level:e.target.value})}>{LEVELS.map(x=><option key={x}>{x}</option>)}</MQSelect></label>
+        <label><span style={labelStyle}>Jenis kelompok / gender *</span><MQSelect required style={fieldStyle} value={classForm.gender} onChange={e=>setClassForm({...classForm,gender:e.target.value})}><option value="">Pilih jenis kelompok</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></MQSelect></label>
+        <label><span style={labelStyle}>Jenis waktu kelas *</span><MQSelect required style={fieldStyle} value={classForm.class_type} onChange={e=>{const type=e.target.value;setClassForm({...classForm,class_type:type});setClassScheduleForm(old=>Object.fromEntries(Object.entries(old).filter(([day])=>classScheduleDays.find(d=>String(d.day)===day)?.group===type)));}}><option value="weekday">Weekday (Senin–Kamis)</option><option value="weekend">Weekend (Jumat–Ahad)</option></MQSelect></label>
         <label><span style={labelStyle}>Nama pengajar</span><MQSelect style={fieldStyle} value={classForm.teacher_name} onChange={e=>setClassForm({...classForm,teacher_name:e.target.value})}><option value="">Belum ditentukan</option>{teachers.filter(t=>t.active).map(t=><option key={t.id} value={t.full_name}>{t.full_name}</option>)}</MQSelect></label>
+        <div style={{gridColumn:'1/-1',border:'1px solid #dce8de',borderRadius:12,padding:12,background:'#fbfdfb'}}>
+          <b style={{fontSize:13,color:'#28583d'}}>Jadwal pertemuan mingguan (opsional)</b>
+          <p style={{fontSize:11,color:'#718075',margin:'4px 0 10px'}}>Centang hari yang digunakan. Tidak harus semua hari; isi jam mulai dan selesai untuk masing-masing hari.</p>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:9}}>
+            {classScheduleDays.filter(x=>x.group===classForm.class_type).map(day=><div key={day.day} style={{border:'1px solid #e0e9e1',borderRadius:9,padding:9,background:'#fff'}}>
+              <label style={{display:'flex',alignItems:'center',gap:7,fontWeight:700,fontSize:13,color:'#31563d'}}><input type="checkbox" checked={!!classScheduleForm[day.day]?.enabled} onChange={e=>setClassScheduleForm(old=>({...old,[day.day]:{enabled:e.target.checked,start_time:old[day.day]?.start_time||'16:00',end_time:old[day.day]?.end_time||'17:00'}}))}/>{day.label}</label>
+              {classScheduleForm[day.day]?.enabled&&<div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7,marginTop:8}}>
+                <label style={{fontSize:10,color:'#68796d'}}>Mulai<input type="time" required style={{...fieldStyle,padding:'7px 5px',fontSize:12}} value={classScheduleForm[day.day].start_time} onChange={e=>setClassScheduleForm(old=>({...old,[day.day]:{...old[day.day],start_time:e.target.value}}))}/></label>
+                <label style={{fontSize:10,color:'#68796d'}}>Selesai<input type="time" required style={{...fieldStyle,padding:'7px 5px',fontSize:12}} value={classScheduleForm[day.day].end_time} onChange={e=>setClassScheduleForm(old=>({...old,[day.day]:{...old[day.day],end_time:e.target.value}}))}/></label>
+              </div>}
+            </div>)}
+          </div>
+        </div>
         <button style={{...btn,alignSelf:'end'}} disabled={busy}>{editingClass?'Perbarui kelas':'Simpan kelas'}</button>
-        {editingClass&&<button type="button" style={softBtn} onClick={()=>{setEditingClass(null);setClassForm({name:'',level:'Iqro',gender:'',teacher_name:''});}}>Batal edit</button>}
+        {editingClass&&<button type="button" style={softBtn} disabled={busy} onClick={()=>{setEditingClass(null);setClassForm({name:'',level:'Iqro',gender:'',teacher_name:'',class_type:'weekday'});setClassScheduleForm({});}}>Batal edit</button>}
       </form>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:10,marginTop:14}}>{classes.map(item=>{const members=students.filter(x=>x.class_id===item.id);const activeMembers=members.filter(x=>x.active!==false).length;return <div key={item.id} style={{...panel,background:'#f9fcf9',opacity:item.active!==false?1:.65}}><b>{item.name}</b><div style={{fontSize:12,color:'#68796d',marginTop:5}}>Jenjang: <b>{item.level}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Jenis kelompok: <b>{item.gender==='L'?'Laki-laki':item.gender==='P'?'Perempuan':'Belum ditentukan'}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Pengajar: {item.teacher_name||'Belum ditentukan'}</div><div style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:8}}><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#eaf4ed',color:'#246b48'}}>{activeMembers} santri aktif</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#f0f2f0',color:'#607267'}}>{members.length} total anggota</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:item.active!==false?'#eaf4ed':'#fceeee',color:item.active!==false?'#246b48':'#a33b32'}}>{item.active!==false?'Kelompok aktif':'Nonaktif'}</span></div><div style={{display:'flex',justifyContent:'flex-end',marginTop:12}}><div style={{position:'relative'}}><button type="button" style={{...softBtn,padding:'8px 13px',fontSize:12,display:'inline-flex',alignItems:'center',gap:7}} onClick={()=>setOpenClassMenu(openClassMenu===item.id?null:item.id)}>Kelola <span style={{fontSize:10}}>▾</span></button>{openClassMenu===item.id&&<div style={{position:'absolute',right:0,top:'calc(100% + 6px)',zIndex:30,minWidth:190,background:'#fff',border:'1px solid #dce7de',borderRadius:12,padding:6,boxShadow:'0 10px 28px rgba(20,55,35,.16)'}}><button type="button" style={menuActionStyle} onClick={()=>{setOpenClassMenu(null);setEditingClass(item);setClassForm({name:item.name,level:item.level,gender:item.gender||'',teacher_name:item.teacher_name||''});}}>Edit kelas</button><button type="button" style={menuActionStyle} disabled={busy} onClick={()=>{setOpenClassMenu(null);toggleClass(item);}}>{item.active!==false?'Nonaktifkan kelas':'Aktifkan kelas'}</button><div style={{height:1,background:'#edf1ed',margin:'4px 2px'}}/><button type="button" style={{...menuActionStyle,color:'#a33b32'}} disabled={busy} onClick={()=>{setOpenClassMenu(null);deleteClass(item);}}>Hapus kelas</button></div>}</div></div></div>})}</div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:10,marginTop:14}}>{classes.map(item=>{const members=students.filter(x=>x.class_id===item.id);const activeMembers=members.filter(x=>x.active!==false).length;return <div key={item.id} style={{...panel,background:'#f9fcf9',opacity:item.active!==false?1:.65}}><b>{item.name}</b><div style={{fontSize:12,color:'#68796d',marginTop:5}}>Jenjang: <b>{item.level}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Jenis waktu: <b>{item.class_type==='weekend'?'Weekend (Jumat–Ahad)':'Weekday (Senin–Kamis)'}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Jenis kelompok: <b>{item.gender==='L'?'Laki-laki':item.gender==='P'?'Perempuan':'Belum ditentukan'}</b></div><div style={{fontSize:12,color:'#68796d',marginTop:4}}>Pengajar: {item.teacher_name||'Belum ditentukan'}</div><div style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:8}}><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#eaf4ed',color:'#246b48'}}>{activeMembers} santri aktif</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:'#f0f2f0',color:'#607267'}}>{members.length} total anggota</span><span style={{fontSize:11,padding:'4px 8px',borderRadius:20,background:item.active!==false?'#eaf4ed':'#fceeee',color:item.active!==false?'#246b48':'#a33b32'}}>{item.active!==false?'Kelompok aktif':'Nonaktif'}</span></div><div style={{display:'flex',justifyContent:'flex-end',marginTop:12}}><div style={{position:'relative'}}><button type="button" style={{...softBtn,padding:'8px 13px',fontSize:12,display:'inline-flex',alignItems:'center',gap:7}} onClick={()=>setOpenClassMenu(openClassMenu===item.id?null:item.id)}>Kelola <span style={{fontSize:10}}>▾</span></button>{openClassMenu===item.id&&<div style={{position:'absolute',right:0,top:'calc(100% + 6px)',zIndex:30,minWidth:190,background:'#fff',border:'1px solid #dce7de',borderRadius:12,padding:6,boxShadow:'0 10px 28px rgba(20,55,35,.16)'}}><button type="button" style={menuActionStyle} onClick={async()=>{setOpenClassMenu(null);setEditingClass(item);setClassForm({name:item.name,level:item.level,gender:item.gender||'',teacher_name:item.teacher_name||'',class_type:item.class_type||'weekday'});setClassScheduleForm({});const {data,error:e}=await supabase.from('academic_class_schedules').select('weekday,start_time,end_time,active').eq('class_id',item.id).eq('institution_id',institutionId);if(e){setError('Jadwal kelas gagal dimuat: '+e.message);return;}const next={};(data||[]).forEach(x=>{next[x.weekday]={enabled:x.active!==false,start_time:String(x.start_time||'').slice(0,5),end_time:String(x.end_time||'').slice(0,5)};});setClassScheduleForm(next);}}>Edit kelas & jadwal</button><button type="button" style={menuActionStyle} disabled={busy} onClick={()=>{setOpenClassMenu(null);toggleClass(item);}}>{item.active!==false?'Nonaktifkan kelas':'Aktifkan kelas'}</button><div style={{height:1,background:'#edf1ed',margin:'4px 2px'}}/><button type="button" style={{...menuActionStyle,color:'#a33b32'}} disabled={busy} onClick={()=>{setOpenClassMenu(null);deleteClass(item);}}>Hapus kelas</button></div>}</div></div></div>})}</div>
     </div>}
     {tab==='teachers' && !isTeacher && <div style={panel}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:14}}>
