@@ -1258,6 +1258,19 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(!dailyClassId||!activePeriod?.id||!dailyDate){setError('Pilih kelompok kelas, tanggal, dan pastikan Admin telah mengaktifkan periode.');return;}
     setDailyLoading(true);setError('');setNotice('');
     try {
+    const {data:classScheduleRows,error:scheduleError}=await supabase.from('academic_class_schedules').select('weekday,start_time,end_time,active').eq('class_id',dailyClassId).eq('institution_id',institutionId).eq('active',true);
+    if(scheduleError)throw new Error('Jadwal rutin kelas gagal diperiksa: '+scheduleError.message);
+    if((classScheduleRows||[]).length){
+      const selectedWeekday=new Date(dailyDate+'T00:00:00Z').getUTCDay();
+      const scheduledToday=classScheduleRows.find(x=>Number(x.weekday)===selectedWeekday);
+      if(!scheduledToday){
+        const dayNames=['Ahad','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+        const scheduleSummary=classScheduleRows.slice().sort((a,b)=>Number(a.weekday)-Number(b.weekday)).map(x=>dayNames[Number(x.weekday)]+' '+String(x.start_time||'').slice(0,5)+'–'+String(x.end_time||'').slice(0,5)).join(', ');
+        setNotice('⚠️ Tanggal '+dayNames[selectedWeekday]+' ini di luar jadwal rutin kelas ('+scheduleSummary+'). Jika ini pertemuan pengganti atau tambahan, Anda tetap dapat melanjutkan.');
+      }
+    }else{
+      setNotice('ℹ️ Jadwal rutin kelas ini belum diatur. Anda tetap dapat membuka pertemuan seperti biasa.');
+    }
     const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
     let meeting=existingMeeting;let meetingError=null;
