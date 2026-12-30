@@ -112,6 +112,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [recapMonth,setRecapMonth]=useState(new Date().toISOString().slice(0,7));
   const [recapRows,setRecapRows]=useState([]);
   const [recapTeacherId,setRecapTeacherId]=useState('all');
+  const [recapClassId,setRecapClassId]=useState('all');
   const [recapLoading,setRecapLoading]=useState(false);
   const [substituteTeacherId,setSubstituteTeacherId]=useState('');
   const [substitutionReason,setSubstitutionReason]=useState('');
@@ -1434,9 +1435,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setBusy(false);
   }
   function exportTeachingRecapCsv(){
-    const rows=recapRows.filter(x=>recapTeacherId==='all'||x.teacher_user_id===recapTeacherId||x.last_taught_by_user_id===recapTeacherId||x.substitute_teacher_user_id===recapTeacherId);
+    const rows=recapRows.filter(x=>(recapTeacherId==='all'||x.teacher_user_id===recapTeacherId||x.last_taught_by_user_id===recapTeacherId||x.substitute_teacher_user_id===recapTeacherId)&&(recapClassId==='all'||x.class_id===recapClassId));
     const name=id=>teachers.find(t=>t.user_id===id)?.full_name||'—';
-    const status=x=>x.session_outcome==='cancelled_no_replacement'?'Libur / batal':x.session_outcome==='rescheduled'?'Dijadwalkan ulang':x.session_outcome==='held'||x.status==='completed'?'Terlaksana':'Terjadwal';
+    const status=x=>x.session_outcome==='cancelled_no_replacement'?'Libur / batal':x.session_outcome==='rescheduled'?'Pengalihan tidak terlaksana':x.session_outcome==='held'&&x.rescheduled_from_meeting_id?'Terlaksana · pengalihan jadwal':x.session_outcome==='held'||x.status==='completed'?'Terlaksana':'Terjadwal';
     const data=[['Tanggal','Kelas','Guru utama','Guru aktual','Status','Catatan'],...rows.map(x=>[x.meeting_date,classes.find(c=>c.id===x.class_id)?.name||'Kelas',name(x.teacher_user_id),name(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id),status(x),x.outcome_reason||''])];
     const csv='\\uFEFF'+data.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\\r\\n');
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -2121,25 +2122,43 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           </div>)}
         </div>}
     </div>}
-    {tab==='teachingRecap' && <div style={{display:'grid',gap:14}}>
-      <div style={panel}><h3 style={{marginTop:0}}>Rekap Aktivitas Mengajar Guru</h3>
-        <div style={{display:'flex',gap:9,flexWrap:'wrap',alignItems:'end'}}>
-          <label><span style={labelStyle}>Bulan</span><input type="month" style={fieldStyle} value={recapMonth} onChange={e=>setRecapMonth(e.target.value)}/></label>
-          <label><span style={labelStyle}>Guru</span><MQSelect style={fieldStyle} value={recapTeacherId} onChange={e=>setRecapTeacherId(e.target.value)}><option value="all">Semua guru</option>{teachers.map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</MQSelect></label>
-          <button type="button" style={btn} disabled={recapLoading} onClick={loadTeachingRecap}>{recapLoading?'Memuat...':'Tampilkan Rekap'}</button>
-          <button type="button" style={softBtn} disabled={!recapRows.length} onClick={exportTeachingRecapCsv}>Unduh Excel (CSV)</button>
+    {tab==='teachingRecap' && <div style={{display:'grid',gap:10}}>
+      <div style={{...panel,padding:12}}>
+        <h3 style={{margin:'0 0 10px',fontSize:16}}>Kalender Rekap Mengajar</h3>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8,alignItems:'end'}}>
+          <label><span style={labelStyle}>Bulan</span><input type="month" style={{...fieldStyle,fontSize:13,padding:'7px 9px'}} value={recapMonth} onChange={e=>setRecapMonth(e.target.value)}/></label>
+          <label><span style={labelStyle}>Pilih guru</span><MQSelect style={{...fieldStyle,fontSize:13,padding:'7px 9px'}} value={recapTeacherId} onChange={e=>{setRecapTeacherId(e.target.value);setRecapClassId('all');}}><option value="all">Semua guru</option>{teachers.map(t=><option key={t.user_id} value={t.user_id}>{t.full_name}</option>)}</MQSelect></label>
+          <label><span style={labelStyle}>Pilih kelas</span><MQSelect style={{...fieldStyle,fontSize:13,padding:'7px 9px'}} value={recapClassId} onChange={e=>setRecapClassId(e.target.value)}><option value="all">Semua kelas</option>{classes.filter(cl=>recapTeacherId==='all'||recapRows.some(x=>x.class_id===cl.id&&(x.teacher_user_id===recapTeacherId||x.last_taught_by_user_id===recapTeacherId||x.substitute_teacher_user_id===recapTeacherId))).map(cl=><option key={cl.id} value={cl.id}>{cl.name}</option>)}</MQSelect></label>
+          <button type="button" style={{...btn,padding:'8px 12px',fontSize:12}} disabled={recapLoading} onClick={loadTeachingRecap}>{recapLoading?'Memuat...':'Tampilkan'}</button>
+          <button type="button" style={{...softBtn,padding:'8px 12px',fontSize:12}} disabled={!recapRows.length} onClick={exportTeachingRecapCsv}>Unduh Excel</button>
         </div>
-        {recapRows.length>0&&<>
-          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:8,marginTop:14}}>
-            <div style={{...panel,padding:11}}><b>{recapRows.filter(x=>x.session_outcome==='held'||x.status==='completed').length}</b><small style={{display:'block',color:'#718075'}}>Pertemuan terlaksana</small></div>
-            <div style={{...panel,padding:11}}><b>{recapRows.filter(x=>x.session_outcome==='cancelled_no_replacement').length}</b><small style={{display:'block',color:'#718075'}}>Libur / batal</small></div>
-            <div style={{...panel,padding:11}}><b>{recapRows.filter(x=>x.session_outcome==='rescheduled').length}</b><small style={{display:'block',color:'#718075'}}>Dijadwalkan ulang</small></div>
-          </div>
-          <div style={{overflowX:'auto',marginTop:12}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}><thead><tr>{['Tanggal','Kelas','Guru utama','Guru aktual','Status'].map(x=><th key={x} style={{textAlign:'left',padding:8,borderBottom:'1px solid #dfe8e1'}}>{x}</th>)}</tr></thead><tbody>
-            {recapRows.filter(x=>recapTeacherId==='all'||x.teacher_user_id===recapTeacherId||x.last_taught_by_user_id===recapTeacherId||x.substitute_teacher_user_id===recapTeacherId).map(x=><tr key={x.id}><td style={{padding:8,borderBottom:'1px solid #edf1ed'}}>{x.meeting_date}</td><td style={{padding:8,borderBottom:'1px solid #edf1ed'}}>{classes.find(c=>c.id===x.class_id)?.name||'Kelas'}</td><td style={{padding:8,borderBottom:'1px solid #edf1ed'}}>{teachers.find(t=>t.user_id===x.teacher_user_id)?.full_name||'—'}</td><td style={{padding:8,borderBottom:'1px solid #edf1ed'}}>{teachers.find(t=>t.user_id===(x.last_taught_by_user_id||x.substitute_teacher_user_id||x.teacher_user_id))?.full_name||'—'}</td><td style={{padding:8,borderBottom:'1px solid #edf1ed'}}>{x.session_outcome==='cancelled_no_replacement'?'Libur':x.session_outcome==='rescheduled'?'Dijadwalkan ulang':x.session_outcome==='held'||x.status==='completed'?'Terlaksana':'Terjadwal'}</td></tr>)}
-          </tbody></table></div>
-        </>}
-        {recapRows.length===0&&!recapLoading&&<p style={{fontSize:13,color:'#718075',marginTop:12}}>Pilih bulan lalu tampilkan rekap.</p>}
+        {recapRows.length>0&&(()=>{
+          const rows=recapRows.filter(x=>(recapTeacherId==='all'||x.teacher_user_id===recapTeacherId||x.last_taught_by_user_id===recapTeacherId||x.substitute_teacher_user_id===recapTeacherId)&&(recapClassId==='all'||x.class_id===recapClassId));
+          const [year,month]=recapMonth.split('-').map(Number);
+          const firstDay=(new Date(year,month-1,1).getDay()+6)%7;
+          const days=new Date(year,month,0).getDate();
+          const byDay={};rows.forEach(x=>{const d=Number(x.meeting_date?.slice(8,10));if(d){(byDay[d]||(byDay[d]=[])).push(x);}});
+          const tone=x=>x.session_outcome==='cancelled_no_replacement'||x.session_outcome==='rescheduled'?'red':x.session_outcome==='held'&&x.rescheduled_from_meeting_id?'yellow':x.session_outcome==='held'||x.status==='completed'?'green':'neutral';
+          const colors={green:{bg:'#e6f4e9',border:'#9bcaa6',color:'#245d35'},yellow:{bg:'#fff4d6',border:'#e8c76e',color:'#795b12'},red:{bg:'#fde9e7',border:'#e5aaa4',color:'#963d35'},neutral:{bg:'#f2f4f2',border:'#d9dfda',color:'#66736a'}};
+          return <div style={{marginTop:12}}>
+            <div style={{display:'flex',gap:10,flexWrap:'wrap',fontSize:11,marginBottom:10,color:'#53665a'}}>
+              <span><b style={{color:'#287343'}}>■</b> Terlaksana</span><span><b style={{color:'#b88918'}}>■</b> Terlaksana dengan pengalihan jadwal</span><span><b style={{color:'#bd5148'}}>■</b> Libur / pengalihan tidak terlaksana</span>
+            </div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',gap:4}}>
+              {['Sen','Sel','Rab','Kam','Jum','Sab','Ahd'].map(d=><div key={d} style={{textAlign:'center',fontSize:10,fontWeight:800,color:'#718075',padding:'4px 0'}}>{d}</div>)}
+              {Array.from({length:firstDay},(_,i)=><div key={'blank'+i} style={{minHeight:52}}/>)}
+              {Array.from({length:days},(_,i)=>{
+                const day=i+1,items=byDay[day]||[];
+                return <div key={day} style={{minHeight:58,border:'1px solid #e3e9e4',borderRadius:7,padding:4,background:items.length?'#fff':'#fafbfa'}}>
+                  <div style={{fontSize:10,fontWeight:800,color:'#68796d',marginBottom:3}}>{day}</div>
+                  {items.map(x=>{const t=colors[tone(x)];return <div key={x.id} title={(classes.find(cl=>cl.id===x.class_id)?.name||'Kelas')+' · '+(x.outcome_reason||'')} style={{marginTop:3,padding:'3px 2px',borderRadius:4,background:t.bg,border:'1px solid '+t.border,color:t.color,fontSize:9,lineHeight:1.25,overflowWrap:'anywhere'}}>{classes.find(cl=>cl.id===x.class_id)?.name||'Kelas'}<div style={{fontWeight:700}}>{tone(x)==='green'?'Selesai':tone(x)==='yellow'?'Alih jadwal':tone(x)==='red'?'Libur / batal':'Terjadwal'}</div></div>;})}
+                </div>;
+              })}
+            </div>
+            <div style={{fontSize:11,color:'#718075',marginTop:9}}>{rows.length} catatan pertemuan ditampilkan · pilih guru dan kelas untuk mempersempit kalender.</div>
+          </div>;
+        })()}
+        {recapRows.length===0&&!recapLoading&&<p style={{fontSize:12,color:'#718075',margin:'12px 0 0'}}>Pilih bulan, guru, dan kelas lalu tekan Tampilkan.</p>}
       </div>
     </div>}
     {tab==='history' && <div style={{display:'grid',gap:14}}>
