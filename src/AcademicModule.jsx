@@ -957,6 +957,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       }
     }
     setBusy(true);setError('');setNotice('');
+    try {
     const student=students.find(x=>x.id===evalForm.student_id);
     const userId=(await supabase.auth.getUser()).data.user?.id||null;
     for(const subject of requiredSubjects){
@@ -979,7 +980,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     }
     setNotice('Semua materi wajib berhasil disimpan.');setEditingEvaluation(null);setSubjectScores({});setSubjectItems({});setSubjectProgress({});setSubjectNotes({});
     setEvalForm({student_id:'',period_id:periods.find(p=>p.active)?.id||'',rubric_id:'',iqra_jilid_start:'',iqra_jilid_end:'',iqra_start_date:'',iqra_end_date:'',iqra_page_start:'',iqra_page_end:'',memorization_target:'',memorization_progress:'',assessment_date:new Date().toISOString().slice(0,10)});
-    await loadAll();setBusy(false);
+    await loadAll();
+    } catch (err) {
+      setError('Penilaian gagal diproses: '+(err?.message||String(err)));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function editEvaluation(item) {
