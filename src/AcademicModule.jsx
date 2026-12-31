@@ -51,7 +51,7 @@ function MQSelect({children,value,onChange,style,disabled=false,required=false,'
     if(!open)return;
     const close=e=>{if(rootRef.current&&!rootRef.current.contains(e.target)&&menuRef.current&&!menuRef.current.contains(e.target))setOpen(false);};
     const key=e=>{if(e.key==='Escape')setOpen(false);};
-    const reposition=()=>setOpen(false);
+    const reposition=()=>{if(!rootRef.current)return;const rect=rootRef.current.getBoundingClientRect();setMenuRect({top:Math.min(rect.bottom+6,window.innerHeight-240),left:Math.max(8,Math.min(rect.left,window.innerWidth-rect.width-8)),width:rect.width,maxHeight:Math.max(120,window.innerHeight-rect.bottom-16)});};
     document.addEventListener('pointerdown',close);
     document.addEventListener('keydown',key);
     window.addEventListener('resize',reposition);
@@ -82,6 +82,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [currentUserId,setCurrentUserId]=useState('');
   const isTeacher = role === 'teacher' || memberRole === 'teacher';
   const [tab, setTab] = useState('dashboard');
+  const [sessionRestored,setSessionRestored]=useState(false);
   const [attendanceForm,setAttendanceForm]=useState({student_id:'',period_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0});
   const [students, setStudents] = useState([]);
   const [studentSearch,setStudentSearch]=useState('');
@@ -373,6 +374,36 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
   useEffect(()=>{if(!activePeriod?.id)return;setDailyPeriodId(activePeriod.id);setExamPeriodId(activePeriod.id);setAttendanceForm(old=>({...old,period_id:activePeriod.id}));setEvalForm(old=>({...old,period_id:activePeriod.id}));setIqroReportPeriodId(activePeriod.id);setDailyMeeting(null);setExamLoaded(false);setExamScheduleLoaded(false);setExamScores({});setExamStatuses({});setExamDates({'1':'','2':'','3':''});},[activePeriod?.id]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
+  useEffect(()=>{
+    if(!currentUserId||!institutionId)return;
+    const key='mqku-academic-session-v1:'+institutionId+':'+currentUserId;
+    try{
+      const raw=window.localStorage.getItem(key);
+      if(raw){
+        const saved=JSON.parse(raw);
+        if(saved&&typeof saved==='object'){
+          if(typeof saved.tab==='string')setTab(saved.tab);
+          if(saved.studentForm&&typeof saved.studentForm==='object')setStudentForm(old=>({...old,...saved.studentForm}));
+          if(saved.dailyClassId)setDailyClassId(saved.dailyClassId);
+          if(saved.dailyPeriodId)setDailyPeriodId(saved.dailyPeriodId);
+          if(saved.dailyDate)setDailyDate(saved.dailyDate);
+          if(saved.dailyMeeting&&typeof saved.dailyMeeting==='object')setDailyMeeting(saved.dailyMeeting);
+          if(saved.dailyAttendance)setDailyAttendance(saved.dailyAttendance);
+          if(saved.dailyReadings)setDailyReadings(saved.dailyReadings);
+          if(saved.dailySharedPosition)setDailySharedPosition(saved.dailySharedPosition);
+          if(Array.isArray(saved.dailyTaught))setDailyTaught(saved.dailyTaught);
+          if(saved.dailyMaterialDetails)setDailyMaterialDetails(saved.dailyMaterialDetails);
+        }
+      }
+    }catch(e){console.warn('Pemulihan sesi Akademik MQKU dilewati:',e);}
+    setSessionRestored(true);
+  },[currentUserId,institutionId]);
+  useEffect(()=>{
+    if(!sessionRestored||!currentUserId||!institutionId)return;
+    const key='mqku-academic-session-v1:'+institutionId+':'+currentUserId;
+    const payload={tab,studentForm,dailyClassId,dailyPeriodId,dailyDate,dailyMeeting,dailyAttendance,dailyReadings,dailySharedPosition,dailyTaught,dailyMaterialDetails};
+    try{window.localStorage.setItem(key,JSON.stringify(payload));}catch(e){console.warn('Sesi belum dapat disimpan di perangkat:',e);}
+  },[sessionRestored,currentUserId,institutionId,tab,studentForm,dailyClassId,dailyPeriodId,dailyDate,dailyMeeting,dailyAttendance,dailyReadings,dailySharedPosition,dailyTaught,dailyMaterialDetails]);
 
   async function submitRow(table, values, successText, reset) {
     setBusy(true); setError(''); setNotice('');
@@ -1378,15 +1409,15 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const readingRows=dailyStudents.filter(s=>dailyAttendance[s.id]==='present').map(s=>{const v=dailyReadings[s.id]||{};return {institution_id:institutionId,meeting_id:dailyMeeting.id,student_id:s.id,recorded_by_user_id:uid,subject:(String(dailyClass?.level||'').toLowerCase().includes('iqro')||String(dailyClass?.level||'').toLowerCase().includes('iqra'))?'Bacaan Iqra':"Bacaan Al-Qur'an",previous_position:v.previous_position||null,current_position:isDailyQuranShared?(([dailySharedPosition.juz&&`Juz ${dailySharedPosition.juz}`,dailySharedPosition.surah&&`Surah ${dailySharedPosition.surah}`,dailySharedPosition.page&&`Halaman ${dailySharedPosition.page}`].filter(Boolean).join(' · '))||null):(v.repeat_required?(v.repeat_position||v.previous_position||v.current_position||null):((dailyLevel.includes('iqro')||dailyLevel.includes('iqra'))?(([v.iqro_jilid&&`Jilid ${v.iqro_jilid}`,v.iqro_page&&`Halaman ${v.iqro_page}`].filter(Boolean).join(' · '))||null):(v.current_position||null))),score:isDailyPraQuran?Math.round(Number(v.bacaan_score)*0.6+Number(v.tajwid_score)*0.4):isDailyQiroatul?Math.round((Number(v.qiroatul_kelancaran)*0.65+Number(v.qiroatul_makhraj)*0.25+Number(v.qiroatul_waqaf)*0.10)*100)/100:(v.score===''||v.score===null||v.score===undefined?null:Number(v.score)),correction_note:isDailyPraQuran?JSON.stringify({pra_quran:{bacaan_score:Number(v.bacaan_score),tajwid_score:Number(v.tajwid_score),weight_bacaan:60,weight_tajwid:40}}):isDailyQiroatul?JSON.stringify({qiroatul_quran:{kelancaran_score:Number(v.qiroatul_kelancaran),makhraj_score:Number(v.qiroatul_makhraj),waqaf_score:Number(v.qiroatul_waqaf),weight_kelancaran:65,weight_makhraj:25,weight_waqaf:10}}):(v.correction_note||null),teacher_note:v.teacher_note||null};});
     if(readingRows.length){const {error:e}=await supabase.from('academic_reading_evaluations').upsert(readingRows,{onConflict:'meeting_id,student_id,subject'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const pendingIds=dailyTaught.filter(id=>!dailyDone.includes(id));
-    if(pendingIds.length){const progressRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,curriculum_item_id,meeting_id:dailyMeeting.id,recorded_by_user_id:uid}));const {error:e}=await supabase.from('academic_class_material_progress').upsert(progressRows,{onConflict:'class_id,period_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
+    if(complete&&pendingIds.length){const progressRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,curriculum_item_id,meeting_id:dailyMeeting.id,recorded_by_user_id:uid}));const {error:e}=await supabase.from('academic_class_material_progress').upsert(progressRows,{onConflict:'class_id,period_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const detailRows=pendingIds.map(curriculum_item_id=>({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_id:dailyMeeting.id,recorded_by_user_id:uid,curriculum_item_id,...(dailyMaterialDetails[curriculum_item_id]||{})})).map(({topic,page_reference,teacher_note,...base})=>({...base,topic:topic||null,page_reference:page_reference||null,teacher_note:teacher_note||null}));
     if(detailRows.length){const {error:e}=await supabase.from('academic_meeting_material_details').upsert(detailRows,{onConflict:'meeting_id,curriculum_item_id'});if(e){setError(e.message);setDailyLoading(false);return;}}
     const {error:me}=await supabase.from('academic_meetings').update({status:complete?'completed':'draft',session_outcome:complete?'held':(dailyMeeting.session_outcome||'scheduled'),last_taught_by_user_id:uid,teaching_mode:dailyTeachingMode,online_meeting_url:dailyTeachingMode==='online'?(dailyMeetingUrl.trim()||null):null,updated_at:new Date().toISOString()}).eq('id',dailyMeeting.id);
     if(me){setError(me.message);setDailyLoading(false);return;}
-    await openDailyMeeting();
+    if(complete){await openDailyMeeting();}else{setDailyMeeting(old=>old?{...old,status:'draft',session_outcome:old.session_outcome||'scheduled'}:old);}
     setDailyLoading(false);
     setError('');
-    setNotice(complete?'✓ Berhasil! Pertemuan, absensi, penilaian, dan materi telah tersimpan serta pertemuan ditandai selesai.':'✓ Draft berhasil disimpan. Absensi, penilaian, dan materi telah tersimpan.');
+    setNotice(complete?'✓ Berhasil! Pertemuan, absensi, penilaian, dan materi telah tersimpan serta pertemuan ditandai selesai.':'✓ Draft berhasil disimpan. Progres materi belum ditandai selesai; centangannya tetap tersedia untuk dilanjutkan.');
   }
 
   const teacherAuthId = teacher => teacher?.user_id || teacherAccounts.find(a=>a.teacher_id===teacher?.id)?.user_id || '';
