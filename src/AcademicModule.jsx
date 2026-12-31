@@ -1276,7 +1276,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         const includeReading=!normalizeLevel(seg.level).includes('tahfizh')||normalizeLevel(seg.level).includes('pratahfizh');
         const readings=includeReading?readingRows.filter(r=>r.subject===readingSubject&&ids.has(r.academic_meetings?.class_id)&&inSegment(r.academic_meetings?.meeting_date)&&r.score!==null&&r.score!==undefined&&Number.isFinite(Number(r.score))&&Number(r.score)>=0&&Number(r.score)<=100):[];
         const readScores=readings.map(r=>Number(r.score)),readAvg=readScores.length?readScores.reduce((a,b)=>a+b,0)/readScores.length:null;
-        const exams=examRows.filter(r=>ids.has(r.class_id)&&inSegment(r.assessment_date||period.start_date));
+        const exams=examRows.filter(r=>ids.has(r.class_id)&&(!r.assessment_date||inSegment(r.assessment_date)));
         const completedDays=[1,2,3].filter(day=>exams.some(r=>Number(r.exam_day)===day));
         const examComplete=exams.length>0&&completedDays.length===3&&exams.every(r=>['present','makeup_completed','not_submitted'].includes(r.attendance_status)&&r.score!==null&&r.score!==undefined);
         const examAvg=examComplete?exams.reduce((sum,r)=>sum+Number(r.score),0)/exams.length:null;
