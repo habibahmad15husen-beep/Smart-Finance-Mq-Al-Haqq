@@ -1318,7 +1318,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(scheduleError)throw new Error('Jadwal rutin kelas gagal diperiksa: '+scheduleError.message);
     const selectedWeekday=new Date(dailyDate+'T00:00:00Z').getUTCDay();
     const scheduledToday=(classScheduleRows||[]).find(x=>Number(x.weekday)===selectedWeekday);
-    const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
+    const meetingLookup=resumeOnly&&expectedMeetingId
+      ? await supabase.from('academic_meetings').select('*').eq('id',expectedMeetingId).maybeSingle()
+      : await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
+    const existingMeeting=meetingLookup.data;
+    const existingError=meetingLookup.error;
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
     const {data:approvedOriginalReschedule,error:originalRescheduleError}=await supabase.from('academic_teacher_absence_requests').select('id,proposed_replacement_date,status,resolution').eq('institution_id',institutionId).eq('status','approved').eq('resolution','reschedule').eq('start_date',dailyDate).contains('class_ids',[dailyClassId]).limit(1).maybeSingle();
     if(originalRescheduleError){setError('Gagal memeriksa penguncian jadwal izin: '+originalRescheduleError.message);setDailyLoading(false);return;}
@@ -1340,7 +1344,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       }
     }
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
-    if(resumeOnly&&(!existingMeeting||!expectedMeetingId||existingMeeting.id!==expectedMeetingId)){setDailyMeeting(null);setError('Pertemuan yang sebelumnya dibuka tidak ditemukan atau sudah berubah. Tidak ada pertemuan baru yang dibuat. Silakan periksa kelas dan tanggal, lalu buka secara manual jika diperlukan.');setDailyLoading(false);return;}
+    if(resumeOnly&&(!existingMeeting||!expectedMeetingId||existingMeeting.id!==expectedMeetingId||existingMeeting.class_id!==dailyClassId||existingMeeting.meeting_date!==dailyDate)){setError('Pertemuan yang sebelumnya dibuka tidak dapat diverifikasi untuk kelas dan tanggal ini. Data sesi lokal tetap dipertahankan dan tidak ada pertemuan baru yang dibuat. Silakan periksa kelas dan tanggal sebelum melanjutkan.');setDailyLoading(false);return;}
     let meeting=existingMeeting;let meetingError=null;
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
     const {data:absence,error:absenceError}=await supabase.from('academic_teacher_absence_requests').select('id,requested_by,resolution,status,single_day_action').eq('institution_id',institutionId).eq('requested_by',uid).eq('status','approved').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).eq('resolution','no_replacement').maybeSingle();
