@@ -83,6 +83,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const isTeacher = role === 'teacher' || memberRole === 'teacher';
   const [tab, setTab] = useState('dashboard');
   const [sessionRestored,setSessionRestored]=useState(false);
+  const [sessionDataLoaded,setSessionDataLoaded]=useState(false);
+  const [sessionRestoreHasDailyMeeting,setSessionRestoreHasDailyMeeting]=useState(false);
+  const [dailyResumeAttempted,setDailyResumeAttempted]=useState(false);
   const [attendanceForm,setAttendanceForm]=useState({student_id:'',period_id:'',meetings_total:0,meetings_present:0,meetings_excused:0,meetings_sick:0,meetings_absent:0});
   const [students, setStudents] = useState([]);
   const [studentSearch,setStudentSearch]=useState('');
@@ -368,11 +371,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setTeacherAccounts(tasks[14].data || []);
     setExaminerAssignments(tasks[15]?.data || []);
     const {data:nominations,error:nominationError}=await supabase.from('academic_level_exam_nominations').select('*').eq('institution_id',institutionId).order('nominated_at',{ascending:false});
-    if(nominationError){setError('Daftar pengajuan ujian gagal dimuat: '+nominationError.message);}else setLevelExamNominations(nominations||[]);
+    if(nominationError){setError('Daftar pengajuan ujian gagal dimuat: '+nominationError.message);return;}else setLevelExamNominations(nominations||[]);
+    setSessionDataLoaded(true);
   }
 
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
-  useEffect(()=>{if(!activePeriod?.id)return;setDailyPeriodId(activePeriod.id);setExamPeriodId(activePeriod.id);setAttendanceForm(old=>({...old,period_id:activePeriod.id}));setEvalForm(old=>({...old,period_id:activePeriod.id}));setIqroReportPeriodId(activePeriod.id);setDailyMeeting(null);setExamLoaded(false);setExamScheduleLoaded(false);setExamScores({});setExamStatuses({});setExamDates({'1':'','2':'','3':''});},[activePeriod?.id]);
+  useEffect(()=>{if(!activePeriod?.id)return;if(!sessionRestoreHasDailyMeeting){setDailyPeriodId(activePeriod.id);setDailyMeeting(null);}setExamPeriodId(activePeriod.id);setAttendanceForm(old=>({...old,period_id:activePeriod.id}));setEvalForm(old=>({...old,period_id:activePeriod.id}));setIqroReportPeriodId(activePeriod.id);setExamLoaded(false);setExamScheduleLoaded(false);setExamScores({});setExamStatuses({});setExamDates({'1':'','2':'','3':''});},[activePeriod?.id,sessionRestoreHasDailyMeeting]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
   useEffect(()=>{
     if(!currentUserId||!institutionId)return;
@@ -387,7 +391,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
           if(saved.dailyClassId)setDailyClassId(saved.dailyClassId);
           if(saved.dailyPeriodId)setDailyPeriodId(saved.dailyPeriodId);
           if(saved.dailyDate)setDailyDate(saved.dailyDate);
-          if(saved.dailyMeeting&&typeof saved.dailyMeeting==='object')setDailyMeeting(saved.dailyMeeting);
+          if(saved.dailyMeeting&&typeof saved.dailyMeeting==='object'&&typeof saved.dailyMeeting.id==='string'&&saved.dailyMeeting.id){setDailyMeeting(saved.dailyMeeting);setSessionRestoreHasDailyMeeting(true);}
           if(saved.dailyAttendance)setDailyAttendance(saved.dailyAttendance);
           if(saved.dailyReadings)setDailyReadings(saved.dailyReadings);
           if(saved.dailySharedPosition)setDailySharedPosition(saved.dailySharedPosition);
@@ -1306,7 +1310,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const dailyCurriculum=curriculumItems.filter(x=>x.period_id===dailyPeriodId&&x.active!==false&&dailySourceLevels.includes(x.level)&&dailySubjects.includes(x.subject)&&(x.material_type!=='regular'||(isDailyPraTahfizh||!!dailyCycle&&x.cycle_code===dailyCycle))).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||Number(a.meeting_number||0)-Number(b.meeting_number||0)||String(a.created_at||'').localeCompare(String(b.created_at||'')));
   const nextDailyMaterial=dailyCurriculum.find(x=>!dailyDone.includes(x.id));
   const dailyVisibleMaterials=nextDailyMaterial?[nextDailyMaterial]:[];
-  async function openDailyMeeting(){
+  async function openDailyMeeting(resumeOnly=false,expectedMeetingId=null){
     if(!dailyClassId||!activePeriod?.id||!dailyDate){setError('Pilih kelompok kelas, tanggal, dan pastikan Admin telah mengaktifkan periode.');return;}
     setDailyLoading(true);setError('');setNotice('');
     try {
@@ -1336,6 +1340,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       }
     }
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
+    if(resumeOnly&&(!existingMeeting||!expectedMeetingId||existingMeeting.id!==expectedMeetingId)){setDailyMeeting(null);setError('Pertemuan yang sebelumnya dibuka tidak ditemukan atau sudah berubah. Tidak ada pertemuan baru yang dibuat. Silakan periksa kelas dan tanggal, lalu buka secara manual jika diperlukan.');setDailyLoading(false);return;}
     let meeting=existingMeeting;let meetingError=null;
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
     const {data:absence,error:absenceError}=await supabase.from('academic_teacher_absence_requests').select('id,requested_by,resolution,status,single_day_action').eq('institution_id',institutionId).eq('requested_by',uid).eq('status','approved').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).eq('resolution','no_replacement').maybeSingle();
@@ -1389,6 +1394,13 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       setDailyLoading(false);
     }
   }
+  useEffect(()=>{
+    if(!sessionRestored||!sessionDataLoaded||!sessionRestoreHasDailyMeeting||dailyResumeAttempted)return;
+    if(tab!=='daily'||!dailyMeeting?.id||!dailyClassId||!dailyDate||!activePeriod?.id)return;
+    if(!classes.some(x=>x.id===dailyClassId))return;
+    setDailyResumeAttempted(true);
+    openDailyMeeting(true,dailyMeeting.id);
+  },[sessionRestored,sessionDataLoaded,sessionRestoreHasDailyMeeting,dailyResumeAttempted,tab,dailyMeeting?.id,dailyClassId,dailyDate,activePeriod?.id,classes]);
   async function saveDailyMeeting(complete=false){
     if(!dailyMeeting){setError('Buka pertemuan terlebih dahulu.');return;}
     if(dailyMeeting.session_outcome==='cancelled_no_replacement'){setError('Pertemuan ini dikunci karena izin guru telah disetujui admin.');return;}
