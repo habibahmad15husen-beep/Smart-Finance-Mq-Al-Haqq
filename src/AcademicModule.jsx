@@ -1285,10 +1285,18 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const scheduledToday=(classScheduleRows||[]).find(x=>Number(x.weekday)===selectedWeekday);
     const {data:existingMeeting,error:existingError}=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
     if(existingError){setError(existingError.message);setDailyLoading(false);return;}
+    const {data:approvedOriginalReschedule,error:originalRescheduleError}=await supabase.from('academic_teacher_absence_requests').select('id,proposed_replacement_date,status,resolution').eq('institution_id',institutionId).eq('status','approved').eq('resolution','reschedule').eq('start_date',dailyDate).contains('class_ids',[dailyClassId]).limit(1).maybeSingle();
+    if(originalRescheduleError){setError('Gagal memeriksa penguncian jadwal izin: '+originalRescheduleError.message);setDailyLoading(false);return;}
+    if(approvedOriginalReschedule){
+      setDailyMeeting(null);
+      setError('🔒 Pertemuan '+dailyDate+' untuk kelas ini telah dialihkan oleh admin ke '+approvedOriginalReschedule.proposed_replacement_date+'. Guru tidak dapat membuka atau mengisi pembelajaran pada tanggal asli.');
+      setNotice('Jadwal pengganti sudah disetujui. Silakan buka tanggal '+approvedOriginalReschedule.proposed_replacement_date+'.');
+      setDailyLoading(false);return;
+    }
     if(!scheduledToday){
-      const {data:approvedReschedule,error:rescheduleError}=await supabase.from('academic_teacher_absence_requests').select('id,proposed_replacement_date,class_ids,status,resolution').eq('institution_id',institutionId).eq('status','approved').eq('resolution','reschedule').eq('proposed_replacement_date',dailyDate).contains('class_ids',[dailyClassId]).maybeSingle();
+      const {data:approvedReschedule,error:rescheduleError}=await supabase.from('academic_teacher_absence_requests').select('id,proposed_replacement_date,class_ids,status,resolution').eq('institution_id',institutionId).eq('status','approved').eq('resolution','reschedule').eq('proposed_replacement_date',dailyDate).contains('class_ids',[dailyClassId]).limit(1).maybeSingle();
       if(rescheduleError){setError('Gagal memeriksa persetujuan penggantian jadwal: '+rescheduleError.message);setDailyLoading(false);return;}
-      const isApprovedReplacement=!!approvedReschedule&&!!existingMeeting&&existingMeeting.absence_request_id===approvedReschedule.id&&existingMeeting.rescheduled_from_meeting_id;
+      const isApprovedReplacement=!!approvedReschedule&&!!existingMeeting&&existingMeeting.absence_request_id===approvedReschedule.id;
       if(!isApprovedReplacement){
         const dayNames=['Ahad','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
         const scheduleSummary=(classScheduleRows||[]).filter(x=>x.active!==false).slice().sort((a,b)=>Number(a.weekday)-Number(b.weekday)).map(x=>dayNames[Number(x.weekday)]+' '+String(x.start_time||'').slice(0,5)+'–'+String(x.end_time||'').slice(0,5)).join(', ');
@@ -1357,6 +1365,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     const {data:approvedAbsence,error:absenceCheckError}=await supabase.from('academic_teacher_absence_requests').select('id').eq('institution_id',institutionId).eq('status','approved').eq('requested_by',uid).eq('resolution','no_replacement').contains('class_ids',[dailyClassId]).lte('start_date',dailyDate).gte('end_date',dailyDate).maybeSingle();
     if(absenceCheckError){setError('Status izin tidak dapat diverifikasi. Simpan dibatalkan demi keamanan data: '+absenceCheckError.message);return;}
     if(approvedAbsence){setError('Pertemuan dikunci karena izin guru pada tanggal ini telah disetujui admin. Hubungi admin untuk memulihkan jadwal.');setDailyMeeting(old=>old?{...old,session_outcome:'cancelled_no_replacement'}:old);return;}
+    const {data:approvedRescheduleForOriginal,error:rescheduleSaveError}=await supabase.from('academic_teacher_absence_requests').select('id,proposed_replacement_date').eq('institution_id',institutionId).eq('status','approved').eq('resolution','reschedule').eq('start_date',dailyDate).contains('class_ids',[dailyClassId]).limit(1).maybeSingle();
+    if(rescheduleSaveError){setError('Status penggantian jadwal tidak dapat diverifikasi. Penyimpanan dibatalkan: '+rescheduleSaveError.message);return;}
+    if(approvedRescheduleForOriginal){setError('🔒 Penyimpanan dibatalkan. Pertemuan ini sudah dialihkan oleh admin ke '+approvedRescheduleForOriginal.proposed_replacement_date+'.');setDailyMeeting(null);return;}
     const isIqroClass=dailyLevel.includes('iqro')||dailyLevel.includes('iqra');
     if(isDailyPraQuran){const missing=dailyStudents.filter(s=>dailyAttendance[s.id]==='present'&&[dailyReadings[s.id]?.bacaan_score,dailyReadings[s.id]?.tajwid_score].some(v=>v===''||v===null||v===undefined||!Number.isInteger(Number(v))||Number(v)<0||Number(v)>100));if(missing.length){setError('Nilai Bacaan dan Tajwid Pra-Quran wajib diisi 0–100 untuk setiap santri yang hadir: '+missing.map(s=>s.full_name).join(', '));return;}}
     if(isDailyQiroatul){const missing=dailyStudents.filter(s=>dailyAttendance[s.id]==='present'&&[dailyReadings[s.id]?.qiroatul_kelancaran,dailyReadings[s.id]?.qiroatul_makhraj,dailyReadings[s.id]?.qiroatul_waqaf].some(v=>v===''||v===null||v===undefined||!Number.isInteger(Number(v))||Number(v)<0||Number(v)>100));if(missing.length){setError('Tiga komponen penilaian Qiroatul Quran wajib diisi 0–100 untuk setiap santri yang hadir: '+missing.map(s=>s.full_name).join(', '));return;}}
