@@ -17,6 +17,7 @@ const academicGradeFor = value => { const n=Number(value); return n>=91?'A':n>=8
 const iqroDecisionFor = value => Number(value)>=70?'LANJUT':'ULANGI';
 const formatReadingCorrection = value => { if(!value)return '-'; try{const data=typeof value==='string'?JSON.parse(value):value;const p=data?.pra_quran;if(p)return `Bacaan: ${p.bacaan_score??'-'}/100 · Tajwid: ${p.tajwid_score??'-'}/100 · Bobot 60% : 40%`;return typeof data==='string'?data:JSON.stringify(data);}catch{return String(value);} };
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
+const localDateString = () => { const now = new Date(); const pad = value => String(value).padStart(2, '0'); return `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`; };
 const escapeHtml = value => String(value ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fieldStyle = { width: '100%', padding: '11px 12px', border: '1px solid #d8e2da', borderRadius: 10, background: '#fff', color: '#203c2c', fontSize: 14, boxSizing: 'border-box' };
 const btn = { border: 0, borderRadius: 10, padding: '10px 14px', background: '#246b48', color: '#fff', fontWeight: 700, cursor: 'pointer' };
@@ -161,7 +162,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   const [dailyClassId,setDailyClassId]=useState('');
   const [dailyPeriodId,setDailyPeriodId]=useState('');
-  const [dailyDate,setDailyDate]=useState(new Date().toISOString().slice(0,10));
+  const [dailyDate,setDailyDate]=useState(localDateString());
   const [dailyMeeting,setDailyMeeting]=useState(null);
   const [dailyAttendance,setDailyAttendance]=useState({});
   const [dailyReadings,setDailyReadings]=useState({});
@@ -374,6 +375,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
   useEffect(()=>{if(!activePeriod?.id)return;setDailyPeriodId(activePeriod.id);setExamPeriodId(activePeriod.id);setAttendanceForm(old=>({...old,period_id:activePeriod.id}));setEvalForm(old=>({...old,period_id:activePeriod.id}));setIqroReportPeriodId(activePeriod.id);setDailyMeeting(null);setExamLoaded(false);setExamScheduleLoaded(false);setExamScores({});setExamStatuses({});setExamDates({'1':'','2':'','3':''});},[activePeriod?.id]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
+  useEffect(()=>{if(tab==='daily'&&(!dailyMeeting||dailyMeeting.status==='completed')){setDailyDate(localDateString());setDailyMeeting(null);}},[tab]);
   useEffect(()=>{
     if(!currentUserId||!institutionId)return;
     const key='mqku-academic-session-v1:'+institutionId+':'+currentUserId;
