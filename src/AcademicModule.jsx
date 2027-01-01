@@ -1689,17 +1689,19 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
   async function assignSubstituteByAdmin(){
     if(!dailyClassId||!dailyPeriodId||!dailyDate||!adminSubstituteId){setError('Pilih kelas, periode, tanggal, dan guru pengganti.');return;}
-    const uid=(await supabase.auth.getUser()).data.user?.id||null;setBusy(true);setError('');setNotice('');
-    const regularTeacher=assignments.find(a=>a.class_id===dailyClassId)?.teacher_user_id||null;
-    if(regularTeacher===adminSubstituteId){setError('Guru pengganti tidak boleh sama dengan guru utama.');setBusy(false);return;}
-    const {data:req,error:reqError}=await supabase.from('academic_teacher_substitution_requests').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,requested_by:uid,proposed_teacher_user_id:adminSubstituteId,reason:adminSubstitutionReason.trim()||'Penugasan langsung oleh admin',status:'approved',reviewed_by:uid,reviewed_at:new Date().toISOString()}).select('*').single();
-    if(reqError){setError('Penugasan gagal: '+reqError.message);setBusy(false);return;}
-    const {data:existing,error:findError}=await supabase.from('academic_meetings').select('id').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).maybeSingle();
-    if(findError){setError(findError.message);setBusy(false);return;}
-    const payload={institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:regularTeacher||uid,substitute_teacher_user_id:adminSubstituteId,substitution_request_id:req.id};
-    const saved=existing?await supabase.from('academic_meetings').update(payload).eq('id',existing.id):await supabase.from('academic_meetings').insert(payload);
-    if(saved.error){setError('Permintaan tercatat, tetapi penugasan pertemuan gagal: '+saved.error.message);setBusy(false);await loadAll();return;}
-    setNotice('Guru pengganti berhasil ditugaskan admin untuk pertemuan ini.');setAdminSubstituteId('');setAdminSubstitutionReason('');await loadAll();setBusy(false);
+    setBusy(true);setError('');setNotice('');
+    const {data:meetingId,error:rpcError}=await supabase.rpc('assign_academic_substitute_by_admin',{
+      p_institution_id:institutionId,
+      p_class_id:dailyClassId,
+      p_period_id:dailyPeriodId,
+      p_meeting_date:dailyDate,
+      p_substitute_teacher_user_id:adminSubstituteId,
+      p_reason:adminSubstitutionReason.trim()||null
+    });
+    if(rpcError){setError('Penugasan gagal: '+rpcError.message);setBusy(false);await loadAll();return;}
+    setNotice('Guru pengganti berhasil ditugaskan admin untuk pertemuan ini.');
+    setAdminSubstituteId('');setAdminSubstitutionReason('');
+    await loadAll();setBusy(false);
   }
   async function loadLearningHistory(){
     if(!historyClassId||!historyDate){setError('Pilih kelompok kelas dan tanggal acuan riwayat.');return;}
