@@ -13,7 +13,7 @@ const GRADE = [
 ];
 const gradeFor = value => GRADE.find(x => Number(value) >= x.min)?.grade || 'C';
 const iqroGradeFor = value => { const n=Number(value); return n>=90?'A':n>=80?'B':n>=76?'C':n>=70?'C-':'D'; };
-const academicGradeFor = value => { const n=Number(value); return n>=91?'A':n>=80?'B':n>=76?'C':n>=70?'C-':'D'; };
+const academicGradeFor = value => { const n=Number(value); return n>=91?'A':n>=81?'B':n>=76?'C':n>=70?'C-':'D'; };
 const iqroDecisionFor = value => Number(value)>=70?'LANJUT':'ULANGI';
 const formatReadingCorrection = value => { if(!value)return '-'; try{const data=typeof value==='string'?JSON.parse(value):value;const p=data?.pra_quran;if(p)return `Bacaan: ${p.bacaan_score??'-'}/100 · Tajwid: ${p.tajwid_score??'-'}/100 · Bobot 60% : 40%`;return typeof data==='string'?data:JSON.stringify(data);}catch{return String(value);} };
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
@@ -2480,7 +2480,22 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     
 {tab==='assessment' && <div style={panel}>
       <h3 style={{marginTop:0}}>Penilaian Ujian Semester</h3>
-      <p style={{fontSize:13,color:'#607267',marginTop:-4}}>Penilaian satu kelas sekaligus. Pilih pembagian materi secara fleksibel untuk Hari 1–3. Setiap cabang materi dari Bank Materi mendapat kolom nilai sendiri.</p>
+      <p style={{fontSize:13,color:'#607267',marginTop:-4}}>Guru mengisi satu nilai untuk setiap item materi. Pembagian materi Hari 1–3 ditetapkan Admin dan berlaku seragam untuk seluruh santri.</p>
+      <details style={{margin:'12px 0 14px',border:'1px solid #dce8df',borderRadius:10,background:'#fbfdfb',overflow:'hidden'}}>
+        <summary style={{padding:'11px 13px',cursor:'pointer',fontWeight:700,fontSize:13,color:'#246b48'}}>Panduan Rubrik Penilaian · buka sebagai acuan guru</summary>
+        <div style={{padding:'0 12px 12px'}}>
+          <p style={{fontSize:12,color:'#607267',margin:'2px 0 9px'}}>Gunakan rentang nilai berikut sebagai dasar. Nilai diberikan satu kali untuk setiap item materi; indikator di bawah bukan kolom input tambahan.</p>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:7}}>
+            {[{range:'91–100',grade:'A · Sangat baik',desc:'Lancar, tepat, mandiri, dan hampir tanpa kesalahan.'},{range:'81–90',grade:'B · Baik',desc:'Menguasai materi dengan sedikit kesalahan atau keraguan.'},{range:'76–80',grade:'C · Cukup',desc:'Cukup menguasai, masih ada beberapa kesalahan dan perlu sedikit bantuan.'},{range:'70–75',grade:'C- · Kurang',desc:'Belum stabil, sering keliru, dan perlu arahan atau koreksi.'},{range:'0–69',grade:'D · Belum menguasai',desc:'Banyak kesalahan atau masih memerlukan bimbingan intensif.'}].map(x=><div key={x.range} style={{padding:9,border:'1px solid #e3ebe4',borderRadius:8,background:'#fff'}}>
+              <div style={{fontSize:14,fontWeight:800,color:'#246b48'}}>{x.range}</div><div style={{fontSize:12,fontWeight:700,marginTop:2}}>{x.grade}</div><div style={{fontSize:11,color:'#607267',lineHeight:1.45,marginTop:4}}>{x.desc}</div>
+            </div>)}
+          </div>
+          <div style={{marginTop:10,fontSize:12,fontWeight:700,color:'#344d3b'}}>Hal yang diperhatikan sesuai materi</div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:6,marginTop:6}}>
+            {[['Hafalan Surah Pendek','Kelancaran hafalan, ketepatan ayat dan lafaz, serta bacaan.'],['Doa Harian','Kelancaran hafalan, ketepatan lafaz, dan kemampuan mengingat doa.'],['Tauhid','Ketepatan jawaban atau hafalan serta pemahaman makna.'],['Kisah Islami','Pemahaman isi, ketepatan alur cerita, dan hikmah yang dipahami.'],['Fiqih','Ketepatan bacaan, pemahaman tata cara, dan praktik ibadah.']].map(([name,desc])=><div key={name} style={{padding:'7px 9px',borderRadius:7,background:'#f1f6f2',fontSize:11,lineHeight:1.45}}><b>{name}:</b> {desc}</div>)}
+          </div>
+        </div>
+      </details>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
         <label><span style={labelStyle}>Kelas *</span><MQSelect style={fieldStyle} value={examClassId} onChange={e=>{setExamClassId(e.target.value);setExamLoaded(false);setExamScores({});setExamStatuses({});setExamSubjects([]);}}><option value="">Pilih kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level}</option>)}</MQSelect></label>
         <label><span style={labelStyle}>Periode aktif</span><div style={{...fieldStyle,background:"#f1f6f2",display:"flex",alignItems:"center",minHeight:40,fontWeight:700}}>{activePeriod?.name||"Belum ada periode aktif"}</div></label>
