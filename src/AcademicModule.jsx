@@ -1641,7 +1641,10 @@ useEffect(()=>{
     const eligible=classesToCover.every(x=>teachers.some(t=>t.user_id===x.substitute_teacher_user_id&&t.user_id!==r.requested_by&&t.status==='active'&&t.active!==false));
     if(!eligible){setError('Pastikan semua guru pengganti berstatus aktif.');return;}
     setBusy(true);setError('');setNotice('');
-    const {data,error}=await supabase.rpc('approve_academic_long_leave_atomically',{
+    const approvalFunction=r.request_type==='single_meeting'&&r.single_day_action==='substitute'
+      ? 'approve_academic_single_day_substitute_atomically'
+      : 'approve_academic_long_leave_atomically';
+    const {data,error}=await supabase.rpc(approvalFunction,{
       p_request_id:r.id,
       p_assignments:classesToCover
     });
