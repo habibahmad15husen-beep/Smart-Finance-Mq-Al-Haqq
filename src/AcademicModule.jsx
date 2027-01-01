@@ -1513,12 +1513,15 @@ useEffect(()=>{
       const {data:rlsAllowed,error:rlsCheckError}=await supabase.rpc('is_academic_teacher_for_class_on_date',{p_class_id:dailyClassId,p_meeting_date:dailyDate});
       if(rlsCheckError){setError('Pemeriksaan izin database gagal: '+rlsCheckError.message+'. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
       if(rlsAllowed!==true){setError('Database belum mengenali akun ini sebagai guru aktif untuk kelas dan tanggal yang dipilih. Periksa akun guru, status aktif, dan penugasan sementara. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
-      const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:substituteAssignment?substituteAssignment.original_teacher_user_id:uid,substitute_teacher_user_id:substituteAssignment?uid:null,absence_request_id:substituteAssignment?.absence_request_id||null});
+      const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:substituteAssignment?substituteAssignment.original_teacher_user_id:uid,substitute_teacher_user_id:substituteAssignment?uid:null,absence_request_id:substituteAssignment?.absence_request_id||null}).select('id').single();
       if(created.error){meetingError=created.error;}else{
-        const reread=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).single();
+        const reread=await supabase.from('academic_meetings').select('*').eq('id',created.data.id).maybeSingle();
         meeting=reread.data;meetingError=reread.error;
       }
     }else{
+      const {data:dateAccess,error:dateAccessError}=await supabase.rpc('is_academic_teacher_for_class_on_date',{p_class_id:dailyClassId,p_meeting_date:dailyDate});
+      if(dateAccessError){setError('Pemeriksaan hak akses tanggal pertemuan gagal: '+dateAccessError.message);setDailyLoading(false);return;}
+      if(dateAccess!==true){setDailyMeeting(null);setError('🔒 Akses pembelajaran ditolak. Kelas pada tanggal ini telah dialihkan kepada guru pengganti atau akun Anda tidak memiliki penugasan untuk tanggal tersebut.');setDailyLoading(false);return;}
       const patch={...(meeting.period_id!==dailyPeriodId?{period_id:dailyPeriodId}:{})};
       if(Object.keys(patch).length){const changed=await supabase.from('academic_meetings').update(patch).eq('id',meeting.id).select('*').single();meeting=changed.data;meetingError=changed.error;}
     }
