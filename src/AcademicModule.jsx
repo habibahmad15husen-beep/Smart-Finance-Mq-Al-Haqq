@@ -1410,15 +1410,30 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       if(Object.keys(patch).length){const changed=await supabase.from('academic_meetings').update(patch).eq('id',meeting.id).select('*').single();meeting=changed.data;meetingError=changed.error;}
     }
     if(meetingError){setError(meetingError.message);setDailyLoading(false);return;}
-    const [att,reads,done,history,materialDetails]=await Promise.all([
+    const [att,reads,done,materialDetails]=await Promise.all([
       supabase.from('academic_attendance_records').select('*').eq('meeting_id',meeting.id),
       supabase.from('academic_reading_evaluations').select('*').eq('meeting_id',meeting.id),
       supabase.from('academic_class_material_progress').select('curriculum_item_id').eq('class_id',dailyClassId).eq('period_id',dailyPeriodId),
-      supabase.from('academic_reading_evaluations').select('*, academic_meetings!inner(meeting_date,class_id)').eq('academic_meetings.class_id',dailyClassId).in('student_id',dailyStudents.map(x=>x.id).length?dailyStudents.map(x=>x.id):['00000000-0000-0000-0000-000000000000']).order('created_at',{ascending:false}).limit(80),
       supabase.from('academic_meeting_material_details').select('*').eq('meeting_id',meeting.id)
     ]);
-    const failed=[att,reads,done,history,materialDetails].find(x=>x.error);
+    const failed=[att,reads,done,materialDetails].find(x=>x.error);
     if(failed){setError(failed.error.message);setDailyLoading(false);return;}
+    const historyRows=[];
+    const historyStudentIds=dailyStudents.map(x=>x.id);
+    if(historyStudentIds.length){
+      for(let offset=0;;offset+=1000){
+        const {data:page,error:historyError}=await supabase.from('academic_reading_evaluations')
+          .select('*, academic_meetings!inner(meeting_date,class_id)')
+          .eq('academic_meetings.class_id',dailyClassId)
+          .in('student_id',historyStudentIds)
+          .order('created_at',{ascending:false})
+          .range(offset,offset+999);
+        if(historyError){setError('Riwayat bacaan sebelumnya gagal dimuat: '+historyError.message);setDailyLoading(false);return;}
+        historyRows.push(...(page||[]));
+        if(!page||page.length<1000)break;
+      }
+    }
+    const history={data:historyRows};
     setDailyMeeting(meeting);
     setDailyTeachingMode(meeting.teaching_mode||'offline');setDailyMeetingUrl(meeting.online_meeting_url||'');
     setDailyAttendance(Object.fromEntries(dailyStudents.map(s=>[s.id,att.data?.find(x=>x.student_id===s.id)?.status||'present'])));
