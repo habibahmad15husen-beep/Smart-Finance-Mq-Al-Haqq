@@ -2308,7 +2308,7 @@ useEffect(()=>{
           <b>{cl?.name||'Kelas'} · {cl?.level||''}</b>
           <div style={{fontSize:13,marginTop:5}}>Guru utama: {mainTeacher?.full_name||'Guru utama'}</div>
           <div style={{fontSize:13,marginTop:3}}>Tanggal tugas: <b>{x.start_date===x.end_date?x.start_date:x.start_date+' s.d. '+x.end_date}</b></div>
-          <button type="button" style={{...btn,marginTop:10}} onClick={()=>{setDailyClassId(x.class_id);setDailyDate(x.start_date);setDailyMeeting(null);setTab('daily');setNotice('Tugas pengganti aktif. Pilih Buka / Lanjutkan Pertemuan untuk mengisi kelas ini.');}}>Buka Pembelajaran</button>
+          <button type="button" style={{...btn,marginTop:10}} onClick={()=>{setDailyClassId(x.class_id);setDailyDate(localToday);setDailyMeeting(null);setTab('daily');setNotice('Tugas pengganti aktif. Pilih Buka / Lanjutkan Pertemuan untuk mengisi kelas ini.');}}>Buka Pembelajaran</button>
         </div>})}
       </div>
     </div>}
