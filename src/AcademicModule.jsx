@@ -13,7 +13,7 @@ const GRADE = [
 ];
 const gradeFor = value => GRADE.find(x => Number(value) >= x.min)?.grade || 'C';
 const iqroGradeFor = value => { const n=Number(value); return n>=90?'A':n>=80?'B':n>=76?'C':n>=70?'C-':'D'; };
-const academicGradeFor = value => { const n=Number(value); return n>=91?'A':n>=81?'B':n>=76?'C':n>=70?'C-':'D'; };
+const academicGradeFor = value => { const n=Number(value); return n>=90?'A':n>=81?'B':n>=76?'C':n>=70?'C-':'D'; };
 const iqroDecisionFor = value => Number(value)>=70?'LANJUT':'ULANGI';
 const formatReadingCorrection = value => { if(!value)return '-'; try{const data=typeof value==='string'?JSON.parse(value):value;const p=data?.pra_quran;if(p)return `Bacaan: ${p.bacaan_score??'-'}/100 · Tajwid: ${p.tajwid_score??'-'}/100 · Bobot 60% : 40%`;return typeof data==='string'?data:JSON.stringify(data);}catch{return String(value);} };
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
@@ -2486,7 +2486,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         <div style={{padding:'0 12px 12px'}}>
           <p style={{fontSize:12,color:'#607267',margin:'2px 0 9px'}}>Gunakan rentang nilai berikut sebagai dasar. Nilai diberikan satu kali untuk setiap item materi; indikator di bawah bukan kolom input tambahan.</p>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:7}}>
-            {[{range:'91–100',grade:'A · Sangat baik',desc:'Lancar, tepat, mandiri, dan hampir tanpa kesalahan.'},{range:'81–90',grade:'B · Baik',desc:'Menguasai materi dengan sedikit kesalahan atau keraguan.'},{range:'76–80',grade:'C · Cukup',desc:'Cukup menguasai, masih ada beberapa kesalahan dan perlu sedikit bantuan.'},{range:'70–75',grade:'C- · Kurang',desc:'Belum stabil, sering keliru, dan perlu arahan atau koreksi.'},{range:'0–69',grade:'D · Belum menguasai',desc:'Banyak kesalahan atau masih memerlukan bimbingan intensif.'}].map(x=><div key={x.range} style={{padding:9,border:'1px solid #e3ebe4',borderRadius:8,background:'#fff'}}>
+            {[{range:'90–100',grade:'A · Sangat baik',desc:'Lancar, tepat, mandiri, dan hampir tanpa kesalahan.'},{range:'81–89',grade:'B · Baik',desc:'Menguasai materi dengan sedikit kesalahan atau keraguan.'},{range:'76–80',grade:'C · Cukup',desc:'Cukup menguasai, masih ada beberapa kesalahan dan perlu sedikit bantuan.'},{range:'70–75',grade:'C- · Kurang',desc:'Belum stabil, sering keliru, dan perlu arahan atau koreksi.'},{range:'0–69',grade:'D · Belum menguasai',desc:'Banyak kesalahan atau masih memerlukan bimbingan intensif.'}].map(x=><div key={x.range} style={{padding:9,border:'1px solid #e3ebe4',borderRadius:8,background:'#fff'}}>
               <div style={{fontSize:14,fontWeight:800,color:'#246b48'}}>{x.range}</div><div style={{fontSize:12,fontWeight:700,marginTop:2}}>{x.grade}</div><div style={{fontSize:11,color:'#607267',lineHeight:1.45,marginTop:4}}>{x.desc}</div>
             </div>)}
           </div>
