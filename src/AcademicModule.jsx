@@ -1504,16 +1504,20 @@ useEffect(()=>{
       if(!uid){setError('Sesi login guru tidak ditemukan. Keluar lalu masuk kembali.');setDailyLoading(false);return;}
       const {data:assignmentRow,error:assignmentError}=await supabase.from('academic_class_assignments').select('teacher_user_id,institution_id').eq('class_id',dailyClassId).eq('institution_id',institutionId).eq('teacher_user_id',uid).maybeSingle();
       if(assignmentError){setError('Tidak dapat memverifikasi penugasan kelas dari akun guru: '+assignmentError.message);setDailyLoading(false);return;}
-      if(!assignmentRow){setError('Akun guru yang sedang login tidak tercatat sebagai pengajar kelas ini. Minta admin memeriksa menu Akun & Penugasan. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
-      const {data:rlsAllowed,error:rlsCheckError}=await supabase.rpc('is_academic_teacher_for_class',{p_class_id:dailyClassId});
+      const substituteAssignment=(temporaryAssignments||[]).find(x=>x.class_id===dailyClassId&&x.substitute_teacher_user_id===uid&&x.status==='active'&&dailyDate>=x.start_date&&dailyDate<=x.end_date);
+      if(!assignmentRow&&!substituteAssignment){setError('Akun guru ini tidak memiliki penugasan pada kelas dan tanggal tersebut. Minta admin memeriksa menu Akun & Penugasan.');setDailyLoading(false);return;}
+      const {data:rlsAllowed,error:rlsCheckError}=await supabase.rpc('is_academic_teacher_for_class_on_date',{p_class_id:dailyClassId,p_meeting_date:dailyDate});
       if(rlsCheckError){setError('Pemeriksaan izin database gagal: '+rlsCheckError.message+'. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
-      if(rlsAllowed!==true){setError('Database belum mengenali akun ini sebagai guru aktif untuk kelas yang dipilih. Periksa akun guru, status aktif, dan penugasan sementara. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
-      const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:uid,substitute_teacher_user_id:null});
+      if(rlsAllowed!==true){setError('Database belum mengenali akun ini sebagai guru aktif untuk kelas dan tanggal yang dipilih. Periksa akun guru, status aktif, dan penugasan sementara. Tidak ada data pertemuan yang dibuat.');setDailyLoading(false);return;}
+      const created=await supabase.from('academic_meetings').insert({institution_id:institutionId,class_id:dailyClassId,period_id:dailyPeriodId,meeting_date:dailyDate,teacher_user_id:substituteAssignment?substituteAssignment.original_teacher_user_id:uid,substitute_teacher_user_id:substituteAssignment?uid:null,absence_request_id:substituteAssignment?.absence_request_id||null}).select('id').single();
       if(created.error){meetingError=created.error;}else{
-        const reread=await supabase.from('academic_meetings').select('*').eq('class_id',dailyClassId).eq('meeting_date',dailyDate).single();
+        const reread=await supabase.from('academic_meetings').select('*').eq('id',created.data.id).maybeSingle();
         meeting=reread.data;meetingError=reread.error;
       }
     }else{
+      const {data:dateAccess,error:dateAccessError}=await supabase.rpc('is_academic_teacher_for_class_on_date',{p_class_id:dailyClassId,p_meeting_date:dailyDate});
+      if(dateAccessError){setError('Pemeriksaan hak akses tanggal pertemuan gagal: '+dateAccessError.message);setDailyLoading(false);return;}
+      if(dateAccess!==true){setDailyMeeting(null);setError('🔒 Akses pembelajaran ditolak. Kelas pada tanggal ini telah dialihkan kepada guru pengganti atau akun Anda tidak memiliki penugasan untuk tanggal tersebut.');setDailyLoading(false);return;}
       const patch={...(meeting.period_id!==dailyPeriodId?{period_id:dailyPeriodId}:{})};
       if(Object.keys(patch).length){const changed=await supabase.from('academic_meetings').update(patch).eq('id',meeting.id).select('*').single();meeting=changed.data;meetingError=changed.error;}
     }
@@ -1824,8 +1828,11 @@ useEffect(()=>{
   const canExamineSelectedLevel = !isTeacher || (loggedInTeacherIds.length>0 && examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope===levelExamType && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam)));
   const firstAssignedLevelExam = levelExamOptions.find(o=>examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope===o.value && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam)));
   useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineAnyLevel)setTab('dashboard');},[isTeacher,tab,canExamineAnyLevel]);
+  const localToday = (()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');})();
+  const activeTemporaryAssignments = temporaryAssignments.filter(x=>x.substitute_teacher_user_id===currentUserId&&x.status==='active'&&x.start_date<=localToday&&x.end_date>=localToday);
+  useEffect(()=>{if(isTeacher&&tab==='substituteTasks'&&activeTemporaryAssignments.length===0)setTab('dashboard');},[isTeacher,tab,activeTemporaryAssignments.length]);
   const tabs = isTeacher
-    ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['leave','Pengajuan Izin & Cuti'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['nominateExam','Pengajuan Ujian'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
+    ? [['dashboard','Dashboard'],...(activeTemporaryAssignments.length>0?[['substituteTasks','Tugas Pengganti']]:[]),['students','Santri Binaan'],['daily','Pembelajaran Harian'],['leave','Pengajuan Izin & Cuti'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['nominateExam','Pengajuan Ujian'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
     : [['dashboard','Dashboard'],['students','Data Santri'],['promotions','Kenaikan Level'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['leaveAdmin','Izin & Cuti Guru'],['teachingRecap','Rekap Mengajar'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Level'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['examiners','Manajemen Penguji'],['teachers','Data Pengajar'] ,['curriculum','Bank Materi'] ];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
@@ -2293,6 +2300,18 @@ useEffect(()=>{
       </>}
     </div>}
 
+    {tab==='substituteTasks' && <div style={{display:'grid',gap:14}}>
+      <div style={panel}>
+        <h3 style={{marginTop:0}}>Tugas Pengganti</h3>
+        <p style={{fontSize:13,color:'#718075'}}>Daftar kelas yang ditugaskan Admin untuk Anda gantikan. Tugas hanya berlaku pada tanggal yang tercantum.</p>
+        {activeTemporaryAssignments.length===0?<p style={{fontSize:13,color:'#718075'}}>Belum ada tugas pengganti yang berlaku hari ini.</p>:activeTemporaryAssignments.map(x=>{const cl=classes.find(c=>c.id===x.class_id);const mainTeacher=teachers.find(t=>teacherAuthId(t)===x.original_teacher_user_id);return <div key={x.id} style={{padding:12,marginBottom:9,border:'1px solid #d5e3d7',borderRadius:10,background:'#f6faf6'}}>
+          <b>{cl?.name||'Kelas'} · {cl?.level||''}</b>
+          <div style={{fontSize:13,marginTop:5}}>Guru utama: {mainTeacher?.full_name||'Guru utama'}</div>
+          <div style={{fontSize:13,marginTop:3}}>Tanggal tugas: <b>{x.start_date===x.end_date?x.start_date:x.start_date+' s.d. '+x.end_date}</b></div>
+          <button type="button" style={{...btn,marginTop:10}} onClick={()=>{setDailyClassId(x.class_id);setDailyDate(x.start_date);setDailyMeeting(null);setTab('daily');setNotice('Tugas pengganti aktif. Pilih Buka / Lanjutkan Pertemuan untuk mengisi kelas ini.');}}>Buka Pembelajaran</button>
+        </div>})}
+      </div>
+    </div>}
     {tab==='daily' && <div style={{display:'grid',gap:14}}>
       <div style={{...panel,borderBottom:'3px solid #d5e2d8'}}>
         <h3 style={{marginTop:0}}>Pembelajaran Harian</h3>
