@@ -423,6 +423,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setAbsenceRequests((tasks[12].data || []).filter(Boolean));
     setTemporaryAssignments((tasks[13].data || []).filter(Boolean));
     setTeacherAccounts(tasks[14].data || []);
+    setSubstituteDirectory(tasks[19]?.data || []);
     setExaminerAssignments(tasks[15]?.data || []);
     const {data:nominations,error:nominationError}=await supabase.from('academic_level_exam_nominations').select('*').eq('institution_id',institutionId).order('nominated_at',{ascending:false});
     if(nominationError){setError('Daftar pengajuan ujian gagal dimuat: '+nominationError.message);return;}else setLevelExamNominations(nominations||[]);
