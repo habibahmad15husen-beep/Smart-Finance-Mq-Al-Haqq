@@ -1301,6 +1301,14 @@ useEffect(()=>{
     const period=periods.find(p=>p.id===item.period_id);
     if(!student||!period){setError('Data santri atau periode rapor tidak ditemukan.');return;}
     setBusy(true);setError('');setNotice('');
+    // Buka jendela cetak secara sinkron dari klik pengguna agar tidak diblokir
+    // browser setelah rangkaian permintaan data selesai.
+    let printWindow=null;
+    if(action==='print'){
+      printWindow=window.open('','_blank');
+      if(!printWindow){setBusy(false);setError('Izinkan pop-up untuk mencetak rapor.');return;}
+      printWindow.document.write('<!doctype html><html lang="id"><meta charset="utf-8"><title>Menyiapkan Rapor MQKU</title><body style="font-family:Arial,sans-serif;padding:24px;color:#28583d">Menyiapkan rapor akademik…</body></html>');
+    }
     try{
       const reportClass=classes.find(c=>c.id===student.class_id);
       const {data:historyRows,error:historyError}=await supabase.from('academic_student_class_history')
@@ -1427,8 +1435,9 @@ useEffect(()=>{
         else{doc.save(fileName);setNotice('Rapor PDF berhasil diunduh. Periksa folder Unduhan perangkat.');}
         setError('');setBusy(false);return;
       }
-      const w=window.open('','_blank');if(!w){setError('Izinkan pop-up untuk mencetak rapor.');setBusy(false);return;}w.document.write(reportHtml);w.document.close();setBusy(false);
-    }catch(err){setBusy(false);setError(err?.message||'Rapor lintas jenjang gagal disiapkan.');}
+      if(!printWindow)throw new Error('Jendela cetak tidak tersedia. Silakan ulangi dari tombol Cetak Rapor.');
+      printWindow.document.open();printWindow.document.write(reportHtml);printWindow.document.close();setBusy(false);
+    }catch(err){if(printWindow&&!printWindow.closed)printWindow.close();setBusy(false);setError(err?.message||'Rapor lintas jenjang gagal disiapkan.');}
   }
 
 
