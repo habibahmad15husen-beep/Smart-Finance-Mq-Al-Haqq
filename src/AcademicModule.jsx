@@ -118,6 +118,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [attendanceSummaries,setAttendanceSummaries]=useState([]);
   const [meetings,setMeetings]=useState([]);
   const [teachers,setTeachers]=useState([]);
+  const [reportSettings,setReportSettings]=useState({leader_name:'',leader_signature_path:''});
+  const [reportTeacherSignatures,setReportTeacherSignatures]=useState([]);
+  const [reportSignatureTeacherId,setReportSignatureTeacherId]=useState('');
+  const [reportSettingsLoading,setReportSettingsLoading]=useState(false);
+  const [reportSignatureBusy,setReportSignatureBusy]=useState(false);
   const [substitutionRequests,setSubstitutionRequests]=useState([]);
   const [absenceRequests,setAbsenceRequests]=useState([]);
   const [temporaryAssignments,setTemporaryAssignments]=useState([]);
@@ -323,6 +328,54 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   function iqraJourney(item){const rows=evaluations.filter(x=>x.student_id===item.student_id&&x.period_id===item.period_id&&rubrics.find(r=>r.id===x.rubric_id)?.title==='Bacaan Iqra').sort((a,b)=>String(a.assessment_date).localeCompare(String(b.assessment_date)));const first=rows[0]||null,last=rows[rows.length-1]||null;const start=item.iqra_jilid_start||first?.iqra_jilid||null;const end=item.iqra_jilid_end||item.iqra_jilid||last?.iqra_jilid||null;const startPage=item.iqra_page_start||first?.iqra_page_start||null;const endPage=item.iqra_page_end||last?.iqra_page_end||null;const startDate=item.iqra_start_date||first?.assessment_date||null;const endDate=item.iqra_end_date||item.assessment_date||last?.assessment_date||null;const position=(j,p)=>Number(j||0)*10000+Number(p||0);const status=!start||!end?'Belum ada data':position(end,endPage)>position(start,startPage)?'Meningkat':position(end,endPage)===position(start,startPage)?'Tetap':'Perlu ditinjau';const score=item.academic_scores||[];const total=score.reduce((sum,x)=>sum+Number(x.score||0)*Number(x.academic_rubric_criteria?.weight||0)/100,0);return {first:{assessment_date:startDate,iqra_jilid:start,iqra_page_start:startPage,iqra_page_end:startPage},last:{assessment_date:endDate,iqra_jilid:end,iqra_page_start:endPage,iqra_page_end:endPage},status,grade:score.length?gradeFor(total):'-',score:score.length?total:null};}
 
+  async function loadReportSettings(){
+    if(!institutionId)return;
+    setReportSettingsLoading(true);
+    try{
+      const [settingsResult,signaturesResult]=await Promise.all([
+        supabase.from('academic_report_settings').select('institution_id,leader_name,leader_signature_path').eq('institution_id',institutionId).maybeSingle(),
+        supabase.from('academic_teacher_report_signatures').select('teacher_id,user_id,signature_path').eq('institution_id',institutionId)
+      ]);
+      if(settingsResult.error)throw settingsResult.error;
+      if(signaturesResult.error)throw signaturesResult.error;
+      setReportSettings(settingsResult.data||{leader_name:'',leader_signature_path:''});
+      setReportTeacherSignatures(signaturesResult.data||[]);
+    }catch(e){setError('Pengaturan tanda tangan rapor belum dapat dimuat. Pastikan migrasi database sudah diterapkan. '+(e.message||''));}
+    finally{setReportSettingsLoading(false);}
+  }
+
+  async function saveReportLeaderName(){
+    setReportSignatureBusy(true);setError('');setNotice('');
+    try{
+      const payload={institution_id:institutionId,leader_name:String(reportSettings.leader_name||'').trim(),updated_at:new Date().toISOString(),updated_by:currentUserId||null};
+      const {error:e}=await supabase.from('academic_report_settings').upsert(payload,{onConflict:'institution_id'});
+      if(e)throw e;setNotice('Nama Pimpinan Markaz berhasil disimpan.');await loadReportSettings();
+    }catch(e){setError('Nama Pimpinan Markaz gagal disimpan: '+e.message);}
+    finally{setReportSignatureBusy(false);}
+  }
+
+  async function uploadReportSignature(file,kind,teacherId=''){
+    if(!file)return;
+    if(file.type!=='image/png'){setError('Gunakan berkas PNG agar tanda tangan tetap jelas.');return;}
+    if(file.size>1024*1024){setError('Ukuran tanda tangan maksimal 1 MB.');return;}
+    setReportSignatureBusy(true);setError('');setNotice('');
+    try{
+      const teacher=kind==='teacher'?teachers.find(t=>t.id===teacherId):null;
+      const userId=kind==='teacher'?(teacher?.user_id||teacherAccounts.find(a=>a.teacher_id===teacherId)?.user_id):null;
+      if(kind==='teacher'&&!userId)throw new Error('Akun login guru belum terhubung. Hubungkan akun guru terlebih dahulu.');
+      const path=kind==='leader'?`${institutionId}/leader.png`:`${institutionId}/teachers/${teacherId}.png`;
+      const {error:uploadError}=await supabase.storage.from('academic-report-signatures').upload(path,file,{upsert:true,contentType:'image/png'});
+      if(uploadError)throw uploadError;
+      if(kind==='leader'){
+        const {error:e}=await supabase.from('academic_report_settings').upsert({institution_id:institutionId,leader_name:String(reportSettings.leader_name||'').trim(),leader_signature_path:path,updated_at:new Date().toISOString(),updated_by:currentUserId||null},{onConflict:'institution_id'});if(e)throw e;
+      }else{
+        const {error:e}=await supabase.from('academic_teacher_report_signatures').upsert({institution_id:institutionId,teacher_id:teacherId,user_id:userId,signature_path:path,updated_at:new Date().toISOString(),updated_by:currentUserId||null},{onConflict:'institution_id,teacher_id'});if(e)throw e;
+      }
+      setNotice('Tanda tangan berhasil disimpan.');await loadReportSettings();
+    }catch(e){setError('Unggah tanda tangan gagal: '+e.message);}
+    finally{setReportSignatureBusy(false);}
+  }
+
   async function loadAll() {
     setError('');
     const tasks = await Promise.all([
@@ -361,6 +414,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setAssignments((tasks[6].data || []).filter(Boolean));
     setCurriculumItems(tasks[7].data || []);
     setTeachers(tasks[8].data || []);
+    if(!reportSignatureTeacherId&&(tasks[8].data||[]).length)setReportSignatureTeacherId(tasks[8].data[0].id);
     setAttendanceSummaries(tasks[9].data || []);
     setMeetings((tasks[10].data || []).filter(Boolean));
     setSubstitutionRequests(tasks[11].data || []);
@@ -373,6 +427,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
+  // Pengaturan tanda tangan ditunda; rapor tetap dapat dibuat tanpa migrasi tanda tangan.
   const initialPeriodKeyRef=useRef(null);
 useEffect(()=>{
   if(!sessionRestored||!activePeriod?.id)return;
@@ -1246,44 +1301,54 @@ useEffect(()=>{
     const period=periods.find(p=>p.id===item.period_id);
     if(!student||!period){setError('Data santri atau periode rapor tidak ditemukan.');return;}
     setBusy(true);setError('');setNotice('');
+    // Buka jendela cetak secara sinkron dari klik pengguna agar tidak diblokir
+    // browser setelah rangkaian permintaan data selesai.
+    let printWindow=null;
+    if(action==='print'){
+      printWindow=window.open('','_blank');
+      if(!printWindow){setBusy(false);setError('Izinkan pop-up untuk mencetak rapor.');return;}
+      printWindow.document.write('<!doctype html><html lang="id"><meta charset="utf-8"><title>Menyiapkan Rapor MQKU</title><body style="font-family:Arial,sans-serif;padding:24px;color:#28583d">Menyiapkan rapor akademik…</body></html>');
+    }
     try{
       const reportClass=classes.find(c=>c.id===student.class_id);
       const {data:historyRows,error:historyError}=await supabase.from('academic_student_class_history')
-        .select('id,from_class_id,to_class_id,from_class_name,to_class_name,from_level,to_level,effective_date,movement_type')
-        .eq('institution_id',institutionId).eq('student_id',item.student_id).order('effective_date',{ascending:true});
+        .select('id,from_class_id,to_class_id,from_class_name,to_class_name,from_level,to_level,effective_date,movement_type,created_at')
+        .eq('institution_id',institutionId).eq('student_id',item.student_id).order('effective_date',{ascending:true}).order('created_at',{ascending:true});
       if(historyError)throw new Error('Riwayat perpindahan jenjang gagal dimuat: '+historyError.message);
       const history=(historyRows||[]).filter(h=>h.effective_date);
       const normalizeLevel=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-      const promotionRows=history.filter(h=>h.movement_type==='level_promotion').sort((a,b)=>String(a.effective_date).localeCompare(String(b.effective_date)));
-      const initialLevel=history[0]?.from_level||student.level||reportClass?.level||'Jenjang saat ini';
-      const initialClassId=history[0]?.from_class_id||student.class_id;
+      // Bentuk segmen kronologis per kelas dan jenjang. Setiap perpindahan efektif
+      // menutup segmen lama sehari sebelumnya agar presensi/nilai tidak bocor lintas kelas.
+      const movements=history.slice().sort((a,b)=>String(a.effective_date).localeCompare(String(b.effective_date))||String(a.created_at||'').localeCompare(String(b.created_at||'')));
+      const firstMove=movements[0];
+      let currentLevel=firstMove?.from_level||student.level||reportClass?.level||'Jenjang saat ini';
+      let currentClassId=firstMove?.from_class_id||student.class_id||null;
+      // Terapkan perpindahan sebelum awal periode untuk menentukan kelas/jenjang pembuka.
+      for(const move of movements){
+        if(String(move.effective_date)<String(period.start_date)){
+          currentLevel=move.to_level||currentLevel;
+          currentClassId=move.to_class_id||currentClassId;
+        }
+      }
       const rawSegments=[];
-      let current={level:initialLevel,start:period.start_date,classIds:new Set(initialClassId?[initialClassId]:[])};
-      const movements=history.filter(h=>h.movement_type!=='level_promotion'||promotionRows.includes(h)).sort((a,b)=>String(a.effective_date).localeCompare(String(b.effective_date)));
+      let current={level:currentLevel,start:period.start_date,classIds:[currentClassId].filter(Boolean)};
       for(const move of movements){
         const d=String(move.effective_date);
-        if(move.movement_type==='level_promotion'){
-          if(d>period.start_date&&d<=period.end_date){
-            current.end=new Date(new Date(d+'T00:00:00Z').getTime()-86400000).toISOString().slice(0,10);
-            rawSegments.push(current);
-            current={level:move.to_level||'Jenjang berikutnya',start:d,classIds:new Set(move.to_class_id?[move.to_class_id]:[])};
-          }else if(d<=period.start_date){current.level=move.to_level||current.level;current.classIds=new Set(move.to_class_id?[move.to_class_id]:[]);}
-        }else if(d>=period.start_date&&d<=period.end_date){
-          if(move.from_class_id)current.classIds.add(move.from_class_id);
-          if(move.to_class_id)current.classIds.add(move.to_class_id);
-        }else if(d<period.start_date&&move.to_class_id)current.classIds=new Set([move.to_class_id]);
+        if(d<period.start_date||d>period.end_date)continue;
+        const dayBefore=new Date(new Date(d+'T00:00:00Z').getTime()-86400000).toISOString().slice(0,10);
+        if(dayBefore>=current.start)rawSegments.push({...current,end:dayBefore});
+        current={level:move.to_level||current.level,start:d,classIds:[move.to_class_id].filter(Boolean)};
       }
-      current.end=period.end_date;rawSegments.push(current);
-      let segments=rawSegments.map(seg=>({...seg,classIds:[...seg.classIds],start:seg.start<period.start_date?period.start_date:seg.start,end:seg.end>period.end_date?period.end_date:seg.end}))
+      rawSegments.push({...current,end:period.end_date});
+      const segments=rawSegments
+        .map(seg=>({...seg,classIds:[...new Set(seg.classIds.filter(Boolean))]}))
         .filter(seg=>seg.start<=seg.end&&seg.classIds.length);
       if(!segments.length)segments=[{level:reportClass?.level||student.level||'Jenjang saat ini',start:period.start_date,end:period.end_date,classIds:[student.class_id].filter(Boolean)}];
-      // Merge adjacent segments with the same level label; do not merge different assessment rubrics.
-      segments=segments.reduce((out,seg)=>{const prev=out[out.length-1];if(prev&&normalizeLevel(prev.level)===normalizeLevel(seg.level)){prev.end=seg.end;prev.classIds=[...new Set([...prev.classIds,...seg.classIds])];}else out.push({...seg});return out;},[]);
       const classIds=[...new Set(segments.flatMap(s=>s.classIds))];
       const [dailyResult,examResult,meetingResult,readingResult]=await Promise.all([
         supabase.from('academic_evaluations').select('id,class_id,assessment_date,teacher_note,strengths,improvement_note,next_target,memorization_target,memorization_progress,iqra_jilid,iqra_jilid_start,iqra_jilid_end,iqra_page_start,iqra_page_end,academic_rubrics(title),academic_scores(score,note,academic_rubric_criteria(name,weight,sort_order))').eq('institution_id',institutionId).eq('student_id',item.student_id).eq('period_id',item.period_id).gte('assessment_date',period.start_date).lte('assessment_date',period.end_date).order('assessment_date',{ascending:true}),
         supabase.from('academic_semester_exam_scores').select('id,class_id,exam_day,score,attendance_status,teacher_note,assessment_date,subject,curriculum_item_id,academic_curriculum_items(level,item_title,subject)').eq('institution_id',institutionId).eq('student_id',item.student_id).eq('period_id',item.period_id).order('exam_day').order('subject'),
-        supabase.from('academic_meetings').select('id,class_id,meeting_date,status,session_outcome').eq('institution_id',institutionId).in('class_id',classIds.length?classIds:['']).eq('period_id',item.period_id).gte('meeting_date',period.start_date).lte('meeting_date',period.end_date),
+        supabase.from('academic_meetings').select('id,class_id,meeting_date,status,session_outcome,teacher_user_id,substitute_teacher_user_id,last_taught_by_user_id').eq('institution_id',institutionId).in('class_id',classIds.length?classIds:['']).eq('period_id',item.period_id).gte('meeting_date',period.start_date).lte('meeting_date',period.end_date),
         supabase.from('academic_reading_evaluations').select('id,score,current_position,previous_position,teacher_note,created_at,subject,academic_meetings(class_id,meeting_date)').eq('institution_id',institutionId).eq('student_id',item.student_id).order('created_at',{ascending:true})
       ]);
       if(dailyResult.error)throw new Error('Penilaian harian gagal dimuat: '+dailyResult.error.message);
@@ -1314,7 +1379,15 @@ useEffect(()=>{
         const includeReading=!normalizeLevel(seg.level).includes('tahfizh')||normalizeLevel(seg.level).includes('pratahfizh');
         const readings=includeReading?readingRows.filter(r=>r.subject===readingSubject&&ids.has(r.academic_meetings?.class_id)&&inSegment(r.academic_meetings?.meeting_date)&&r.score!==null&&r.score!==undefined&&Number.isFinite(Number(r.score))&&Number(r.score)>=0&&Number(r.score)<=100):[];
         const readScores=readings.map(r=>Number(r.score)),readAvg=readScores.length?readScores.reduce((a,b)=>a+b,0)/readScores.length:null;
-        const exams=examRows.filter(r=>ids.has(r.class_id)&&(!r.assessment_date||inSegment(r.assessment_date))&&(!r.academic_curriculum_items?.level||normalizeLevel(r.academic_curriculum_items.level)===normalizeLevel(seg.level)));
+        const exams=examRows.filter(r=>{
+          if(!ids.has(r.class_id))return false;
+          const curriculumLevel=normalizeLevel(r.academic_curriculum_items?.level||'');
+          if(curriculumLevel&&curriculumLevel!==normalizeLevel(seg.level))return false;
+          // Tanggal ujian adalah penentu utama. Data lama tanpa tanggal hanya boleh
+          // masuk ke segmen kelas+jenjang yang cocok, bukan otomatis ke semua segmen.
+          if(r.assessment_date)return inSegment(r.assessment_date);
+          return !!curriculumLevel;
+        });
         const completedDays=[1,2,3].filter(day=>exams.some(r=>Number(r.exam_day)===day));
         const examComplete=exams.length>0&&completedDays.length===3&&exams.every(r=>['present','makeup_completed','not_submitted'].includes(r.attendance_status)&&r.score!==null&&r.score!==undefined);
         const examAvg=examComplete?exams.reduce((sum,r)=>sum+Number(r.score),0)/exams.length:null;
@@ -1322,7 +1395,15 @@ useEffect(()=>{
         const notes=[...new Set([...daily.map(x=>x.teacher_note),...daily.flatMap(x=>[x.strengths,x.improvement_note,x.next_target]),...readings.map(x=>x.teacher_note),...exams.map(x=>x.teacher_note)].map(x=>String(x||'').trim()).filter(Boolean))];
         return {...seg,daily,rubricSummary,readings,readAvg,readScores,attendanceTotal:totalMeetings,attendancePresent:present,attendancePercent:totalMeetings?(present/totalMeetings*100).toFixed(2):'0.00',exams,examComplete,examAvg,bySubject,notes};
       });
-      const latestLevel=reportClass?.level||student.level||levelReports[levelReports.length-1]?.level||'-';
+      const latestLevel=levelReports[levelReports.length-1]?.level||reportClass?.level||student.level||'-';
+      const latestTaughtMeeting=meetings.filter(m=>m.status==='completed'&&m.session_outcome==='held').slice().sort((a,b)=>String(b.meeting_date).localeCompare(String(a.meeting_date)))[0];
+      const latestTeacherUserId=latestTaughtMeeting?.last_taught_by_user_id||latestTaughtMeeting?.substitute_teacher_user_id||latestTaughtMeeting?.teacher_user_id||null;
+      const latestTeacher=teachers.find(t=>teacherAuthId(t)===latestTeacherUserId);
+      const reportTeacherName=latestTeacher?.full_name||reportClass?.teacher_name||'Guru Kelas';
+      // Tanda tangan ditunda sampai seluruh akun guru MQKU terhubung.
+      // Pembuatan rapor tidak boleh bergantung pada tabel atau bucket tanda tangan.
+      const reportLogoData='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCABuAG4DASIAAhEBAxEB/8QAGgAAAgMBAQAAAAAAAAAAAAAAAAUCAwQBBv/EADYQAAIBAwIEBAQCCgMAAAAAAAECAwAEERIhBTFBURMiYXEUIzKBQpEGFTNDUnKhscHRYtLx/8QAGQEBAAMBAQAAAAAAAAAAAAAAAAECBAMF/8QAJREBAAICAQMEAgMAAAAAAAAAAAECAxESBCFBBRMiMTJRYZGh/9oADAMBAAIRAxEAPwD2dFFFAUUUovuIeSVGcQRiTwjIr4dT3x23/Kg33F7b2xAlkwSCcAEnA5nbpVb36/FNbKPmeHrQnk3pS+OykvIdHhLEgZZBq3Uk51AYO6kb/etkfCYshp5ZJnGMMxwds45b9aDnDOISXsjrIqRssasVGcgnPXtjB+9UQ8Wma3uJnSPTCucYKljkgY9D370wihtYW0Rqito04zvp7e1VLw+xlUNHGuBgAoxHI5HLsaDkPE4nikllxGiOE16shmONh+dbQQSQCMjnSu44OWA8KZm0vrCyHrqydx35b5rHM1zFOPIYrmaTLNnAYnIVQcYIAGTQehorFb8QSSQROfN9KyD6ZGA82n2rbQFFFFAUUUr4vMHUW6TJG3Ni+QueYGrkDtn7UGe/vkkm1JM8csDbQuCuog9OhyMjHrW+K0juAk95bp4/fHTpms/DYpLqT4y5Kk4CgKoAYjrsTkdj701oOAADA2FK7+9drg2kDxqxUNqZjv3AA3Y+gxTRjhSc4259q8/ceDdW728MXjAkmVvDJ8JsgAjG5YDoP7UFqQyNrBklddKuFiIiDA57b9Op61Wj+FGr200hDQ5VySwA1g9eY3xWa2iktLkztJPd4wqMzN4iqQcgryOMHbnyO9XpMl1YRCGSMYtWXOobfTzHQ5GN6B1b3QmkkjYBHV2AGfqAOM/1q50WRSrDINKbIxrxACL5i+dVYHO2EOc/enFAtkWPhcKFMyO2IkaVgAg6ZPQbferLG6Y6YbhwXbeNyNJkHU6elbWUMpU8jXnJYGs72V5LpoioBEhUO7L6f5JoPSUVVazGe3jlKNGWGSrDBFW0HCQoJYgAbkmkN5HLJdYa1ijklbEc6SHfp2wTjOx7U5ukkktpEiCF2GAJPp+9LOG8MmtbxWlVNCgldB8oPL36nnQM3eGxtsuQkUYxVmsaQxOkHvtSyY/rDiywje3tMPJ2L9B9udSkk+JuC/7qLl6mqXvFI3Lne/HUR9yY5VsjIPcUmuI5muPAlZVTQxVEZvm4IO+Md+Q/OtGvfOd+9cmEdzGI7mNZkByA3Q+hrBT1Cszq0aaZxT4VyxR22mBFjhcuPCWNsM2CDyHLO+ayu628DIset1Qllhjy67ndjy5cs0xhs7fRiyC20g/Eqgn+vOjwoLfSqamKnP1cz69znets5scV5zPZTjO9I8NiDstyrhlxgMFxqOlQT+a0xLqM5YbetYHuHfm2B2FRDDcNup2NYp9QryiIjsvOK2m64uI7aPxJW0pkAtjYZ71i4zAk1skpxiNgScgeX3PLvmi3CuktjceZWBAz1BqHDWaS3uOG3BzLACmT+JDyNehE7hnx35127wZk8NhDaSQRN5tbvnWfv/emlJ7Wwu1uIp5SoKkHDys7DbBx0pxVl1csojwNJZm5AdaIpRKDgEEHBB5iuSxFyrK2l15HFdii8PUS2pmOSTUd9qfLl/BW9jd2HitZH4iGUlnic4fJ5kN/us9tch3ZbdmWQfVDIMMPt1+1egrJe8Ot75R4yecfTIuzL7GotWLK5MUX7+f2widG2dSh7ry/Kp6SV1RsHHpzH2rNPBeWX7dTeQD96gxIo9R1rkLrIvjWsokUdV2K+46VhydLWfH9Ofv9Rg/L5QvWUo2VODQCWOBkk1IaboeUBZhzHRqi8ojHhQbk7M45n2rLHS23qZ7NlutxVx+5HlJgsf7V8H+FdzURPviGPLd23NZZZY4HCSFnmPKGMZc+/atEPDLm8Gb1vh4D+4iO5/matmPpq17xDH7nUZvueMf6oFyWuNNsrXdyDnCHyr/M1MbOwmW6+NvJg9wV06YxhVHb1rZBbxW0QjgjWNB0Aq2tkViPp1x46441VQ0762WNNQT6jmrInEkauORGag9ursW1MpPPB51YihFCjkBgVMbTXlvulSccWnN4sckKRRoQJCCXO5IGcDy77704pdfXC8N1yrboUlOp2L4y2w5Y327dqlcxoqm0lkmtkkmiMLsMlCc4qySRIkLyOqIOZY4AoFPGeKzWjeFbBFOMvLJ9K+g7mvOy3DxXIeVmEpGoTRroffuOordxTi9mboy2cIlnAwJZBlV9gevrVFlwW94k5mnJjRzkvJ9TewqAw4XxT5gE0Sy6gcTRD0zuvQ1kveKMxYqPg0b8K7yt/wBa9Dw/hdtw9fkplyMF23JrLxH9H7W8LSR/ImO+peRPqKaV41/RBZXU0AM9s8cChtOGUsGP/Jq9Vwy9N7b6pE8OVThl5j3B6ivJy29/wWYsy+RticakcdjTngfFOHKrRKgtZHOSpbyk+h6e1Fj+qbsyfCyeCheQjCgHHP1q6sHFPjFiEtnLpCZ1qFBJHcZ7dqkR4d8QspRknSFUxiYq2D0wRzGO9MaoshKLZTPIZHbfJULt0GKvoCoSRpKAHUMAQwyORHI1OigSm4v24milfMuQIk+nTkZZieeRyxyqvjVtdcVuY7e20+BHku5bYN2Pt/mncqs8TrG2hypCtjOD3pbbWzWS+NMy28cSktpbUZT1ZiRv6UHeHcCtbLDsPGmH42Gw9hTSsXD+IpfLjTolChmTOcA8v/K20BRRRQRdFdSrqGU8wRkGkPEf0Zily9kwib+BvpP+qf5GcZGT0pbecUe3uTEsBOgB2zzZOpX29aCnhstx8EbCZvBukBRXxqAHQ9s1Lhllcw3D+IzRIjZKoflyEjmAd/ffnQOExyziaJ2FtKmoqScgnB27Z603oCiiigKKKKAquaGK4jMcyK6Howqyigz3UUxhK2hRHbYueYHcetZLC2mg4fNBIzwkSMVceY6Sc5HOmdFAptJLtuHSzyXDatDaVdAChBOOnbFc4ZPPdhlnklBeMHYY08uuBg7nb0pvRQJuHWd4lxDPISwVWRzL9eOmD1GR13FM5raGeSN5Yw7R5056Zq6igKKKKAooooP/2Q==';
+      const reportLpptkaLogo='data:image/jpeg;base64,'+lpptkaLogoBase64.trim();
       const htmlSections=levelReports.map((r,i)=>{
         const readingLabel=normalizeLevel(r.level).includes('iqro')||normalizeLevel(r.level).includes('iqra')?"Iqro’":"Al-Qur’an";
         const first=r.readings[0],last=r.readings[r.readings.length-1];
@@ -1330,14 +1411,14 @@ useEffect(()=>{
         const examHtml=Object.entries(r.bySubject).map(([subject,items])=>'<h3>'+safeText(subject)+'</h3><table><tr><th>Materi</th><th>Nilai</th><th>Predikat</th></tr>'+items.map(x=>'<tr><td>'+safeText(x.academic_curriculum_items?.item_title||'Materi')+'</td><td>'+(x.score===null?'-':Number(x.score).toFixed(2))+'</td><td>'+(x.score===null?'-':safeText(iqroGradeFor(Number(x.score))))+'</td></tr>').join('')+'</table>').join('')||'<p>Belum ada data ujian semester pada jenjang ini.</p>';
         return '<section class="level"><h2>'+safeText(r.level)+'</h2><p class="range">Masa pembelajaran dalam periode rapor: '+fmt(r.start)+' – '+fmt(r.end)+'</p><table><tr><th colspan="2">Presensi jenjang '+safeText(r.level)+'</th></tr><tr><td>Kehadiran</td><td>'+r.attendancePresent+' dari '+r.attendanceTotal+' pertemuan ('+r.attendancePercent+'%)</td></tr></table><table><tr><th colspan="2">Perkembangan bacaan '+readingLabel+'</th></tr><tr><td>Posisi awal</td><td>'+safeText(first?.current_position||'-')+'</td></tr><tr><td>Posisi akhir</td><td>'+safeText(last?.current_position||'-')+'</td></tr><tr><td>Rata-rata nilai bacaan</td><td>'+(r.readAvg===null?'-':r.readAvg.toFixed(2)+' · '+safeText(iqroGradeFor(r.readAvg)))+'</td></tr></table><h3>Penilaian harian per rubrik (tidak digabung antarjenjang)</h3>'+rubricHtml+'<h3>Ujian semester jenjang '+safeText(r.level)+'</h3>'+examHtml+'<p><b>Status ujian:</b> '+(r.examComplete?'Lengkap':'Belum lengkap')+' · <b>Rata-rata ujian jenjang:</b> '+(r.examAvg===null?'Belum final':r.examAvg.toFixed(2)+' · '+safeText(iqroGradeFor(r.examAvg)))+'</p><h3>Catatan pengajar</h3><p>'+safeText(r.notes.join(' · ')||'Belum ada catatan pengajar.')+'</p></section>';
       }).join('');
-      const reportHtml='<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rapor Akademik '+safeText(student.full_name)+'</title><style>@page{size:A4 portrait;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#263d30;line-height:1.45;font-size:11px}h1,h2{text-align:center;margin:0}h1{font-size:18px;padding-bottom:5px;border-bottom:2px solid #39714d}h2{font-size:14px;color:#39714d;margin:10px 0}.meta,table{width:100%;border-collapse:collapse;margin:10px 0 14px}.meta td,th,td{border:1px solid #9eafa2;padding:7px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#e8f0e9;color:#294b35}.level{break-inside:auto;margin-top:18px;border-top:2px solid #39714d;padding-top:10px}.level h2{text-align:left;background:#dce9df;padding:8px}.range{font-weight:bold}.level h3{font-size:11px;margin:14px 0 5px;padding-bottom:4px;border-bottom:1px solid #9eafa2}.sign{display:flex;justify-content:space-between;margin-top:48px}.sign div{width:30%;text-align:center;border-top:1px solid #89988d;padding-top:7px}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><h1>MARKAZ QURAN KHAIRU UMMAH</h1><h2>RAPOR PERKEMBANGAN AKADEMIK</h2><table class="meta"><tr><th>Nama santri</th><td>'+safeText(student.full_name)+'</td><th>Jenjang saat rapor diterbitkan</th><td>'+safeText(latestLevel)+'</td></tr><tr><th>Kelas saat ini</th><td>'+safeText(reportClass?.name||'-')+'</td><th>Periode</th><td>'+safeText(period.name)+'</td></tr><tr><th>Rentang periode</th><td colspan="3">'+fmt(period.start_date)+' – '+fmt(period.end_date)+'</td></tr></table>'+htmlSections+'<div class="sign"><div>Pengajar</div><div>Koordinator</div><div>Orang Tua/Wali</div></div><script>window.onload=()=>window.print()<\/script></body></html>';
+      const reportHtml='<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rapor Akademik '+safeText(student.full_name)+'</title><style>@page{size:A4 portrait;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#263d30;line-height:1.45;font-size:11px}h1,h2{text-align:center;margin:0}.institution-header{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:2px solid #39714d;padding-bottom:8px;margin-bottom:10px}.report-logo{width:19mm;height:19mm;object-fit:contain;flex:0 0 19mm}.report-logo.lpptka{width:18mm;flex-basis:18mm}.institution-title{flex:1;min-width:0;text-align:center}.institution-header h1{font-size:16px;margin:0 0 4px}.institution-header p{font-size:8px;line-height:1.35;margin:0}.report-title{text-align:center;font-size:14px;color:#39714d;margin:10px 0}.meta,table{width:100%;border-collapse:collapse;margin:10px 0 14px}.meta td,th,td{border:1px solid #9eafa2;padding:7px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#e8f0e9;color:#294b35}.level{break-inside:auto;margin-top:18px;border-top:2px solid #39714d;padding-top:10px}.level h2{text-align:left;background:#dce9df;padding:8px}.range{font-weight:bold}.level h3{font-size:11px;margin:14px 0 5px;padding-bottom:4px;border-bottom:1px solid #9eafa2}.sign{display:flex;justify-content:space-around;gap:24px;margin-top:48px;break-inside:avoid}.sign div{width:42%;text-align:center;padding-top:7px}.sign .signature-image{height:42px;display:flex;align-items:center;justify-content:center}.sign .signature-image img{max-width:120px;max-height:40px;object-fit:contain}.sign .name{min-height:22px;padding-top:5px;border-bottom:1px solid #89988d;font-weight:bold}.sign .role{border:0;padding-top:5px}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><header class="institution-header"><img class="report-logo" src="'+reportLogoData+'" alt="Logo Markaz Quran Khairu Ummah"><div class="institution-title"><h1>MARKAZ QURAN KHAIRU UMMAH</h1><p>Jl. Durian 3 Perumahan Berau Indah Blok C. 10 No. 1<br>Kelurahan Gayam Tanjung Redeb, Kabupaten Berau</p></div><img class="report-logo lpptka" src="'+reportLpptkaLogo+'" alt="Logo LPPTKA"></header><h2 class="report-title">RAPOR PERKEMBANGAN AKADEMIK</h2><table class="meta"><tr><th>Nama santri</th><td>'+safeText(student.full_name)+'</td><th>Jenjang saat rapor diterbitkan</th><td>'+safeText(latestLevel)+'</td></tr><tr><th>Kelas saat ini</th><td>'+safeText(reportClass?.name||'-')+'</td><th>Periode</th><td>'+safeText(period.name)+'</td></tr><tr><th>Rentang periode</th><td colspan="3">'+fmt(period.start_date)+' – '+fmt(period.end_date)+'</td></tr></table>'+htmlSections+'<div class="sign"><div><div class="signature-image"></div><div class="name">'+safeText(reportTeacherName)+'</div><div class="role">Guru Kelas</div></div><div><div class="signature-image"></div><div class="name"></div><div class="role">Pimpinan Markaz Quran</div></div></div><script>window.onload=()=>window.print()<\/script></body></html>';
       if(action==='download'||action==='share'){
         const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'}),W=210,green=[31,91,58],pale=[232,240,233],border=[158,175,162];let y=18;
         const ensure=h=>{if(y+h>278){doc.addPage();y=18;}};
         const section=t=>{ensure(14);y+=2;doc.setFillColor(...pale);doc.setDrawColor(...border);doc.rect(15,y-5,180,9,'FD');doc.setTextColor(...green);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(String(t).slice(0,90),18,y+1);y+=10;};
         const line=(label,value)=>{doc.setFont('helvetica','normal');doc.setFontSize(8.5);const parts=doc.splitTextToSize(String(label)+': '+String(value??'-'),174);const h=Math.max(6,parts.length*4.3);ensure(h);doc.text(parts,18,y);y+=h;};
         const table=(headers,body,widths)=>{const draw=(cells,head=false)=>{doc.setFont('helvetica',head?'bold':'normal');doc.setFontSize(7.7);const wrapped=cells.map((v,i)=>doc.splitTextToSize(String(v??'-'),widths[i]-4));const h=Math.max(7,...wrapped.map(p=>p.length*3.5+4));if(y+h>278&&!head){doc.addPage();y=18;draw(headers,true);}let x=15;wrapped.forEach((parts,i)=>{doc.setFillColor(...(head?pale:[255,255,255]));doc.setDrawColor(...border);doc.rect(x,y,widths[i],h,'FD');doc.setTextColor(...(head?green:[38,61,48]));doc.text(parts,x+2,y+4);x+=widths[i];});y+=h;};draw(headers,true);body.forEach(row=>draw(row));y+=3;};
-        doc.setDrawColor(...green);doc.setLineWidth(.6);doc.rect(9,9,192,279);doc.setTextColor(...green);doc.setFont('times','bold');doc.setFontSize(17);doc.text('MARKAZ QURAN KHAIRU UMMAH',W/2,25,{align:'center'});doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('RAPOR PERKEMBANGAN AKADEMIK',W/2,34,{align:'center'});y=45;
+        doc.setDrawColor(...green);doc.setLineWidth(.6);doc.rect(9,9,192,279);doc.addImage(reportLogoData,'JPEG',14,11,19,19);doc.addImage(reportLpptkaLogo,'JPEG',177,11,19,19);doc.setTextColor(...green);doc.setFont('times','bold');doc.setFontSize(16);doc.text('MARKAZ QURAN KHAIRU UMMAH',W/2,21,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text('Jl. Durian 3 Perumahan Berau Indah Blok C. 10 No. 1',W/2,26,{align:'center'});doc.text('Kelurahan Gayam Tanjung Redeb, Kabupaten Berau',W/2,30,{align:'center'});doc.setDrawColor(...green);doc.line(18,33,192,33);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('RAPOR PERKEMBANGAN AKADEMIK',W/2,40,{align:'center'});y=49;
         table(['Identitas','Keterangan'],[['Nama santri',student.full_name],['Jenjang saat rapor diterbitkan',latestLevel],['Kelas saat ini',reportClass?.name||'-'],['Periode',period.name],['Rentang periode',fmt(period.start_date)+' – '+fmt(period.end_date)]],[65,115]);
         levelReports.forEach(r=>{
           section(String(r.level).toUpperCase()+' · '+fmt(r.start)+' – '+fmt(r.end));
@@ -1348,14 +1429,15 @@ useEffect(()=>{
           Object.entries(r.bySubject).forEach(([subject,items])=>{section('Ujian semester · '+subject);table(['Materi','Nilai','Predikat'],items.map(x=>[x.academic_curriculum_items?.item_title||'Materi',x.score===null?'-':Number(x.score).toFixed(2),x.score===null?'-':iqroGradeFor(Number(x.score))]),[112,34,34]);});
           line('Status ujian semester',r.examComplete?'Lengkap':'Belum lengkap');line('Rata-rata ujian jenjang',r.examAvg===null?'Belum final':r.examAvg.toFixed(2)+' · '+iqroGradeFor(r.examAvg));line('Catatan pengajar',r.notes.join(' · ')||'Belum ada catatan.');
         });
-        ensure(30);y+=13;['Pengajar','Koordinator','Orang Tua/Wali'].forEach((t,i)=>{const x=22+i*63;doc.line(x,y,x+43,y);doc.setFontSize(8);doc.text(t,x+21.5,y+5,{align:'center'});});
+        ensure(48);y+=5;[{name:reportTeacherName,label:'Guru Kelas'},{name:'',label:'Pimpinan Markaz Quran'}].forEach((t,i)=>{const x=i===0?28:112;doc.setFont('helvetica','bold');doc.setFontSize(8);if(t.name)doc.text(String(t.name),x+35,y+21,{align:'center'});doc.line(x,y+24,x+70,y+24);doc.setFont('helvetica','normal');doc.text(t.label,x+35,y+29,{align:'center'});});
         const safeName=String(student.full_name||'Santri').replace(/[^a-z0-9_-]+/gi,'_'),fileName='Rapor_MQKU_'+safeName+'.pdf';
         if(action==='share'){const blob=doc.output('blob'),file=new File([blob],fileName,{type:'application/pdf'});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Rapor Akademik MQKU',text:'Rapor akademik '+student.full_name});setNotice('Pilih WhatsApp pada menu berbagi untuk mengirim rapor PDF.');}else{doc.save(fileName);window.open('https://wa.me/?text='+encodeURIComponent('Assalamu’alaikum, berikut rapor akademik '+student.full_name+'. Silakan lampirkan PDF yang telah diunduh.'),'_blank','noopener,noreferrer');setNotice('Rapor PDF diunduh. Lampirkan file tersebut pada WhatsApp yang terbuka.');}}
         else{doc.save(fileName);setNotice('Rapor PDF berhasil diunduh. Periksa folder Unduhan perangkat.');}
         setError('');setBusy(false);return;
       }
-      const w=window.open('','_blank');if(!w){setError('Izinkan pop-up untuk mencetak rapor.');setBusy(false);return;}w.document.write(reportHtml);w.document.close();setBusy(false);
-    }catch(err){setBusy(false);setError(err?.message||'Rapor lintas jenjang gagal disiapkan.');}
+      if(!printWindow)throw new Error('Jendela cetak tidak tersedia. Silakan ulangi dari tombol Cetak Rapor.');
+      printWindow.document.open();printWindow.document.write(reportHtml);printWindow.document.close();setBusy(false);
+    }catch(err){if(printWindow&&!printWindow.closed)printWindow.close();setBusy(false);setError(err?.message||'Rapor lintas jenjang gagal disiapkan.');}
   }
 
 
@@ -1744,7 +1826,7 @@ useEffect(()=>{
   useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineAnyLevel)setTab('dashboard');},[isTeacher,tab,canExamineAnyLevel]);
   const tabs = isTeacher
     ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['leave','Pengajuan Izin & Cuti'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['nominateExam','Pengajuan Ujian'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
-    : [['dashboard','Dashboard'],['students','Data Santri'],['promotions','Kenaikan Level'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['leaveAdmin','Izin & Cuti Guru'],['teachingRecap','Rekap Mengajar'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Level'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['examiners','Manajemen Penguji'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
+    : [['dashboard','Dashboard'],['students','Data Santri'],['promotions','Kenaikan Level'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['leaveAdmin','Izin & Cuti Guru'],['teachingRecap','Rekap Mengajar'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Level'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['examiners','Manajemen Penguji'],['teachers','Data Pengajar'] ,['curriculum','Bank Materi'] ];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     {teacherStatusDialog&&<div onClick={e=>e.stopPropagation()} style={{position:'fixed',inset:0,zIndex:2147483000,background:'rgba(20,48,34,.42)',display:'flex',alignItems:'center',justifyContent:'center',padding:18,pointerEvents:'auto',isolation:'isolate'}}><div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" style={{...panel,position:'relative',zIndex:1,pointerEvents:'auto',width:'100%',maxWidth:430,borderRadius:18,boxShadow:'0 16px 48px rgba(20,48,34,.22)',padding:20}}>
@@ -1798,10 +1880,28 @@ useEffect(()=>{
         assignments:<><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M17 8h4M19 6v4"/></>,
         examiners:<><path d="M12 3 20 7v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="m8 12 2.5 2.5L16 9"/></>,
         teachers:<><circle cx="12" cy="7" r="3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></>,
-        curriculum:<><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></>
+        curriculum:<><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></>,
+        reportSettings:<><path d="M7 3h10v18H7z"/><path d="M9 8h6M9 12h6M9 16h3"/></>
       };
       return <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn),minWidth:0,whiteSpace:'normal' }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[key]||<circle cx="12" cy="12" r="8"/>}</svg><span>{title}</span></button>;
     })}</div>
+
+
+    {tab==='reportSettings'&&!isTeacher&&<div style={{display:'grid',gap:14}}>
+      <div style={panel}>
+        <h3 style={{marginTop:0}}>Identitas dan Tanda Tangan Rapor</h3>
+        <p style={{fontSize:13,color:'#718075'}}>Pengaturan ini berlaku untuk seluruh rapor Akademik MQKU. Berkas tanda tangan disimpan pada penyimpanan privat dan hanya dapat dibaca anggota Akademik yang terdaftar.</p>
+        {reportSettingsLoading?<p>Memuat pengaturan...</p>:<>
+          <label style={{display:'grid',gap:6}}><span style={labelStyle}>Nama Pimpinan Markaz Quran</span><input style={fieldStyle} value={reportSettings.leader_name||''} onChange={e=>setReportSettings(v=>({...v,leader_name:e.target.value}))} placeholder="Masukkan nama lengkap pimpinan"/></label>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:10}}><button type="button" style={btn} disabled={reportSignatureBusy} onClick={saveReportLeaderName}>Simpan nama pimpinan</button><label style={{...softBtn,display:'inline-flex',alignItems:'center',cursor:'pointer'}}>Unggah tanda tangan pimpinan (PNG)<input type="file" accept="image/png" disabled={reportSignatureBusy} style={{display:'none'}} onChange={e=>{uploadReportSignature(e.target.files?.[0],'leader');e.target.value='';}}/></label></div>
+          <p style={{fontSize:12,color:'#718075'}}>Status tanda tangan pimpinan: {reportSettings.leader_signature_path?'Sudah tersimpan':'Belum diunggah'}</p>
+          <hr style={{border:0,borderTop:'1px solid #dce9df',margin:'18px 0'}}/>
+          <h4 style={{margin:'0 0 8px'}}>Tanda Tangan Guru Kelas</h4>
+          <label style={{display:'grid',gap:6}}><span style={labelStyle}>Pilih guru</span><MQSelect style={fieldStyle} value={reportSignatureTeacherId} onChange={e=>setReportSignatureTeacherId(e.target.value)}><option value="">Pilih guru</option>{teachers.map(t=><option key={t.id} value={t.id}>{t.full_name}</option>)}</MQSelect></label>
+          {reportSignatureTeacherId&&<><p style={{fontSize:12,color:'#718075'}}>Akun login: {(teachers.find(t=>t.id===reportSignatureTeacherId)?.user_id||teacherAccounts.find(a=>a.teacher_id===reportSignatureTeacherId)?.user_id)?'Terhubung':'Belum terhubung'}. Tanda tangan akan dipasangkan dengan ID guru ini.</p><label style={{...softBtn,display:'inline-flex',alignItems:'center',cursor:'pointer',marginTop:4}}>Unggah tanda tangan guru (PNG)<input type="file" accept="image/png" disabled={reportSignatureBusy} style={{display:'none'}} onChange={e=>{uploadReportSignature(e.target.files?.[0],'teacher',reportSignatureTeacherId);e.target.value='';}}/></label><p style={{fontSize:12,color:'#718075'}}>Status: {reportTeacherSignatures.some(x=>x.teacher_id===reportSignatureTeacherId)?'Sudah tersimpan':'Belum diunggah'}</p></>}
+        </>}
+      </div>
+    </div>}
 
     {tab==='dashboard' && (()=>{
       const activeStudents=students.filter(x=>x.active!==false).length;
@@ -2128,6 +2228,7 @@ useEffect(()=>{
         </div>
       </div>)}
     </div>}
+
 
     {tab==='curriculum' && !isTeacher && <div style={{display:'grid',gap:14}}>
       <div style={{...panel,border:'1px solid #dce9df',background:'linear-gradient(135deg,#f4faf5,#fff)'}}>

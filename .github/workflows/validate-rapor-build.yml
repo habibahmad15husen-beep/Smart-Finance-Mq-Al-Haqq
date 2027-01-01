@@ -1,0 +1,38 @@
+name: Validate Akademik MQKU build
+
+on:
+  push:
+    branches:
+      - feature/rapor-lintas-jenjang
+    paths:
+      - "src/**"
+      - "package.json"
+      - "index.html"
+      - "vite.config.*"
+      - ".github/workflows/validate-rapor-build.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "package.json"
+      - "index.html"
+      - "vite.config.*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build production bundle
+        run: npm run build
