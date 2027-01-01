@@ -75,7 +75,7 @@ create policy academic_report_signatures_admin_insert
   on storage.objects for insert to authenticated
   with check (
     bucket_id = 'academic-report-signatures'
-    and public.is_academic_admin(split_part(name, '/', 1)::uuid)
+    and exists (select 1 from public.finance_institutions fi where fi.id::text = split_part(name, '/', 1) and public.is_academic_admin(fi.id))
   );
 
 drop policy if exists academic_report_signatures_admin_update on storage.objects;
@@ -83,11 +83,11 @@ create policy academic_report_signatures_admin_update
   on storage.objects for update to authenticated
   using (
     bucket_id = 'academic-report-signatures'
-    and public.is_academic_admin(split_part(name, '/', 1)::uuid)
+    and exists (select 1 from public.finance_institutions fi where fi.id::text = split_part(name, '/', 1) and public.is_academic_admin(fi.id))
   )
   with check (
     bucket_id = 'academic-report-signatures'
-    and public.is_academic_admin(split_part(name, '/', 1)::uuid)
+    and exists (select 1 from public.finance_institutions fi where fi.id::text = split_part(name, '/', 1) and public.is_academic_admin(fi.id))
   );
 
 drop policy if exists academic_report_signatures_admin_delete on storage.objects;
@@ -95,5 +95,5 @@ create policy academic_report_signatures_admin_delete
   on storage.objects for delete to authenticated
   using (
     bucket_id = 'academic-report-signatures'
-    and public.is_academic_admin(split_part(name, '/', 1)::uuid)
+    and exists (select 1 from public.finance_institutions fi where fi.id::text = split_part(name, '/', 1) and public.is_academic_admin(fi.id))
   );
