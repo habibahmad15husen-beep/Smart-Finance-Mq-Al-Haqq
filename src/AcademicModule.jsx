@@ -1402,7 +1402,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_attendance_records').select('*').eq('meeting_id',meeting.id),
       supabase.from('academic_reading_evaluations').select('*').eq('meeting_id',meeting.id),
       supabase.from('academic_class_material_progress').select('curriculum_item_id').eq('class_id',dailyClassId).eq('period_id',dailyPeriodId),
-      supabase.from('academic_reading_evaluations').select('*, academic_meetings(meeting_date)').in('student_id',dailyStudents.map(x=>x.id).length?dailyStudents.map(x=>x.id):['00000000-0000-0000-0000-000000000000']).order('created_at',{ascending:false}).limit(80),
+      supabase.from('academic_reading_evaluations').select('*, academic_meetings!inner(meeting_date,class_id)').eq('academic_meetings.class_id',dailyClassId).in('student_id',dailyStudents.map(x=>x.id).length?dailyStudents.map(x=>x.id):['00000000-0000-0000-0000-000000000000']).order('created_at',{ascending:false}).limit(80),
       supabase.from('academic_meeting_material_details').select('*').eq('meeting_id',meeting.id)
     ]);
     const failed=[att,reads,done,history,materialDetails].find(x=>x.error);
