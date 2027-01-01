@@ -1244,7 +1244,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       const classIds=[...new Set(segments.flatMap(s=>s.classIds))];
       const [dailyResult,examResult,meetingResult,readingResult]=await Promise.all([
         supabase.from('academic_evaluations').select('id,class_id,assessment_date,teacher_note,strengths,improvement_note,next_target,memorization_target,memorization_progress,iqra_jilid,iqra_jilid_start,iqra_jilid_end,iqra_page_start,iqra_page_end,academic_rubrics(title),academic_scores(score,note,academic_rubric_criteria(name,weight,sort_order))').eq('institution_id',institutionId).eq('student_id',item.student_id).eq('period_id',item.period_id).gte('assessment_date',period.start_date).lte('assessment_date',period.end_date).order('assessment_date',{ascending:true}),
-        supabase.from('academic_semester_exam_scores').select('id,class_id,exam_day,score,attendance_status,teacher_note,assessment_date,subject,curriculum_item_id,academic_curriculum_items(item_title,subject)').eq('institution_id',institutionId).eq('student_id',item.student_id).eq('period_id',item.period_id).order('exam_day').order('subject'),
+        supabase.from('academic_semester_exam_scores').select('id,class_id,exam_day,score,attendance_status,teacher_note,assessment_date,subject,curriculum_item_id,academic_curriculum_items(level,item_title,subject)').eq('institution_id',institutionId).eq('student_id',item.student_id).eq('period_id',item.period_id).order('exam_day').order('subject'),
         supabase.from('academic_meetings').select('id,class_id,meeting_date,status,session_outcome').eq('institution_id',institutionId).in('class_id',classIds.length?classIds:['']).eq('period_id',item.period_id).gte('meeting_date',period.start_date).lte('meeting_date',period.end_date),
         supabase.from('academic_reading_evaluations').select('id,score,current_position,previous_position,teacher_note,created_at,subject,academic_meetings(class_id,meeting_date)').eq('institution_id',institutionId).eq('student_id',item.student_id).order('created_at',{ascending:true})
       ]);
@@ -1276,7 +1276,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
         const includeReading=!normalizeLevel(seg.level).includes('tahfizh')||normalizeLevel(seg.level).includes('pratahfizh');
         const readings=includeReading?readingRows.filter(r=>r.subject===readingSubject&&ids.has(r.academic_meetings?.class_id)&&inSegment(r.academic_meetings?.meeting_date)&&r.score!==null&&r.score!==undefined&&Number.isFinite(Number(r.score))&&Number(r.score)>=0&&Number(r.score)<=100):[];
         const readScores=readings.map(r=>Number(r.score)),readAvg=readScores.length?readScores.reduce((a,b)=>a+b,0)/readScores.length:null;
-        const exams=examRows.filter(r=>ids.has(r.class_id)&&(!r.assessment_date||inSegment(r.assessment_date)));
+        const exams=examRows.filter(r=>ids.has(r.class_id)&&(!r.assessment_date||inSegment(r.assessment_date))&&(!r.academic_curriculum_items?.level||normalizeLevel(r.academic_curriculum_items.level)===normalizeLevel(seg.level)));
         const completedDays=[1,2,3].filter(day=>exams.some(r=>Number(r.exam_day)===day));
         const examComplete=exams.length>0&&completedDays.length===3&&exams.every(r=>['present','makeup_completed','not_submitted'].includes(r.attendance_status)&&r.score!==null&&r.score!==undefined);
         const examAvg=examComplete?exams.reduce((sum,r)=>sum+Number(r.score),0)/exams.length:null;
