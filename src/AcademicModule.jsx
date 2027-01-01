@@ -156,10 +156,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [teacherForm,setTeacherForm]=useState(emptyTeacherForm);
   const [editingTeacher,setEditingTeacher]=useState(null);
   const [teacherAccounts,setTeacherAccounts]=useState([]);
-  const [reportSettings,setReportSettings]=useState({leader_name:'',leader_signature_path:null});
-  const [teacherReportSignatures,setTeacherReportSignatures]=useState([]);
-  const [reportSignatureBusy,setReportSignatureBusy]=useState(false);
-  const [reportSignatureNotice,setReportSignatureNotice]=useState('');
   const [examinerAssignments,setExaminerAssignments]=useState([]);
   const [examinerTeacherId,setExaminerTeacherId]=useState('');
   const [examinerScope,setExaminerScope]=useState('iqro_to_pra_quran');
@@ -430,55 +426,6 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
-  useEffect(()=>{
-    if(!institutionId||!currentUserId)return;
-    let active=true;
-    (async()=>{
-      const [settingsRes,signaturesRes]=await Promise.all([
-        supabase.from('academic_report_settings').select('institution_id,leader_name,leader_signature_path').eq('institution_id',institutionId).maybeSingle(),
-        supabase.from('academic_teacher_report_signatures').select('teacher_id,user_id,signature_path').eq('institution_id',institutionId)
-      ]);
-      if(!active)return;
-      if(!settingsRes.error&&settingsRes.data)setReportSettings({leader_name:settingsRes.data.leader_name||'',leader_signature_path:settingsRes.data.leader_signature_path||null});
-      if(!signaturesRes.error)setTeacherReportSignatures(signaturesRes.data||[]);
-    })();
-    return ()=>{active=false;};
-  },[institutionId,currentUserId,supabase]);
-  async function saveReportLeaderSettings(){
-    if(isTeacher)return;
-    setReportSignatureBusy(true);setReportSignatureNotice('');
-    try{
-      const {error:e}=await supabase.from('academic_report_settings').upsert({institution_id:institutionId,leader_name:reportSettings.leader_name.trim(),leader_signature_path:reportSettings.leader_signature_path||null,updated_at:new Date().toISOString(),updated_by:currentUserId||null},{onConflict:'institution_id'});
-      if(e)throw e;
-      setReportSignatureNotice('Identitas Pimpinan Markaz berhasil disimpan.');
-    }catch(e){setReportSignatureNotice('Gagal menyimpan. Pastikan migration rapor sudah diterapkan. '+(e?.message||''));}
-    finally{setReportSignatureBusy(false);}
-  }
-  async function uploadReportSignature(file,kind,teacherId=null){
-    if(!file||file.type!=='image/png'){setReportSignatureNotice('Gunakan file PNG.');return;}
-    if(file.size>1048576){setReportSignatureNotice('Ukuran file maksimal 1 MB.');return;}
-    setReportSignatureBusy(true);setReportSignatureNotice('');
-    try{
-      const path=institutionId+'/'+(kind==='leader'?'leader.png':'teachers/'+teacherId+'.png');
-      const {error:uploadError}=await supabase.storage.from('academic-report-signatures').upload(path,file,{upsert:true,contentType:'image/png'});
-      if(uploadError)throw uploadError;
-      if(kind==='leader'){
-        const {error:e}=await supabase.from('academic_report_settings').upsert({institution_id:institutionId,leader_name:reportSettings.leader_name.trim(),leader_signature_path:path,updated_at:new Date().toISOString(),updated_by:currentUserId||null},{onConflict:'institution_id'});
-        if(e)throw e;
-        setReportSettings(old=>({...old,leader_signature_path:path}));
-      }else{
-        const teacher=teachers.find(t=>t.id===teacherId);
-        const userId=teacher?.user_id||teacherAccounts.find(a=>a.teacher_id===teacherId)?.user_id;
-        if(!userId)throw new Error('Akun login guru belum terhubung.');
-        const {error:e}=await supabase.from('academic_teacher_report_signatures').upsert({institution_id:institutionId,teacher_id:teacherId,user_id:userId,signature_path:path,updated_at:new Date().toISOString(),updated_by:currentUserId||null},{onConflict:'institution_id,teacher_id'});
-        if(e)throw e;
-        setTeacherReportSignatures(old=>[...old.filter(x=>x.teacher_id!==teacherId),{teacher_id:teacherId,user_id:userId,signature_path:path}]);
-      }
-      setReportSignatureNotice('Tanda tangan berhasil disimpan.');
-    }catch(e){setReportSignatureNotice('Upload gagal. Pastikan migration dan bucket sudah aktif. '+(e?.message||''));}
-    finally{setReportSignatureBusy(false);}
-  }
-
   useEffect(()=>{if(tab==='reportSettings'&&!isTeacher)loadReportSettings();},[tab,institutionId,isTeacher]);
   const initialPeriodKeyRef=useRef(null);
 useEffect(()=>{
@@ -2289,25 +2236,6 @@ useEffect(()=>{
     </div>}
 
 
-    {tab==='reportSettings' && !isTeacher && <div style={{display:'grid',gap:14}}>
-      <div style={panel}>
-        <div style={{fontSize:11,letterSpacing:1,color:'#a27d35',fontWeight:800}}>IDENTITAS DAN TANDA TANGAN RAPOR</div>
-        <h3 style={{margin:'5px 0 8px'}}>Pimpinan Markaz Quran</h3>
-        <label style={{display:'grid',gap:5}}><span style={labelStyle}>Nama Pimpinan Markaz</span><input style={fieldStyle} value={reportSettings.leader_name} onChange={e=>setReportSettings(old=>({...old,leader_name:e.target.value}))} placeholder="Masukkan nama Pimpinan Markaz"/></label>
-        <label style={{display:'grid',gap:5,marginTop:12}}><span style={labelStyle}>Tanda tangan Pimpinan (PNG, maks. 1 MB)</span><input type="file" accept="image/png" disabled={reportSignatureBusy} onChange={e=>{const file=e.target.files?.[0];if(file)uploadReportSignature(file,'leader');e.target.value='';}}/></label>
-        <button type="button" style={{...btn,marginTop:12}} disabled={reportSignatureBusy} onClick={saveReportLeaderSettings}>{reportSignatureBusy?'Menyimpan...':'Simpan identitas Pimpinan'}</button>
-      </div>
-      <div style={panel}>
-        <h3 style={{marginTop:0}}>Tanda tangan Guru Kelas</h3>
-        <p style={{fontSize:13,color:'#718075'}}>Tanda tangan dihubungkan dengan ID pengajar dan akun guru. Rapor memilih guru yang paling akhir mengajar pada pertemuan terlaksana.</p>
-        {teachers.filter(t=>t.active!==false).map(t=><div key={t.id} style={{border:'1px solid #dce9df',borderRadius:10,padding:10,marginTop:8}}>
-          <b>{t.full_name}</b><div style={{fontSize:11,color:'#718075',margin:'4px 0'}}> {t.user_id||teacherAccounts.some(a=>a.teacher_id===t.id)?'Akun guru terhubung':'Akun guru belum terhubung'}</div>
-          <label style={{fontSize:12}}>Tanda tangan PNG <input type="file" accept="image/png" disabled={reportSignatureBusy||!(t.user_id||teacherAccounts.some(a=>a.teacher_id===t.id))} onChange={e=>{const file=e.target.files?.[0];if(file)uploadReportSignature(file,'teacher',t.id);e.target.value='';}}/></label>
-          {teacherReportSignatures.some(x=>x.teacher_id===t.id)&&<span style={{fontSize:11,color:'#26724d'}}> · Tersimpan</span>}
-        </div>)}
-      </div>
-      {reportSignatureNotice&&<div role="status" style={{...panel,background:'#f4faf5',color:'#245b3b'}}>{reportSignatureNotice}</div>}
-    </div>}
     {tab==='curriculum' && !isTeacher && <div style={{display:'grid',gap:14}}>
       <div style={{...panel,border:'1px solid #dce9df',background:'linear-gradient(135deg,#f4faf5,#fff)'}}>
         <div style={{fontSize:11,letterSpacing:1,color:'#a27d35',fontWeight:800}}>BANK MATERI AKADEMIK</div>
