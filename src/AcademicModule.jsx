@@ -126,6 +126,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [substitutionRequests,setSubstitutionRequests]=useState([]);
   const [absenceRequests,setAbsenceRequests]=useState([]);
   const [temporaryAssignments,setTemporaryAssignments]=useState([]);
+  const [substituteDirectory,setSubstituteDirectory]=useState([]);
   const [leaveSubstituteByRequest,setLeaveSubstituteByRequest]=useState({});
   const [leaveSubstituteConfirmed,setLeaveSubstituteConfirmed]=useState({});
   const [absenceStartDate,setAbsenceStartDate]=useState(new Date().toISOString().slice(0,10));
@@ -420,6 +421,9 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setSubstitutionRequests(tasks[11].data || []);
     setAbsenceRequests((tasks[12].data || []).filter(Boolean));
     setTemporaryAssignments((tasks[13].data || []).filter(Boolean));
+    const {data:directoryRows,error:directoryError}=await supabase.rpc('academic_active_substitute_directory',{p_institution_id:institutionId});
+    if(directoryError){setSubstituteDirectory([]);setError('Daftar guru pengganti gagal dimuat: '+directoryError.message);}
+    else setSubstituteDirectory((directoryRows||[]).filter(x=>x.auth_user_id&&x.auth_user_id!==currentUserId));
     setTeacherAccounts(tasks[14].data || []);
     setExaminerAssignments(tasks[15]?.data || []);
     const {data:nominations,error:nominationError}=await supabase.from('academic_level_exam_nominations').select('*').eq('institution_id',institutionId).order('nominated_at',{ascending:false});
@@ -1607,7 +1611,7 @@ useEffect(()=>{
   }
 
   const teacherAuthId = teacher => teacher?.user_id || teacherAccounts.find(a=>a.teacher_id===teacher?.id)?.user_id || '';
-  const activeSubstituteTeachers = teachers.map(t=>({...t,authUserId:teacherAuthId(t)})).filter(t=>t.status==='active'&&t.active!==false&&t.authUserId&&t.authUserId!==currentUserId);
+  const activeSubstituteTeachers = substituteDirectory.map(t=>({id:t.teacher_id,full_name:t.full_name,authUserId:t.auth_user_id}));
   async function submitTeacherAbsenceRequest(e){
     e.preventDefault();
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
