@@ -1653,7 +1653,7 @@ useEffect(()=>{
       setBusy(false);
       return;
     }
-    setNotice('Cuti disetujui. Guru pengganti sementara ditetapkan per kelas; penugasan guru utama tetap tersimpan.');
+    setNotice(r.request_type==='single_meeting'?'Izin satu hari disetujui. Guru pengganti ditetapkan hanya untuk tanggal izin; penugasan guru utama tetap tersimpan.':'Cuti disetujui. Guru pengganti sementara ditetapkan per kelas; penugasan guru utama tetap tersimpan.');
     await loadAll();setBusy(false);
   }
   async function approveSingleDayAbsence(r){
