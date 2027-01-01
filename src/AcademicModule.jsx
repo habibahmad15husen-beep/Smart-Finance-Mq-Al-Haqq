@@ -380,12 +380,18 @@ useEffect(()=>{
   const isInitialPeriod=initialPeriodKeyRef.current===null;
   const periodChanged=!isInitialPeriod&&initialPeriodKeyRef.current!==periodKey;
   initialPeriodKeyRef.current=periodKey;
-  setDailyPeriodId(old=>old||activePeriod.id);
-  setExamPeriodId(old=>old||activePeriod.id);
-  setAttendanceForm(old=>({...old,period_id:old.period_id||activePeriod.id}));
-  setEvalForm(old=>({...old,period_id:old.period_id||activePeriod.id}));
-  setIqroReportPeriodId(old=>old||activePeriod.id);
-  if(periodChanged){
+  if(isInitialPeriod){
+    setDailyPeriodId(old=>old||activePeriod.id);
+    setExamPeriodId(old=>old||activePeriod.id);
+    setAttendanceForm(old=>({...old,period_id:old.period_id||activePeriod.id}));
+    setEvalForm(old=>({...old,period_id:old.period_id||activePeriod.id}));
+    setIqroReportPeriodId(old=>old||activePeriod.id);
+  }else if(periodChanged){
+    setDailyPeriodId(activePeriod.id);
+    setExamPeriodId(activePeriod.id);
+    setAttendanceForm(old=>({...old,period_id:activePeriod.id}));
+    setEvalForm(old=>({...old,period_id:activePeriod.id}));
+    setIqroReportPeriodId(activePeriod.id);
     setDailyMeeting(null);
     setExamLoaded(false);
     setExamScheduleLoaded(false);
