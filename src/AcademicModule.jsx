@@ -1304,8 +1304,8 @@ useEffect(()=>{
     try{
       const reportClass=classes.find(c=>c.id===student.class_id);
       const {data:historyRows,error:historyError}=await supabase.from('academic_student_class_history')
-        .select('id,from_class_id,to_class_id,from_class_name,to_class_name,from_level,to_level,effective_date,movement_type')
-        .eq('institution_id',institutionId).eq('student_id',item.student_id).order('effective_date',{ascending:true});
+        .select('id,from_class_id,to_class_id,from_class_name,to_class_name,from_level,to_level,effective_date,movement_type,created_at')
+        .eq('institution_id',institutionId).eq('student_id',item.student_id).order('effective_date',{ascending:true}).order('created_at',{ascending:true});
       if(historyError)throw new Error('Riwayat perpindahan jenjang gagal dimuat: '+historyError.message);
       const history=(historyRows||[]).filter(h=>h.effective_date);
       const normalizeLevel=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
