@@ -118,6 +118,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [attendanceSummaries,setAttendanceSummaries]=useState([]);
   const [meetings,setMeetings]=useState([]);
   const [teachers,setTeachers]=useState([]);
+  const [substituteDirectory,setSubstituteDirectory]=useState([]);
   const [reportSettings,setReportSettings]=useState({leader_name:'',leader_signature_path:''});
   const [reportTeacherSignatures,setReportTeacherSignatures]=useState([]);
   const [reportSignatureTeacherId,setReportSignatureTeacherId]=useState('');
@@ -397,7 +398,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       supabase.from('academic_examiner_assignments').select('*').eq('institution_id',institutionId).order('created_at',{ascending:false}),
       supabase.from('academic_iqro_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false}),
       supabase.from('academic_pra_quran_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false}),
-      supabase.from('academic_qiroatul_pra_tahfizh_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false})
+      supabase.from('academic_qiroatul_pra_tahfizh_level_exams').select('*').eq('institution_id',institutionId).order('exam_date',{ascending:false}),
+      supabase.rpc('academic_active_substitute_directory',{p_institution_id:institutionId})
     ]);
     const failed = tasks.find(x => x.error);
     if (failed) { setError(failed.error.message); return; }
@@ -1603,7 +1605,7 @@ useEffect(()=>{
   }
 
   const teacherAuthId = teacher => teacher?.user_id || teacherAccounts.find(a=>a.teacher_id===teacher?.id)?.user_id || '';
-  const activeSubstituteTeachers = teachers.map(t=>({...t,authUserId:teacherAuthId(t)})).filter(t=>t.status==='active'&&t.active!==false&&t.authUserId&&t.authUserId!==currentUserId);
+  const activeSubstituteTeachers = substituteDirectory.map(t=>({...t,authUserId:t.auth_user_id})).filter(t=>t.authUserId&&t.authUserId!==currentUserId);
   async function submitTeacherAbsenceRequest(e){
     e.preventDefault();
     const uid=(await supabase.auth.getUser()).data.user?.id||null;
