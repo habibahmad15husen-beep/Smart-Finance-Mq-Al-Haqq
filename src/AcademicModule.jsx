@@ -1835,8 +1835,9 @@ useEffect(()=>{
   const canExamineSelectedLevel = !isTeacher || (loggedInTeacherIds.length>0 && examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope===levelExamType && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam)));
   const firstAssignedLevelExam = levelExamOptions.find(o=>examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope===o.value && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam)));
   useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineAnyLevel)setTab('dashboard');},[isTeacher,tab,canExamineAnyLevel]);
+  const activeTemporaryAssignments = temporaryAssignments.filter(x=>x.substitute_teacher_user_id===currentUserId&&x.status==='active'&&x.start_date<=todayForExam&&x.end_date>=todayForExam);
   const tabs = isTeacher
-    ? [['dashboard','Dashboard'],...(temporaryAssignments.some(x=>x.substitute_teacher_user_id===currentUserId&&x.status==='active')?[['substituteTasks','Tugas Pengganti']]:[]),['students','Santri Binaan'],['daily','Pembelajaran Harian'],['leave','Pengajuan Izin & Cuti'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['nominateExam','Pengajuan Ujian'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
+    ? [['dashboard','Dashboard'],...(activeTemporaryAssignments.length>0?[['substituteTasks','Tugas Pengganti']]:[]),['students','Santri Binaan'],['daily','Pembelajaran Harian'],['leave','Pengajuan Izin & Cuti'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['nominateExam','Pengajuan Ujian'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
     : [['dashboard','Dashboard'],['students','Data Santri'],['promotions','Kenaikan Level'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['leaveAdmin','Izin & Cuti Guru'],['teachingRecap','Rekap Mengajar'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Level'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['examiners','Manajemen Penguji'],['teachers','Data Pengajar'] ,['curriculum','Bank Materi'] ];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
@@ -2308,7 +2309,7 @@ useEffect(()=>{
       <div style={panel}>
         <h3 style={{marginTop:0}}>Tugas Pengganti</h3>
         <p style={{fontSize:13,color:'#718075'}}>Daftar kelas yang ditugaskan Admin untuk Anda gantikan. Tugas hanya berlaku pada tanggal yang tercantum.</p>
-        {temporaryAssignments.filter(x=>x.substitute_teacher_user_id===currentUserId&&x.status==='active').length===0?<p style={{fontSize:13,color:'#718075'}}>Belum ada tugas pengganti aktif.</p>:temporaryAssignments.filter(x=>x.substitute_teacher_user_id===currentUserId&&x.status==='active').map(x=>{const cl=classes.find(c=>c.id===x.class_id);const mainTeacher=teachers.find(t=>teacherAuthId(t)===x.original_teacher_user_id);return <div key={x.id} style={{padding:12,marginBottom:9,border:'1px solid #d5e3d7',borderRadius:10,background:'#f6faf6'}}>
+        {activeTemporaryAssignments.length===0?<p style={{fontSize:13,color:'#718075'}}>Belum ada tugas pengganti yang berlaku hari ini.</p>:activeTemporaryAssignments.map(x=>{const cl=classes.find(c=>c.id===x.class_id);const mainTeacher=teachers.find(t=>teacherAuthId(t)===x.original_teacher_user_id);return <div key={x.id} style={{padding:12,marginBottom:9,border:'1px solid #d5e3d7',borderRadius:10,background:'#f6faf6'}}>
           <b>{cl?.name||'Kelas'} · {cl?.level||''}</b>
           <div style={{fontSize:13,marginTop:5}}>Guru utama: {mainTeacher?.full_name||'Guru utama'}</div>
           <div style={{fontSize:13,marginTop:3}}>Tanggal tugas: <b>{x.start_date===x.end_date?x.start_date:x.start_date+' s.d. '+x.end_date}</b></div>
