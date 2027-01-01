@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { jsPDF } from 'jspdf';
 import lpptkaLogoBase64 from './logo-lpptka.base64?raw';
@@ -373,9 +373,29 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
-  useEffect(()=>{if(!activePeriod?.id)return;setDailyPeriodId(activePeriod.id);setExamPeriodId(activePeriod.id);setAttendanceForm(old=>({...old,period_id:activePeriod.id}));setEvalForm(old=>({...old,period_id:activePeriod.id}));setIqroReportPeriodId(activePeriod.id);setDailyMeeting(null);setExamLoaded(false);setExamScheduleLoaded(false);setExamScores({});setExamStatuses({});setExamDates({'1':'','2':'','3':''});},[activePeriod?.id]);
+  const initialPeriodKeyRef=useRef(null);
+useEffect(()=>{
+  if(!sessionRestored||!activePeriod?.id)return;
+  const periodKey=`${institutionId}:${activePeriod.id}`;
+  const isInitialPeriod=initialPeriodKeyRef.current===null;
+  const periodChanged=!isInitialPeriod&&initialPeriodKeyRef.current!==periodKey;
+  initialPeriodKeyRef.current=periodKey;
+  setDailyPeriodId(old=>old||activePeriod.id);
+  setExamPeriodId(old=>old||activePeriod.id);
+  setAttendanceForm(old=>({...old,period_id:old.period_id||activePeriod.id}));
+  setEvalForm(old=>({...old,period_id:old.period_id||activePeriod.id}));
+  setIqroReportPeriodId(old=>old||activePeriod.id);
+  if(periodChanged){
+    setDailyMeeting(null);
+    setExamLoaded(false);
+    setExamScheduleLoaded(false);
+    setExamScores({});
+    setExamStatuses({});
+    setExamDates({'1':'','2':'','3':''});
+  }
+},[sessionRestored,activePeriod?.id,institutionId]);
   useEffect(() => { loadAll(); (async()=>{const {data:userData}=await supabase.auth.getUser();if(userData.user){setCurrentUserId(userData.user.id);const {data:member}=await supabase.from('academic_members').select('role').eq('institution_id',institutionId).eq('user_id',userData.user.id).maybeSingle();if(member?.role)setMemberRole(member.role);}})(); }, [institutionId]);
-  useEffect(()=>{if(tab==='daily'&&(!dailyMeeting||dailyMeeting.status==='completed')){setDailyDate(localDateString());setDailyMeeting(null);}},[tab]);
+  useEffect(()=>{if(sessionRestored&&tab==='daily'&&(!dailyMeeting||dailyMeeting.status==='completed')){setDailyDate(localDateString());setDailyMeeting(null);}},[sessionRestored,tab]);
   useEffect(()=>{
     if(!currentUserId||!institutionId)return;
     const key='mqku-academic-session-v1:'+institutionId+':'+currentUserId;
