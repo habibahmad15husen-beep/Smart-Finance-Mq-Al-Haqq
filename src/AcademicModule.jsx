@@ -360,14 +360,15 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(file.size>1024*1024){setError('Ukuran tanda tangan maksimal 1 MB.');return;}
     setReportSignatureBusy(true);setError('');setNotice('');
     try{
+      const teacher=kind==='teacher'?teachers.find(t=>t.id===teacherId):null;
+      const userId=kind==='teacher'?(teacher?.user_id||teacherAccounts.find(a=>a.teacher_id===teacherId)?.user_id):null;
+      if(kind==='teacher'&&!userId)throw new Error('Akun login guru belum terhubung. Hubungkan akun guru terlebih dahulu.');
       const path=kind==='leader'?`${institutionId}/leader.png`:`${institutionId}/teachers/${teacherId}.png`;
       const {error:uploadError}=await supabase.storage.from('academic-report-signatures').upload(path,file,{upsert:true,contentType:'image/png'});
       if(uploadError)throw uploadError;
       if(kind==='leader'){
         const {error:e}=await supabase.from('academic_report_settings').upsert({institution_id:institutionId,leader_name:String(reportSettings.leader_name||'').trim(),leader_signature_path:path,updated_at:new Date().toISOString(),updated_by:currentUserId||null},{onConflict:'institution_id'});if(e)throw e;
       }else{
-        const teacher=teachers.find(t=>t.id===teacherId);const userId=teacher?.user_id||teacherAccounts.find(a=>a.teacher_id===teacherId)?.user_id;
-        if(!userId)throw new Error('Akun login guru belum terhubung. Hubungkan akun guru terlebih dahulu.');
         const {error:e}=await supabase.from('academic_teacher_report_signatures').upsert({institution_id:institutionId,teacher_id:teacherId,user_id:userId,signature_path:path,updated_at:new Date().toISOString(),updated_by:currentUserId||null},{onConflict:'institution_id,teacher_id'});if(e)throw e;
       }
       setNotice('Tanda tangan berhasil disimpan.');await loadReportSettings();
