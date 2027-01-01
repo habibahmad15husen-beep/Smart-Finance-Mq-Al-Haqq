@@ -1254,31 +1254,33 @@ useEffect(()=>{
       if(historyError)throw new Error('Riwayat perpindahan jenjang gagal dimuat: '+historyError.message);
       const history=(historyRows||[]).filter(h=>h.effective_date);
       const normalizeLevel=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-      const promotionRows=history.filter(h=>h.movement_type==='level_promotion').sort((a,b)=>String(a.effective_date).localeCompare(String(b.effective_date)));
-      const initialLevel=history[0]?.from_level||student.level||reportClass?.level||'Jenjang saat ini';
-      const initialClassId=history[0]?.from_class_id||student.class_id;
+      // Bentuk segmen kronologis per kelas dan jenjang. Setiap perpindahan efektif
+      // menutup segmen lama sehari sebelumnya agar presensi/nilai tidak bocor lintas kelas.
+      const movements=history.slice().sort((a,b)=>String(a.effective_date).localeCompare(String(b.effective_date))||String(a.created_at||'').localeCompare(String(b.created_at||'')));
+      const firstMove=movements[0];
+      let currentLevel=firstMove?.from_level||student.level||reportClass?.level||'Jenjang saat ini';
+      let currentClassId=firstMove?.from_class_id||student.class_id||null;
+      // Terapkan perpindahan sebelum awal periode untuk menentukan kelas/jenjang pembuka.
+      for(const move of movements){
+        if(String(move.effective_date)<String(period.start_date)){
+          currentLevel=move.to_level||currentLevel;
+          currentClassId=move.to_class_id||currentClassId;
+        }
+      }
       const rawSegments=[];
-      let current={level:initialLevel,start:period.start_date,classIds:new Set(initialClassId?[initialClassId]:[])};
-      const movements=history.filter(h=>h.movement_type!=='level_promotion'||promotionRows.includes(h)).sort((a,b)=>String(a.effective_date).localeCompare(String(b.effective_date)));
+      let current={level:currentLevel,start:period.start_date,classIds:[currentClassId].filter(Boolean)};
       for(const move of movements){
         const d=String(move.effective_date);
-        if(move.movement_type==='level_promotion'){
-          if(d>period.start_date&&d<=period.end_date){
-            current.end=new Date(new Date(d+'T00:00:00Z').getTime()-86400000).toISOString().slice(0,10);
-            rawSegments.push(current);
-            current={level:move.to_level||'Jenjang berikutnya',start:d,classIds:new Set(move.to_class_id?[move.to_class_id]:[])};
-          }else if(d<=period.start_date){current.level=move.to_level||current.level;current.classIds=new Set(move.to_class_id?[move.to_class_id]:[]);}
-        }else if(d>=period.start_date&&d<=period.end_date){
-          if(move.from_class_id)current.classIds.add(move.from_class_id);
-          if(move.to_class_id)current.classIds.add(move.to_class_id);
-        }else if(d<period.start_date&&move.to_class_id)current.classIds=new Set([move.to_class_id]);
+        if(d<period.start_date||d>period.end_date)continue;
+        const dayBefore=new Date(new Date(d+'T00:00:00Z').getTime()-86400000).toISOString().slice(0,10);
+        if(dayBefore>=current.start)rawSegments.push({...current,end:dayBefore});
+        current={level:move.to_level||current.level,start:d,classIds:[move.to_class_id].filter(Boolean)};
       }
-      current.end=period.end_date;rawSegments.push(current);
-      let segments=rawSegments.map(seg=>({...seg,classIds:[...seg.classIds],start:seg.start<period.start_date?period.start_date:seg.start,end:seg.end>period.end_date?period.end_date:seg.end}))
+      rawSegments.push({...current,end:period.end_date});
+      const segments=rawSegments
+        .map(seg=>({...seg,classIds:[...new Set(seg.classIds.filter(Boolean))]}))
         .filter(seg=>seg.start<=seg.end&&seg.classIds.length);
       if(!segments.length)segments=[{level:reportClass?.level||student.level||'Jenjang saat ini',start:period.start_date,end:period.end_date,classIds:[student.class_id].filter(Boolean)}];
-      // Merge adjacent segments with the same level label; do not merge different assessment rubrics.
-      segments=segments.reduce((out,seg)=>{const prev=out[out.length-1];if(prev&&normalizeLevel(prev.level)===normalizeLevel(seg.level)){prev.end=seg.end;prev.classIds=[...new Set([...prev.classIds,...seg.classIds])];}else out.push({...seg});return out;},[]);
       const classIds=[...new Set(segments.flatMap(s=>s.classIds))];
       const [dailyResult,examResult,meetingResult,readingResult]=await Promise.all([
         supabase.from('academic_evaluations').select('id,class_id,assessment_date,teacher_note,strengths,improvement_note,next_target,memorization_target,memorization_progress,iqra_jilid,iqra_jilid_start,iqra_jilid_end,iqra_page_start,iqra_page_end,academic_rubrics(title),academic_scores(score,note,academic_rubric_criteria(name,weight,sort_order))').eq('institution_id',institutionId).eq('student_id',item.student_id).eq('period_id',item.period_id).gte('assessment_date',period.start_date).lte('assessment_date',period.end_date).order('assessment_date',{ascending:true}),
@@ -1314,7 +1316,15 @@ useEffect(()=>{
         const includeReading=!normalizeLevel(seg.level).includes('tahfizh')||normalizeLevel(seg.level).includes('pratahfizh');
         const readings=includeReading?readingRows.filter(r=>r.subject===readingSubject&&ids.has(r.academic_meetings?.class_id)&&inSegment(r.academic_meetings?.meeting_date)&&r.score!==null&&r.score!==undefined&&Number.isFinite(Number(r.score))&&Number(r.score)>=0&&Number(r.score)<=100):[];
         const readScores=readings.map(r=>Number(r.score)),readAvg=readScores.length?readScores.reduce((a,b)=>a+b,0)/readScores.length:null;
-        const exams=examRows.filter(r=>ids.has(r.class_id)&&(!r.assessment_date||inSegment(r.assessment_date))&&(!r.academic_curriculum_items?.level||normalizeLevel(r.academic_curriculum_items.level)===normalizeLevel(seg.level)));
+        const exams=examRows.filter(r=>{
+          if(!ids.has(r.class_id))return false;
+          const curriculumLevel=normalizeLevel(r.academic_curriculum_items?.level||'');
+          if(curriculumLevel&&curriculumLevel!==normalizeLevel(seg.level))return false;
+          // Tanggal ujian adalah penentu utama. Data lama tanpa tanggal hanya boleh
+          // masuk ke segmen kelas+jenjang yang cocok, bukan otomatis ke semua segmen.
+          if(r.assessment_date)return inSegment(r.assessment_date);
+          return !!curriculumLevel;
+        });
         const completedDays=[1,2,3].filter(day=>exams.some(r=>Number(r.exam_day)===day));
         const examComplete=exams.length>0&&completedDays.length===3&&exams.every(r=>['present','makeup_completed','not_submitted'].includes(r.attendance_status)&&r.score!==null&&r.score!==undefined);
         const examAvg=examComplete?exams.reduce((sum,r)=>sum+Number(r.score),0)/exams.length:null;
