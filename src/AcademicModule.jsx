@@ -1675,13 +1675,16 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(e1)setError('Pengajuan gagal: '+e1.message);else{setNotice('Pengajuan terkirim ke admin.');setSubstituteTeacherId('');setSubstitutionReason('');await loadAll();}setBusy(false);
   }
   async function reviewSubstitutionRequest(r,approved){
-    setBusy(true);setError('');const uid=(await supabase.auth.getUser()).data.user?.id||null;
-    const {error:e1}=await supabase.from('academic_teacher_substitution_requests').update({status:approved?'approved':'rejected',reviewed_by:uid,reviewed_at:new Date().toISOString()}).eq('id',r.id).eq('status','pending');
-    if(e1){setError(e1.message);setBusy(false);return;}
-    if(approved){const {data:m,error:me}=await supabase.from('academic_meetings').select('id').eq('class_id',r.class_id).eq('meeting_date',r.meeting_date).maybeSingle();if(me){setError(me.message);setBusy(false);return;}
-      const base={institution_id:r.institution_id,class_id:r.class_id,period_id:r.period_id,meeting_date:r.meeting_date,teacher_user_id:assignments.find(a=>a.class_id===r.class_id)?.teacher_user_id||r.requested_by,substitute_teacher_user_id:r.proposed_teacher_user_id,substitution_request_id:r.id};
-      const result=m?await supabase.from('academic_meetings').update(base).eq('id',m.id):await supabase.from('academic_meetings').insert(base);
-      if(result.error){setError('Persetujuan tersimpan tetapi penugasan pertemuan gagal: '+result.error.message);setBusy(false);await loadAll();return;}}
+    setBusy(true);setError('');
+    if(approved){
+      const {error:rpcError}=await supabase.rpc('approve_academic_substitution_request',{p_request_id:r.id});
+      if(rpcError){setError(rpcError.message);setBusy(false);await loadAll();return;}
+    }else{
+      const uid=(await supabase.auth.getUser()).data.user?.id||null;
+      const {data:updated,error:rejectError}=await supabase.from('academic_teacher_substitution_requests').update({status:'rejected',reviewed_by:uid,reviewed_at:new Date().toISOString()}).eq('id',r.id).eq('status','pending').select('id').maybeSingle();
+      if(rejectError){setError(rejectError.message);setBusy(false);return;}
+      if(!updated){setError('Pengajuan sudah diproses. Muat ulang data sebelum melanjutkan.');setBusy(false);await loadAll();return;}
+    }
     setNotice(approved?'Guru pengganti disetujui.':'Pengajuan ditolak.');await loadAll();setBusy(false);
   }
   async function assignSubstituteByAdmin(){
