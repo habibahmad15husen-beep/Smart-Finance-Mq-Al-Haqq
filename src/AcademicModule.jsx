@@ -1021,6 +1021,18 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
       const rubric=allowedRubrics.find(r=>r.title===subject);
       const cs=criteria.filter(c=>c.rubric_id===rubric?.id);
       if(!rubric||!cs.length){setError('Rubrik atau kriteria penilaian '+subject+' belum tersedia. Hubungi admin.');return;}
+      for(const criterion of cs){
+        const rawScore=subjectScores[rubric.id]?.[criterion.id];
+        if(rawScore===undefined||rawScore===null||String(rawScore).trim()===''){
+          setError('Lengkapi nilai '+criterion.name+' pada materi '+subject+'. Nilai tidak boleh terisi otomatis.');
+          return;
+        }
+        const score=Number(rawScore);
+        if(!Number.isFinite(score)||score<0||score>100){
+          setError('Nilai '+criterion.name+' pada materi '+subject+' harus berupa angka 0–100.');
+          return;
+        }
+      }
       if(subject==='Bacaan Iqra'){
         const p=subjectProgress[rubric.id]||{};
         if(!p.iqra_start_date||!p.iqra_end_date||!p.iqra_jilid_start||!p.iqra_jilid_end||!p.iqra_page_start||!p.iqra_page_end){setError('Lengkapi seluruh data perkembangan Bacaan Iqra.');return;}
@@ -1053,7 +1065,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
             teacher_note:n.teacher_note||null,strengths:n.strengths||null,
             improvement_note:n.improvement_note||null,next_target:n.next_target||null,created_by:userId
           },
-          scores:cs.map(c=>({criterion_id:c.id,score:Number(subjectScores[rubric.id]?.[c.id]??80),note:null})),
+          scores:cs.map(c=>({criterion_id:c.id,score:Number(subjectScores[rubric.id][c.id]),note:null})),
           items:(subjectItems[rubric.id]||[]).map(curriculum_item_id=>({curriculum_item_id,completion_status:'taught'}))
         };
       });
