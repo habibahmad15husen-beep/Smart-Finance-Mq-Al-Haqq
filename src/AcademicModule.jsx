@@ -118,6 +118,11 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [attendanceSummaries,setAttendanceSummaries]=useState([]);
   const [meetings,setMeetings]=useState([]);
   const [teachers,setTeachers]=useState([]);
+  const [reportSettings,setReportSettings]=useState({leader_name:'',leader_signature_path:''});
+  const [reportTeacherSignatures,setReportTeacherSignatures]=useState([]);
+  const [reportSignatureTeacherId,setReportSignatureTeacherId]=useState('');
+  const [reportSettingsLoading,setReportSettingsLoading]=useState(false);
+  const [reportSignatureBusy,setReportSignatureBusy]=useState(false);
   const [substitutionRequests,setSubstitutionRequests]=useState([]);
   const [absenceRequests,setAbsenceRequests]=useState([]);
   const [temporaryAssignments,setTemporaryAssignments]=useState([]);
@@ -323,6 +328,53 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
 
   function iqraJourney(item){const rows=evaluations.filter(x=>x.student_id===item.student_id&&x.period_id===item.period_id&&rubrics.find(r=>r.id===x.rubric_id)?.title==='Bacaan Iqra').sort((a,b)=>String(a.assessment_date).localeCompare(String(b.assessment_date)));const first=rows[0]||null,last=rows[rows.length-1]||null;const start=item.iqra_jilid_start||first?.iqra_jilid||null;const end=item.iqra_jilid_end||item.iqra_jilid||last?.iqra_jilid||null;const startPage=item.iqra_page_start||first?.iqra_page_start||null;const endPage=item.iqra_page_end||last?.iqra_page_end||null;const startDate=item.iqra_start_date||first?.assessment_date||null;const endDate=item.iqra_end_date||item.assessment_date||last?.assessment_date||null;const position=(j,p)=>Number(j||0)*10000+Number(p||0);const status=!start||!end?'Belum ada data':position(end,endPage)>position(start,startPage)?'Meningkat':position(end,endPage)===position(start,startPage)?'Tetap':'Perlu ditinjau';const score=item.academic_scores||[];const total=score.reduce((sum,x)=>sum+Number(x.score||0)*Number(x.academic_rubric_criteria?.weight||0)/100,0);return {first:{assessment_date:startDate,iqra_jilid:start,iqra_page_start:startPage,iqra_page_end:startPage},last:{assessment_date:endDate,iqra_jilid:end,iqra_page_start:endPage,iqra_page_end:endPage},status,grade:score.length?gradeFor(total):'-',score:score.length?total:null};}
 
+  async function loadReportSettings(){
+    if(!institutionId)return;
+    setReportSettingsLoading(true);
+    try{
+      const [settingsResult,signaturesResult]=await Promise.all([
+        supabase.from('academic_report_settings').select('institution_id,leader_name,leader_signature_path').eq('institution_id',institutionId).maybeSingle(),
+        supabase.from('academic_teacher_report_signatures').select('teacher_id,user_id,signature_path').eq('institution_id',institutionId)
+      ]);
+      if(settingsResult.error)throw settingsResult.error;
+      if(signaturesResult.error)throw signaturesResult.error;
+      setReportSettings(settingsResult.data||{leader_name:'',leader_signature_path:''});
+      setReportTeacherSignatures(signaturesResult.data||[]);
+    }catch(e){setError('Pengaturan tanda tangan rapor belum dapat dimuat. Pastikan migrasi database sudah diterapkan. '+(e.message||''));}
+    finally{setReportSettingsLoading(false);}
+  }
+
+  async function saveReportLeaderName(){
+    setReportSignatureBusy(true);setError('');setNotice('');
+    try{
+      const payload={institution_id:institutionId,leader_name:String(reportSettings.leader_name||'').trim(),updated_at:new Date().toISOString(),updated_by:currentUserId||null};
+      const {error:e}=await supabase.from('academic_report_settings').upsert(payload,{onConflict:'institution_id'});
+      if(e)throw e;setNotice('Nama Pimpinan Markaz berhasil disimpan.');await loadReportSettings();
+    }catch(e){setError('Nama Pimpinan Markaz gagal disimpan: '+e.message);}
+    finally{setReportSignatureBusy(false);}
+  }
+
+  async function uploadReportSignature(file,kind,teacherId=''){
+    if(!file)return;
+    if(file.type!=='image/png'){setError('Gunakan berkas PNG agar tanda tangan tetap jelas.');return;}
+    if(file.size>1024*1024){setError('Ukuran tanda tangan maksimal 1 MB.');return;}
+    setReportSignatureBusy(true);setError('');setNotice('');
+    try{
+      const path=kind==='leader'?`${institutionId}/leader.png`:`${institutionId}/teachers/${teacherId}.png`;
+      const {error:uploadError}=await supabase.storage.from('academic-report-signatures').upload(path,file,{upsert:true,contentType:'image/png'});
+      if(uploadError)throw uploadError;
+      if(kind==='leader'){
+        const {error:e}=await supabase.from('academic_report_settings').upsert({institution_id:institutionId,leader_name:String(reportSettings.leader_name||'').trim(),leader_signature_path:path,updated_at:new Date().toISOString(),updated_by:currentUserId||null},{onConflict:'institution_id'});if(e)throw e;
+      }else{
+        const teacher=teachers.find(t=>t.id===teacherId);const userId=teacher?.user_id||teacherAccounts.find(a=>a.teacher_id===teacherId)?.user_id;
+        if(!userId)throw new Error('Akun login guru belum terhubung. Hubungkan akun guru terlebih dahulu.');
+        const {error:e}=await supabase.from('academic_teacher_report_signatures').upsert({institution_id:institutionId,teacher_id:teacherId,user_id:userId,signature_path:path,updated_at:new Date().toISOString(),updated_by:currentUserId||null},{onConflict:'institution_id,teacher_id'});if(e)throw e;
+      }
+      setNotice('Tanda tangan berhasil disimpan.');await loadReportSettings();
+    }catch(e){setError('Unggah tanda tangan gagal: '+e.message);}
+    finally{setReportSignatureBusy(false);}
+  }
+
   async function loadAll() {
     setError('');
     const tasks = await Promise.all([
@@ -361,6 +413,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setAssignments((tasks[6].data || []).filter(Boolean));
     setCurriculumItems(tasks[7].data || []);
     setTeachers(tasks[8].data || []);
+    if(!reportSignatureTeacherId&&(tasks[8].data||[]).length)setReportSignatureTeacherId(tasks[8].data[0].id);
     setAttendanceSummaries(tasks[9].data || []);
     setMeetings((tasks[10].data || []).filter(Boolean));
     setSubstitutionRequests(tasks[11].data || []);
@@ -373,6 +426,7 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   }
 
   useEffect(() => { if(examClassId&&activePeriod?.id){loadSemesterExamSchedule();loadSemesterExamRows();} }, [examClassId,activePeriod?.id,institutionId]);
+  useEffect(()=>{if(tab==='reportSettings'&&!isTeacher)loadReportSettings();},[tab,institutionId,isTeacher]);
   const initialPeriodKeyRef=useRef(null);
 useEffect(()=>{
   if(!sessionRestored||!activePeriod?.id)return;
@@ -1760,7 +1814,7 @@ useEffect(()=>{
   useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineAnyLevel)setTab('dashboard');},[isTeacher,tab,canExamineAnyLevel]);
   const tabs = isTeacher
     ? [['dashboard','Dashboard'],['students','Santri Binaan'],['daily','Pembelajaran Harian'],['leave','Pengajuan Izin & Cuti'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['nominateExam','Pengajuan Ujian'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
-    : [['dashboard','Dashboard'],['students','Data Santri'],['promotions','Kenaikan Level'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['leaveAdmin','Izin & Cuti Guru'],['teachingRecap','Rekap Mengajar'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Level'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['examiners','Manajemen Penguji'],['teachers','Data Pengajar'],['curriculum','Bank Materi']];
+    : [['dashboard','Dashboard'],['students','Data Santri'],['promotions','Kenaikan Level'],['classes','Kelompok Kelas'],['periods','Periode'],['daily','Pembelajaran Harian'],['leaveAdmin','Izin & Cuti Guru'],['teachingRecap','Rekap Mengajar'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['iqroExam','Ujian Kenaikan Level'],['evaluations','Riwayat & Rapor'],['assignments','Akun & Penugasan'],['examiners','Manajemen Penguji'],['teachers','Data Pengajar'],['curriculum','Bank Materi'],['reportSettings','Tanda Tangan Rapor']];
 
   return <section style={{ marginTop: 16, color: '#24412f' }}>
     {teacherStatusDialog&&<div onClick={e=>e.stopPropagation()} style={{position:'fixed',inset:0,zIndex:2147483000,background:'rgba(20,48,34,.42)',display:'flex',alignItems:'center',justifyContent:'center',padding:18,pointerEvents:'auto',isolation:'isolate'}}><div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" style={{...panel,position:'relative',zIndex:1,pointerEvents:'auto',width:'100%',maxWidth:430,borderRadius:18,boxShadow:'0 16px 48px rgba(20,48,34,.22)',padding:20}}>
@@ -1814,10 +1868,28 @@ useEffect(()=>{
         assignments:<><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M17 8h4M19 6v4"/></>,
         examiners:<><path d="M12 3 20 7v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="m8 12 2.5 2.5L16 9"/></>,
         teachers:<><circle cx="12" cy="7" r="3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></>,
-        curriculum:<><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></>
+        curriculum:<><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></>,
+        reportSettings:<><path d="M7 3h10v18H7z"/><path d="M9 8h6M9 12h6M9 16h3"/></>
       };
       return <button key={key} onClick={() => { setTab(key); setError(''); setNotice(''); }} style={{ ...((tab===key)?btn:softBtn),minWidth:0,whiteSpace:'normal' }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[key]||<circle cx="12" cy="12" r="8"/>}</svg><span>{title}</span></button>;
     })}</div>
+
+
+    {tab==='reportSettings'&&!isTeacher&&<div style={{display:'grid',gap:14}}>
+      <div style={panel}>
+        <h3 style={{marginTop:0}}>Identitas dan Tanda Tangan Rapor</h3>
+        <p style={{fontSize:13,color:'#718075'}}>Pengaturan ini berlaku untuk seluruh rapor Akademik MQKU. Berkas tanda tangan disimpan pada penyimpanan privat dan hanya dapat dibaca anggota Akademik yang terdaftar.</p>
+        {reportSettingsLoading?<p>Memuat pengaturan...</p>:<>
+          <label style={{display:'grid',gap:6}}><span style={labelStyle}>Nama Pimpinan Markaz Quran</span><input style={fieldStyle} value={reportSettings.leader_name||''} onChange={e=>setReportSettings(v=>({...v,leader_name:e.target.value}))} placeholder="Masukkan nama lengkap pimpinan"/></label>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:10}}><button type="button" style={btn} disabled={reportSignatureBusy} onClick={saveReportLeaderName}>Simpan nama pimpinan</button><label style={{...softBtn,display:'inline-flex',alignItems:'center',cursor:'pointer'}}>Unggah tanda tangan pimpinan (PNG)<input type="file" accept="image/png" disabled={reportSignatureBusy} style={{display:'none'}} onChange={e=>{uploadReportSignature(e.target.files?.[0],'leader');e.target.value='';}}/></label></div>
+          <p style={{fontSize:12,color:'#718075'}}>Status tanda tangan pimpinan: {reportSettings.leader_signature_path?'Sudah tersimpan':'Belum diunggah'}</p>
+          <hr style={{border:0,borderTop:'1px solid #dce9df',margin:'18px 0'}}/>
+          <h4 style={{margin:'0 0 8px'}}>Tanda Tangan Guru Kelas</h4>
+          <label style={{display:'grid',gap:6}}><span style={labelStyle}>Pilih guru</span><MQSelect style={fieldStyle} value={reportSignatureTeacherId} onChange={e=>setReportSignatureTeacherId(e.target.value)}><option value="">Pilih guru</option>{teachers.map(t=><option key={t.id} value={t.id}>{t.full_name}</option>)}</MQSelect></label>
+          {reportSignatureTeacherId&&<><p style={{fontSize:12,color:'#718075'}}>Akun login: {(teachers.find(t=>t.id===reportSignatureTeacherId)?.user_id||teacherAccounts.find(a=>a.teacher_id===reportSignatureTeacherId)?.user_id)?'Terhubung':'Belum terhubung'}. Tanda tangan akan dipasangkan dengan ID guru ini.</p><label style={{...softBtn,display:'inline-flex',alignItems:'center',cursor:'pointer',marginTop:4}}>Unggah tanda tangan guru (PNG)<input type="file" accept="image/png" disabled={reportSignatureBusy} style={{display:'none'}} onChange={e=>{uploadReportSignature(e.target.files?.[0],'teacher',reportSignatureTeacherId);e.target.value='';}}/></label><p style={{fontSize:12,color:'#718075'}}>Status: {reportTeacherSignatures.some(x=>x.teacher_id===reportSignatureTeacherId)?'Sudah tersimpan':'Belum diunggah'}</p></>}
+        </>}
+      </div>
+    </div>}
 
     {tab==='dashboard' && (()=>{
       const activeStudents=students.filter(x=>x.active!==false).length;
