@@ -1646,16 +1646,16 @@ useEffect(()=>{
     const eligible=classesToCover.every(x=>teachers.some(t=>t.user_id===x.substitute_teacher_user_id&&t.user_id!==r.requested_by&&t.status==='active'&&t.active!==false));
     if(!eligible){setError('Pastikan semua guru pengganti berstatus aktif.');return;}
     setBusy(true);setError('');setNotice('');
-    const {data,error}=await supabase.rpc('approve_academic_long_leave_atomically',{
-      p_request_id:r.id,
-      p_assignments:classesToCover
-    });
+    const isSingleDaySubstitute=r.request_type==='single_meeting'&&r.single_day_action==='substitute';
+    const {data,error}=isSingleDaySubstitute
+      ? await supabase.rpc('approve_academic_single_day_substitute_atomically',{p_request_id:r.id,p_assignments:classesToCover})
+      : await supabase.rpc('approve_academic_long_leave_atomically',{p_request_id:r.id,p_assignments:classesToCover});
     if(error){
-      setError('Persetujuan cuti tidak berhasil: '+error.message);
+      setError((isSingleDaySubstitute?'Persetujuan izin satu hari tidak berhasil: ':'Persetujuan cuti tidak berhasil: ')+error.message);
       setBusy(false);
       return;
     }
-    setNotice('Cuti disetujui. Guru pengganti sementara ditetapkan per kelas; penugasan guru utama tetap tersimpan.');
+    setNotice(isSingleDaySubstitute?'Izin satu hari disetujui. Guru pengganti ditetapkan untuk tanggal tersebut.':'Cuti disetujui. Guru pengganti sementara ditetapkan per kelas; penugasan guru utama tetap tersimpan.');
     await loadAll();setBusy(false);
   }
   async function approveSingleDayAbsence(r){
