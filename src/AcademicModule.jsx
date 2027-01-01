@@ -1511,26 +1511,23 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     setBusy(false);
   }
   async function approveLongLeave(r){
-    const uid=(await supabase.auth.getUser()).data.user?.id||null;
     const choices=leaveSubstituteByRequest[r.id]||r.proposed_substitutes||{};
     if((r.class_ids||[]).some(classId=>!leaveSubstituteConfirmed[r.id]?.[classId])){setError('Konfirmasikan kesediaan calon pengganti untuk setiap kelas terlebih dahulu.');return;}
-    const classesToCover=(r.class_ids||[]).map(classId=>({classId,original:assignments.find(a=>a.class_id===classId)?.teacher_user_id||r.requested_by,substitute:choices[classId]}));
+    const classesToCover=(r.class_ids||[]).map(classId=>({class_id:classId,substitute_teacher_user_id:choices[classId]}));
     if(!classesToCover.length){setError('Pengajuan tidak memiliki kelas yang dapat ditugaskan.');return;}
-    if(classesToCover.some(x=>!x.substitute)){setError('Pilih guru pengganti untuk setiap kelas.');return;}
-    if(classesToCover.some(x=>x.original===x.substitute)){setError('Guru pengganti tidak boleh sama dengan guru utama kelas.');return;}
-    const eligible=classesToCover.every(x=>teachers.some(t=>t.user_id===x.substitute&&t.user_id!==r.requested_by&&t.status==='active'&&t.active!==false));
+    if(classesToCover.some(x=>!x.substitute_teacher_user_id)){setError('Pilih guru pengganti untuk setiap kelas.');return;}
+    const eligible=classesToCover.every(x=>teachers.some(t=>t.user_id===x.substitute_teacher_user_id&&t.user_id!==r.requested_by&&t.status==='active'&&t.active!==false));
     if(!eligible){setError('Pastikan semua guru pengganti berstatus aktif.');return;}
     setBusy(true);setError('');setNotice('');
-    for(const item of classesToCover){
-      const {data:conflicts,error:conflictError}=await supabase.from('academic_teacher_temporary_assignments').select('id').eq('class_id',item.classId).eq('status','active').lte('start_date',r.end_date).gte('end_date',r.start_date);
-      if(conflictError){setError('Gagal memeriksa konflik penugasan: '+conflictError.message);setBusy(false);return;}
-      if((conflicts||[]).length){setError('Ada penugasan sementara lain yang bertumpang tindih pada salah satu kelas. Selesaikan konflik tersebut terlebih dahulu.');setBusy(false);return;}
+    const {data,error}=await supabase.rpc('approve_academic_long_leave_atomically',{
+      p_request_id:r.id,
+      p_assignments:classesToCover
+    });
+    if(error){
+      setError('Persetujuan cuti tidak berhasil: '+error.message);
+      setBusy(false);
+      return;
     }
-    const rows=classesToCover.map(x=>({institution_id:institutionId,absence_request_id:r.id,class_id:x.classId,original_teacher_user_id:x.original,substitute_teacher_user_id:x.substitute,start_date:r.start_date,end_date:r.end_date,status:'active',created_by:uid}));
-    const {error:insertError}=await supabase.from('academic_teacher_temporary_assignments').insert(rows);
-    if(insertError){setError('Penugasan sementara gagal dibuat: '+insertError.message);setBusy(false);return;}
-    const {error:updateError}=await supabase.from('academic_teacher_absence_requests').update({status:'approved',resolution:'substitute',reviewed_by:uid,reviewed_at:new Date().toISOString(),admin_note:'Pengganti ditetapkan per kelas.'}).eq('id',r.id).eq('status','pending');
-    if(updateError){await supabase.from('academic_teacher_temporary_assignments').update({status:'cancelled'}).eq('absence_request_id',r.id).eq('status','active');setError('Penugasan dibatalkan karena status pengajuan gagal diperbarui: '+updateError.message);setBusy(false);return;}
     setNotice('Cuti disetujui. Guru pengganti sementara ditetapkan per kelas; penugasan guru utama tetap tersimpan.');
     await loadAll();setBusy(false);
   }
