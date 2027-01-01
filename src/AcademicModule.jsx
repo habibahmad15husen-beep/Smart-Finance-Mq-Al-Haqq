@@ -1563,23 +1563,12 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
     if(r.status!=='approved'||r.request_type!=='single_meeting'||r.single_day_action!=='holiday'){setError('Hanya persetujuan libur satu hari yang dapat dipulihkan.');return;}
     if(!window.confirm('Pulihkan jadwal kelas pada '+r.start_date+'? Guru akan dapat membuka kembali Pembelajaran Harian untuk kelas dan tanggal ini.'))return;
     setBusy(true);setError('');setNotice('');
-    const {data:meetings,error:meetingError}=await supabase.from('academic_meetings').select('id,class_id,session_outcome,absence_request_id').eq('institution_id',institutionId).eq('absence_request_id',r.id);
-    if(meetingError){setError('Gagal memeriksa catatan pertemuan: '+meetingError.message);setBusy(false);return;}
-    for(const meeting of (meetings||[])){
-      if(meeting.session_outcome!=='cancelled_no_replacement'){setError('Jadwal '+(classes.find(c=>c.id===meeting.class_id)?.name||'kelas')+' sudah berubah dan tidak dapat dipulihkan otomatis. Periksa riwayat pertemuan terlebih dahulu.');setBusy(false);return;}
-      const [attendance,evaluations]=await Promise.all([
-        supabase.from('academic_attendance_records').select('id').eq('meeting_id',meeting.id).limit(1),
-        supabase.from('academic_reading_evaluations').select('id').eq('meeting_id',meeting.id).limit(1)
-      ]);
-      if(attendance.error||evaluations.error){setError('Gagal memeriksa data pembelajaran sebelum pemulihan.');setBusy(false);return;}
-      if((attendance.data||[]).length||(evaluations.data||[]).length){setError('Pertemuan sudah memiliki data absensi atau evaluasi. Pemulihan otomatis dihentikan agar data tidak tertimpa.');setBusy(false);return;}
+    const {data,error}=await supabase.rpc('restore_academic_approved_holiday_atomically',{p_request_id:r.id});
+    if(error){
+      setError('Pemulihan jadwal gagal: '+error.message);
+      setBusy(false);
+      return;
     }
-    for(const meeting of (meetings||[])){
-      const {error}=await supabase.from('academic_meetings').update({session_outcome:'scheduled',absence_request_id:null,outcome_reason:null,status:'draft',updated_at:new Date().toISOString()}).eq('id',meeting.id).eq('absence_request_id',r.id).eq('session_outcome','cancelled_no_replacement');
-      if(error){setError('Pemulihan jadwal gagal: '+error.message);setBusy(false);return;}
-    }
-    const {error:updateError}=await supabase.from('academic_teacher_absence_requests').update({status:'cancelled',resolution:null,admin_note:'Persetujuan libur dipulihkan oleh admin; jadwal pembelajaran dibuka kembali.'}).eq('id',r.id).eq('status','approved');
-    if(updateError){setError('Jadwal sudah dibuka, tetapi riwayat pengajuan gagal diperbarui: '+updateError.message);setBusy(false);return;}
     setNotice('Jadwal berhasil dipulihkan. Guru dapat membuka kembali Pembelajaran Harian pada kelas dan tanggal tersebut. Riwayat pengajuan tetap tersimpan sebagai dibatalkan/dipulihkan.');
     await loadAll();setBusy(false);
   }
