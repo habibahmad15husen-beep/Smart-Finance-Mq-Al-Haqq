@@ -1835,7 +1835,7 @@ useEffect(()=>{
   const firstAssignedLevelExam = levelExamOptions.find(o=>examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope===o.value && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam)));
   useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineAnyLevel)setTab('dashboard');},[isTeacher,tab,canExamineAnyLevel]);
   const localToday = (()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');})();
-  const activeTemporaryAssignments = temporaryAssignments.filter(x=>x.substitute_teacher_user_id===currentUserId&&x.status==='active'&&x.start_date<=localDatePlusDays(3)&&x.end_date>=localToday&&x.start_date>=localDatePlusDays(0));
+  const activeTemporaryAssignments = temporaryAssignments.filter(x=>x.substitute_teacher_user_id===currentUserId&&x.status==='active'&&x.start_date<=localDatePlusDays(3)&&x.end_date>=localToday);
   useEffect(()=>{if(isTeacher&&tab==='substituteTasks'&&activeTemporaryAssignments.length===0)setTab('dashboard');},[isTeacher,tab,activeTemporaryAssignments.length]);
   const tabs = isTeacher
     ? [['dashboard','Dashboard'],...(activeTemporaryAssignments.length>0?[['substituteTasks','Tugas Pengganti']]:[]),['students','Santri Binaan'],['daily','Pembelajaran Harian'],['leave','Pengajuan Izin & Cuti'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['nominateExam','Pengajuan Ujian'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
