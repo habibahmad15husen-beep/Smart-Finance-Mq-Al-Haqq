@@ -7,6 +7,7 @@ const MQKU_ID = '3f70fd18-b970-4812-8e3a-6a0962504522';
 export default function AcademicPortal() {
   const [session, setSession] = useState(null);
   const [role, setRole] = useState('');
+  const [teacherGreeting, setTeacherGreeting] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -18,7 +19,7 @@ export default function AcademicPortal() {
 
   async function resolveAccess(currentSession) {
     setError('');
-    if (!currentSession?.user?.id) { setRole(''); setLoading(false); return; }
+    if (!currentSession?.user?.id) { setRole(''); setTeacherGreeting(null); setLoading(false); return; }
     const { data, error: memberError } = await supabase
       .from('academic_members')
       .select('role')
@@ -31,7 +32,26 @@ export default function AcademicPortal() {
     } else if (!data || !['admin','teacher'].includes(data.role)) {
       setError('Akun ini belum terdaftar sebagai anggota Akademik MQKU. Hubungi Admin MQKU.');
       setRole('');
-    } else setRole(data.role);
+    } else {
+      setRole(data.role);
+      if (data.role === 'teacher') {
+        const userId = currentSession.user.id;
+        let teacher = null;
+        const direct = await supabase.from('academic_teachers').select('full_name,gender').eq('institution_id', MQKU_ID).eq('user_id', userId).maybeSingle();
+        if (!direct.error && direct.data?.full_name) teacher = direct.data;
+        if (!teacher) {
+          const account = await supabase.from('academic_teacher_accounts').select('teacher_id').eq('institution_id', MQKU_ID).eq('user_id', userId).maybeSingle();
+          if (!account.error && account.data?.teacher_id) {
+            const linked = await supabase.from('academic_teachers').select('full_name,gender').eq('institution_id', MQKU_ID).eq('id', account.data.teacher_id).maybeSingle();
+            if (!linked.error && linked.data?.full_name) teacher = linked.data;
+          }
+        }
+        setTeacherGreeting(teacher ? {
+          name: teacher.full_name.trim(),
+          title: teacher.gender === 'P' ? 'Ustadzah' : teacher.gender === 'L' ? 'Ustadz' : ''
+        } : { name: currentSession.user.email || 'Nama belum terhubung', title: '' });
+      } else setTeacherGreeting(null);
+    }
     setLoading(false);
   }
 
@@ -46,6 +66,7 @@ export default function AcademicPortal() {
       if (!alive) return;
       setSession(nextSession);
       setRole('');
+      setTeacherGreeting(null);
       setLoading(true);
       Promise.resolve().then(() => resolveAccess(nextSession));
     });
@@ -87,7 +108,7 @@ export default function AcademicPortal() {
 
   async function logout() {
     await supabase.auth.signOut();
-    setSession(null); setRole(''); setPassword(''); setNewPassword(''); setConfirmPassword('');
+    setSession(null); setRole(''); setTeacherGreeting(null); setPassword(''); setNewPassword(''); setConfirmPassword('');
   }
 
   if (loading) return <main style={styles.center}>Memuat ruang Akademik MQKU...</main>;
@@ -111,7 +132,15 @@ export default function AcademicPortal() {
   return <main className="academic-accessibility" style={{minHeight:'100vh',background:'#f3f7f3',color:'#24412f',padding:'16px',boxSizing:'border-box'}}>
     <style>{` .academic-accessibility{font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#203b2b;color-scheme:light}.academic-accessibility *{box-sizing:border-box}.academic-accessibility p,.academic-accessibility small,.academic-accessibility label,.academic-accessibility td,.academic-accessibility th{line-height:1.55}.academic-accessibility label{font-size:15px!important;color:#294b37!important;font-weight:700}.academic-accessibility input:not([type=checkbox]):not([type=radio]),.academic-accessibility select,.academic-accessibility textarea{font-size:16px!important;min-height:48px;border:1.5px solid #aebfb2!important;border-radius:10px!important;color:#203b2b!important;background:#fff}.academic-accessibility select,.academic-accessibility option,.academic-accessibility input[type=date],.academic-accessibility input[type=time],.academic-accessibility input[type=datetime-local]{color-scheme:light;background-color:#fff!important;color:#203b2b!important}.academic-accessibility option{font-size:16px;background:#fff!important;color:#203b2b!important}.academic-accessibility input:focus,.academic-accessibility select:focus,.academic-accessibility textarea:focus{outline:3px solid #287b50!important;outline-offset:2px;border-color:#176443!important}.academic-accessibility button{font-size:15px;line-height:1.35;min-height:44px}.academic-accessibility h1,.academic-accessibility h2,.academic-accessibility h3,.academic-accessibility h4{line-height:1.35;color:#173f2c}.academic-accessibility table{border-collapse:separate;border-spacing:0;border:1.5px solid #b8c8bc;border-radius:10px;overflow:hidden}.academic-accessibility th{background:#e8f0ea!important;color:#203b2b!important;font-weight:800;border-bottom:2px solid #aebfb2!important}.academic-accessibility td{border-bottom:1px solid #cbd7ce!important}.academic-accessibility hr{border:0;border-top:1.5px solid #bdcbbf}.academic-accessibility [style*=\"borderBottom\"]{border-bottom-color:#c1cec4!important}.academic-accessibility [style*=\"border: 1px solid\"],.academic-accessibility [style*=\"border:1px solid\"]{border-color:#bdcbbf!important}.academic-accessibility :focus-visible{outline:3px solid #287b50;outline-offset:2px}@media(max-width:600px){.academic-accessibility{padding:12px!important;font-size:16px}.academic-accessibility label{font-size:14px!important}.academic-accessibility button{min-height:46px}}`}</style>
     <header style={{maxWidth:1000,margin:'0 auto 16px',padding:16,borderRadius:16,background:'#104a34',color:'#fff',display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}>
-      <div><strong>AKADEMIK MQKU</strong><div style={{fontSize:12,opacity:.85}}>{role==='admin'?'Admin Akademik':'Portal Guru'}</div></div>
+      <div>
+        <strong>AKADEMIK MQKU</strong>
+        <div style={{fontSize:12,opacity:.85}}>{role==='admin'?'Admin Akademik':'Portal Pengajar'}</div>
+        {role==='teacher' && <div style={{fontSize:16,fontWeight:800,marginTop:5,color:'#fff'}}>
+          {teacherGreeting?.name
+            ? 'Selamat Mengajar ' + (teacherGreeting.title ? teacherGreeting.title + ' ' : '') + teacherGreeting.name
+            : 'Memuat identitas pengajar...'}
+        </div>}
+      </div>
       <button onClick={logout} style={{...styles.button,width:'auto',background:'#fff',color:'#15583d'}}>Keluar</button>
     </header>
     <div style={{maxWidth:1000,margin:'0 auto'}}>
