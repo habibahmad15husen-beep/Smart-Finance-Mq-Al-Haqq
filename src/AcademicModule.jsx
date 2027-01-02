@@ -1916,113 +1916,73 @@ useEffect(()=>{
       </div>
     </div>}
 
-    {tab==='dashboard' && (()=>{
+    {tab==='dashboard' && (()=> {
       const activeStudents=students.filter(x=>x.active!==false).length;
-      const inactiveStudents=students.length-activeStudents;
       const activeClasses=classes.filter(x=>x.active!==false).length;
       const activeTeachers=teachers.filter(x=>x.active!==false).length;
-      const completedMeetings=meetings.filter(x=>x.status==='completed').length;
-      const totalMeetings=meetings.length;
-      const totalPresent=attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_present||0),0);
-      const totalAttendance=attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_total||0),0);
-      const attendanceRate=pct(totalPresent,totalAttendance);
-      const recentMeetings=meetings.slice(0,5);
-      const recentEvaluations=evaluations.slice(0,5);
-      const metricIcons={
-        'Total santri':<><circle cx="9" cy="8" r="3"/><path d="M3 19v-1a6 6 0 0 1 12 0v1"/><path d="M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.5V19"/></>,
-        'Santri aktif':<><path d="M5 12.5 9.5 17 19 7.5"/><circle cx="12" cy="12" r="9"/></>,
-        'Off / Cuti':<><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></>,
-        'Kelompok aktif':<><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="8" y="14" width="8" height="7" rx="1.5"/></>,
-        'Pengajar aktif':<><circle cx="12" cy="7" r="3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1M18 5l2 2-2 2"/></>,
-        'Penilaian tersimpan':<><path d="M7 3h8l4 4v14H5V3z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></>,
-        'Pertemuan selesai':<><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 2v4M17 2v4M3 9h18M8 14l2.5 2.5L16 11"/></>,
-        'Kehadiran':<><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 5-6"/></>
-      };
-      const metric=(label,value,detail,color='#246b48')=><div className="academic-metric" style={{...panel,padding:'13px 12px',borderTop:'3px solid '+color,minWidth:0,display:'flex',alignItems:'center',gap:10,boxShadow:'0 5px 18px rgba(30,70,42,.055)'}}>
-        <div className="academic-metric-icon" style={{width:38,height:38,flex:'0 0 38px',borderRadius:12,background:color+'16',color,display:'grid',placeItems:'center'}}>
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{metricIcons[label]||<circle cx="12" cy="12" r="8"/>}</svg>
-        </div>
-        <div style={{minWidth:0,flex:1}}>
-          <div className="academic-metric-label" style={{fontSize:11,fontWeight:650,color:'#718075'}}>{label}</div>
-          <div className="academic-metric-value" style={{fontSize:24,lineHeight:1.1,fontWeight:850,color,marginTop:2}}>{value}</div>
-          <div className="academic-metric-detail" style={{fontSize:9,color:'#849087',marginTop:2,lineHeight:1.25}}>{detail}</div>
-        </div>
-      </div>;
-      const dashHeading=(icon,title,subtitle)=> <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:13}}>
-        <div style={{width:34,height:34,borderRadius:11,background:'#edf5ef',color:'#246b48',display:'grid',placeItems:'center',flexShrink:0}}>
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>
-        </div>
-        <div><h3 style={{margin:0,fontSize:15,color:'#214c34'}}>{title}</h3>{subtitle&&<div style={{fontSize:11,color:'#879389',marginTop:2}}>{subtitle}</div>}</div>
+      const maleStudents=students.filter(x=>String(x.gender||'').toUpperCase()==='L').length;
+      const femaleStudents=students.filter(x=>String(x.gender||'').toUpperCase()==='P').length;
+      const unknownGender=students.length-maleStudents-femaleStudents;
+      const genderTotal=Math.max(maleStudents+femaleStudents,1);
+      const malePercent=maleStudents/genderTotal*100;
+      const femalePercent=femaleStudents/genderTotal*100;
+      const metric=(label,value,detail,color)=> <div style={{...panel,padding:'14px 15px',borderTop:'3px solid '+color,minWidth:0}}>
+        <div style={{fontSize:12,fontWeight:650,color:'#718075'}}>{label}</div>
+        <div style={{fontSize:26,lineHeight:1.2,fontWeight:850,color,marginTop:5}}>{value}</div>
+        <div style={{fontSize:11,color:'#849087',marginTop:3}}>{detail}</div>
       </div>;
       return <div style={{display:'grid',gap:14}}>
-        <div className="academic-dashboard-head" style={{...panel,background:'linear-gradient(115deg,#eaf5ed,#fff)',borderColor:'#dce9df',padding:'16px 18px',display:'flex',alignItems:'center',gap:14}}>
-          <div className="academic-dashboard-head-icon" style={{width:48,height:48,borderRadius:15,background:'#176b49',color:'#fff',display:'grid',placeItems:'center',flexShrink:0}}>
+        <div className="academic-dashboard-head" style={{...panel,background:'linear-gradient(115deg,#eaf5ed,#fff)',borderColor:'#dce9df',padding:'18px',display:'flex',alignItems:'center',gap:14}}>
+          <div style={{width:48,height:48,borderRadius:15,background:'#176b49',color:'#fff',display:'grid',placeItems:'center',flexShrink:0}}>
             <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 20h18M5 17V9m7 8V4m7 13v-6"/></svg>
           </div>
-          <div><div style={{fontSize:10,letterSpacing:1.4,color:'#a27d35',fontWeight:800}}>RINGKASAN AKADEMIK</div><h2 style={{margin:'3px 0',fontSize:22,color:'#174c35'}}>Dashboard MQKU</h2><div style={{fontSize:12,color:'#718075'}}>Pantauan kegiatan belajar dan data akademik lembaga.</div></div>
+          <div><div style={{fontSize:10,letterSpacing:1.4,color:'#a27d35',fontWeight:800}}>MARKAZ QURAN KHAIRU UMMAH</div><h2 style={{margin:'3px 0',fontSize:22,color:'#174c35'}}>Dashboard MQKU</h2><div style={{fontSize:12,color:'#718075'}}>Ringkasan data lembaga.</div></div>
         </div>
-        <div className="academic-metrics">
-          {metric('Total santri',students.length,'Seluruh data santri')}
-          {metric('Santri aktif',activeStudents,'Sedang mengikuti program','#16804a')}
-          {metric('Off / Cuti',inactiveStudents,'Tidak aktif sementara','#b65a50')}
-          {metric('Kelompok aktif',activeClasses,'Dari '+classes.length+' kelompok','#3b6f9b')}
+        <div className="academic-metrics" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,155px),1fr))',gap:10}}>
+          {metric('Total santri',students.length,'Seluruh data santri','#246b48')}
+          {metric('Santri aktif',activeStudents,'Santri berstatus aktif','#16804a')}
           {metric('Pengajar aktif',activeTeachers,'Dari '+teachers.length+' pengajar','#8b6b32')}
-          {metric('Penilaian tersimpan',evaluations.length,'Catatan evaluasi santri','#6c5a9b')}
-          {metric('Pertemuan selesai',completedMeetings,'Dari '+totalMeetings+' pertemuan tercatat','#168078')}
-          {metric('Kehadiran',attendanceRate+'%','Berdasarkan rekap presensi','#16804a')}
-        </div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,300px),1fr))',gap:14,alignItems:'stretch'}}>
-          <div style={{...panel,padding:18}}>
-            {dashHeading(<><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></>,'Komposisi santri','Perbandingan status santri aktif dan off/cuti')}
-            <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:22,flexWrap:'wrap'}}>
-              <div style={{position:'relative',width:142,height:142,flexShrink:0}}>
-                <svg viewBox="0 0 120 120" width="142" height="142" style={{transform:'rotate(-90deg)'}}>
-                  <circle cx="60" cy="60" r="46" fill="none" stroke="#f0d9d6" strokeWidth="13"/>
-                  <circle cx="60" cy="60" r="46" fill="none" stroke="#238052" strokeWidth="13" strokeDasharray={String((activeStudents/Math.max(students.length,1))*289.03)+' 289.03'} strokeLinecap="round"/>
-                </svg>
-                <div style={{position:'absolute',inset:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}><b style={{fontSize:25,color:'#174c35'}}>{students.length}</b><span style={{fontSize:10,color:'#718075'}}>Santri</span></div>
-              </div>
-              <div style={{display:'grid',gap:12,minWidth:112}}>
-                <div><span style={{display:'inline-block',width:9,height:9,borderRadius:9,background:'#238052',marginRight:7}}/><b style={{color:'#238052'}}>{activeStudents}</b><div style={{fontSize:12,color:'#718075'}}>Aktif</div></div>
-                <div><span style={{display:'inline-block',width:9,height:9,borderRadius:9,background:'#c8756b',marginRight:7}}/><b style={{color:'#b65a50'}}>{inactiveStudents}</b><div style={{fontSize:12,color:'#718075'}}>Off / Cuti</div></div>
-              </div>
-            </div>
-          </div>
-          <div style={{...panel,padding:18}}>
-            {dashHeading(<><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 5-6"/></>,'Kehadiran santri','Ringkasan presensi yang tersimpan')}
-            {[
-              ['Hadir',attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_present||0),0),'#238052'],
-              ['Izin',attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_excused||0),0),'#c39a45'],
-              ['Sakit',attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_sick||0),0),'#5485ad'],
-              ['Alfa',attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_absent||0),0),'#c8756b']
-            ].map(([label,value,color])=><div key={label} style={{marginBottom:11}}>
-              <div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:5}}><span style={{color:'#607267'}}>{label}</span><b style={{color:'#24412f'}}>{value}</b></div>
-              <div style={{height:9,background:'#edf1ed',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:((Number(value)/Math.max(attendanceSummaries.reduce((n,x)=>n+Number(x.meetings_total||0),0),1))*100)+'%',background:color,borderRadius:20}}/></div>
-            </div>)}
-            <div style={{fontSize:11,color:'#849087',marginTop:5}}>Berdasarkan rekap presensi tersimpan.</div>
-          </div>
+          {metric('Kelompok aktif',activeClasses,'Dari '+classes.length+' kelompok','#3b6f9b')}
         </div>
         <div style={{...panel,padding:18}}>
-          {dashHeading(<><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="8" y="14" width="8" height="7" rx="1.5"/></>,'Sebaran santri per kelompok kelas','Jumlah santri pada setiap kelompok')}
-          {classes.length?classes.slice(0,8).map(c=>{
-            const count=students.filter(s=>s.class_id===c.id).length;
-            const maxCount=Math.max(...classes.map(k=>students.filter(s=>s.class_id===k.id).length),1);
-            return <div key={c.id} style={{display:'grid',gridTemplateColumns:'minmax(88px,1fr) 2fr 28px',alignItems:'center',gap:9,marginBottom:10}}>
-              <span style={{fontSize:12,color:'#607267',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{c.name}</span>
-              <div style={{height:10,background:'#edf1ed',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:((count/maxCount)*100)+'%',background:'#2b7954',borderRadius:20}}/></div>
-              <b style={{fontSize:12,textAlign:'right',color:'#174c35'}}>{count}</b>
-            </div>;
-          }):<div style={{fontSize:13,color:'#718075'}}>Belum ada kelompok kelas.</div>}
-          <div style={{fontSize:11,color:'#849087',marginTop:4}}>Jumlah santri berdasarkan kelompok yang tercatat.</div>
+          <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:16}}>
+            <div style={{width:36,height:36,borderRadius:11,background:'#edf5ef',color:'#246b48',display:'grid',placeItems:'center',flexShrink:0}}>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.5"/></svg>
+            </div>
+            <div><h3 style={{margin:0,fontSize:16,color:'#214c34'}}>Jumlah santri berdasarkan gender</h3><div style={{fontSize:11,color:'#879389',marginTop:2}}>Berdasarkan data santri yang tercatat.</div></div>
+          </div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,210px),1fr))',gap:18,alignItems:'center'}}>
+            <div style={{display:'flex',justifyContent:'center',alignItems:'center',gap:18,flexWrap:'wrap'}}>
+              <div style={{position:'relative',width:150,height:150,flexShrink:0}}>
+                <svg viewBox="0 0 120 120" width="150" height="150" style={{transform:'rotate(-90deg)'}}>
+                  <circle cx="60" cy="60" r="45" fill="none" stroke="#e9eee9" strokeWidth="14"/>
+                  {maleStudents+femaleStudents>0&&<><circle cx="60" cy="60" r="45" fill="none" stroke="#2b7954" strokeWidth="14" strokeDasharray={String(malePercent*2.827)+' 282.7'} strokeLinecap="butt"/><circle cx="60" cy="60" r="45" fill="none" stroke="#c5a45a" strokeWidth="14" strokeDasharray={String(femalePercent*2.827)+' 282.7'} strokeDashoffset={String(-malePercent*2.827)} strokeLinecap="butt"/></>}
+                </svg>
+                <div style={{position:'absolute',inset:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}><b style={{fontSize:27,color:'#174c35'}}>{maleStudents+femaleStudents}</b><span style={{fontSize:10,color:'#718075'}}>Santri terdata</span></div>
+              </div>
+            </div>
+            <div style={{display:'grid',gap:14}}>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10}}>
+                <div><span style={{display:'inline-block',width:10,height:10,borderRadius:10,background:'#2b7954',marginRight:8}}/><b style={{color:'#245b3e'}}>Laki-laki</b><div style={{fontSize:11,color:'#718075',marginLeft:18}}>Santri putra</div></div>
+                <b style={{fontSize:20,color:'#245b3e'}}>{maleStudents}</b>
+              </div>
+              <div style={{height:9,background:'#edf1ed',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:malePercent+'%',background:'#2b7954',borderRadius:20}}/></div>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10}}>
+                <div><span style={{display:'inline-block',width:10,height:10,borderRadius:10,background:'#c5a45a',marginRight:8}}/><b style={{color:'#8a6b2d'}}>Perempuan</b><div style={{fontSize:11,color:'#718075',marginLeft:18}}>Santri putri</div></div>
+                <b style={{fontSize:20,color:'#8a6b2d'}}>{femaleStudents}</b>
+              </div>
+              <div style={{height:9,background:'#edf1ed',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:femalePercent+'%',background:'#c5a45a',borderRadius:20}}/></div>
+              {unknownGender>0&&<div style={{fontSize:11,color:'#8a6b2d'}}>Gender belum diisi: {unknownGender} santri.</div>}
+            </div>
+          </div>
         </div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,300px),1fr))',gap:14}}>
-          <div style={{...panel,padding:18}}>{dashHeading(<><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 2v4M17 2v4M3 9h18"/></>,'Pertemuan terbaru','Aktivitas kelas terakhir')}{recentMeetings.length?recentMeetings.map(m=><div key={m.id} style={{padding:'9px 0',borderBottom:'1px solid #edf1ed',display:'flex',justifyContent:'space-between',gap:8,fontSize:13}}><div><b>{classes.find(c=>c.id===m.class_id)?.name||'Kelompok kelas'}</b><div style={{fontSize:11,color:'#718075'}}>{m.meeting_date}</div></div><span style={{fontSize:11,color:m.status==='completed'?'#24734a':'#9a7135'}}>{m.status==='completed'?'Selesai':'Draft'}</span></div>):<div style={{fontSize:13,color:'#718075'}}>Belum ada pertemuan tercatat.</div>}</div>
-          <div style={{...panel,padding:18}}>{dashHeading(<><path d="M7 3h8l4 4v14H5V3z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></>,'Penilaian terbaru','Catatan evaluasi santri terakhir')}{recentEvaluations.length?recentEvaluations.map(e=><div key={e.id} style={{padding:'9px 0',borderBottom:'1px solid #edf1ed',fontSize:13}}><b>{e.academic_students?.full_name||students.find(x=>x.id===e.student_id)?.full_name||'Santri'}</b><div style={{fontSize:11,color:'#718075'}}>{rubrics.find(r=>r.id===e.rubric_id)?.title||'Evaluasi'} · {e.assessment_date}</div></div>):<div style={{fontSize:13,color:'#718075'}}>Belum ada penilaian tersimpan.</div>}</div>
+        <div style={{...panel,display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}>
+          <div><b style={{fontSize:14}}>Perbarui ringkasan</b><div style={{fontSize:12,color:'#718075'}}>Muat ulang data terbaru dari database.</div></div>
+          <button type="button" style={softBtn} onClick={loadAll}>↻ Muat ulang dashboard</button>
         </div>
-        <div style={{...panel,display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><div><b style={{fontSize:14}}>Data belum terbaru?</b><div style={{fontSize:12,color:'#718075'}}>Muat ulang untuk mengambil ringkasan terkini dari database.</div></div><button type="button" style={softBtn} onClick={loadAll}>↻ Muat ulang dashboard</button></div>
       </div>;
     })()}
-
+    
     {tab==='students' && <div style={panel}>
       {!isTeacher && <><h3 style={{ marginTop:0 }}>{editingStudent?'Edit data santri':'Tambah data santri'}</h3>
       <form onSubmit={saveStudent} style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10 }}>
