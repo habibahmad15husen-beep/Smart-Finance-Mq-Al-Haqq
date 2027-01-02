@@ -1976,6 +1976,53 @@ useEffect(()=>{
             </div>
           </div>
         </div>
+        <div style={{...panel,padding:18}}>
+          <div style={{marginBottom:14}}>
+            <h3 style={{margin:0,fontSize:16,color:'#214c34'}}>Jumlah santri tiap kelompok</h3>
+            <div style={{fontSize:11,color:'#879389',marginTop:3}}>Jumlah seluruh santri yang terhubung ke masing-masing kelompok kelas.</div>
+          </div>
+          {classes.filter(c=>c.active!==false).length===0?<div style={{fontSize:13,color:'#718075'}}>Belum ada kelompok aktif.</div>:<div style={{display:'grid',gap:12}}>
+            {classes.filter(c=>c.active!==false).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'id')).map(c=>{
+              const count=students.filter(s=>s.class_id===c.id).length;
+              const maxCount=Math.max(1,...classes.filter(x=>x.active!==false).map(x=>students.filter(s=>s.class_id===x.id).length));
+              return <div key={c.id} style={{display:'grid',gridTemplateColumns:'minmax(95px,1fr) minmax(90px,2fr) 34px',gap:10,alignItems:'center'}}>
+                <div style={{fontSize:12,fontWeight:650,color:'#385845',overflowWrap:'anywhere'}}>{c.name||'Kelompok tanpa nama'}</div>
+                <div style={{height:12,background:'#edf1ed',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:(count/maxCount*100)+'%',minWidth:count?3:0,background:'#397a9c',borderRadius:20}}/></div>
+                <b style={{fontSize:14,color:'#315f7b',textAlign:'right'}}>{count}</b>
+              </div>;
+            })}
+          </div>}
+          {students.some(s=>!s.class_id||!classes.some(c=>c.id===s.class_id))&&<div style={{fontSize:11,color:'#8a6b2d',marginTop:12}}>Santri belum terhubung ke kelompok: {students.filter(s=>!s.class_id||!classes.some(c=>c.id===s.class_id)).length}.</div>}
+        </div>
+        <div style={{...panel,padding:18}}>
+          <div style={{marginBottom:14}}>
+            <h3 style={{margin:0,fontSize:16,color:'#214c34'}}>Rentang usia santri</h3>
+            <div style={{fontSize:11,color:'#879389',marginTop:3}}>Usia dihitung dari tanggal lahir berdasarkan tanggal hari ini.</div>
+          </div>
+          {(()=>{
+            const today=new Date();
+            const getAge=birthDate=>{
+              if(!birthDate)return null;
+              const d=new Date(String(birthDate).slice(0,10)+'T00:00:00');
+              if(Number.isNaN(d.getTime())||d>today)return null;
+              let age=today.getFullYear()-d.getFullYear();
+              if(today.getMonth()<d.getMonth()||(today.getMonth()===d.getMonth()&&today.getDate()<d.getDate()))age--;
+              return age>=0?age:null;
+            };
+            const bands=[{label:'0–5 tahun',min:0,max:5},{label:'6–10 tahun',min:6,max:10},{label:'11–15 tahun',min:11,max:15},{label:'16–20 tahun',min:16,max:20},{label:'Di atas 20 tahun',min:21,max:Infinity}];
+            const ages=students.map(s=>getAge(s.birth_date)).filter(a=>a!==null);
+            const values=bands.map(b=>({...b,count:ages.filter(a=>a>=b.min&&a<=b.max).length}));
+            const maxCount=Math.max(1,...values.map(x=>x.count));
+            return <div style={{display:'grid',gap:13}}>
+              {values.map(b=><div key={b.label} style={{display:'grid',gridTemplateColumns:'minmax(95px,1fr) minmax(90px,2fr) 34px',gap:10,alignItems:'center'}}>
+                <div style={{fontSize:12,fontWeight:650,color:'#385845'}}>{b.label}</div>
+                <div style={{height:13,background:'#edf1ed',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:(b.count/maxCount*100)+'%',minWidth:b.count?3:0,background:'#b99a53',borderRadius:20}}/></div>
+                <b style={{fontSize:14,color:'#8a6b2d',textAlign:'right'}}>{b.count}</b>
+              </div>)}
+              <div style={{fontSize:11,color:'#718075',borderTop:'1px solid #e8eee9',paddingTop:10}}>Tanggal lahir belum diisi atau tidak valid: {students.length-ages.length} santri.</div>
+            </div>;
+          })()}
+        </div>
         <div style={{...panel,display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}>
           <div><b style={{fontSize:14}}>Perbarui ringkasan</b><div style={{fontSize:12,color:'#718075'}}>Muat ulang data terbaru dari database.</div></div>
           <button type="button" style={softBtn} onClick={loadAll}>↻ Muat ulang dashboard</button>
