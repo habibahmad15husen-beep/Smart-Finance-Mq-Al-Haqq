@@ -2310,9 +2310,9 @@ useEffect(()=>{
       <div style={panel}>
         <h3 style={{marginTop:0}}>Tugas Pengganti</h3>
         <p style={{fontSize:13,color:'#718075'}}>Daftar kelas pengganti yang telah disetujui Admin. Kelas dapat dilihat sejak H-3; pembelajaran hanya dapat diisi pada tanggal tugas.</p>
-        {activeTemporaryAssignments.length===0?<p style={{fontSize:13,color:'#718075'}}>Belum ada penugasan pengganti yang dapat ditampilkan.</p>:activeTemporaryAssignments.map(x=>{const cl=classes.find(c=>c.id===x.class_id);const mainTeacher=teachers.find(t=>teacherAuthId(t)===x.original_teacher_user_id);return <div key={x.id} style={{padding:12,marginBottom:9,border:'1px solid #d5e3d7',borderRadius:10,background:'#f6faf6'}}>
+        {activeTemporaryAssignments.length===0?<p style={{fontSize:13,color:'#718075'}}>Belum ada penugasan pengganti yang dapat ditampilkan.</p>:activeTemporaryAssignments.map(x=>{const cl=classes.find(c=>c.id===x.class_id);const mainTeacher=teachers.find(t=>teacherAuthId(t)===x.original_teacher_user_id);const mainTeacherName=mainTeacher?.full_name||cl?.teacher_name||'Nama guru belum tersedia';return <div key={x.id} style={{padding:12,marginBottom:9,border:'1px solid #d5e3d7',borderRadius:10,background:'#f6faf6'}}>
           <b>{cl?.name||'Kelas'} · {cl?.level||''}</b>
-          <div style={{fontSize:13,marginTop:5}}>Guru utama: {mainTeacher?.full_name||'Guru utama'}</div>
+          <div style={{fontSize:13,marginTop:5}}>Guru utama: {mainTeacherName}</div>
           <div style={{fontSize:13,marginTop:3}}>Tanggal tugas: <b>{x.start_date===x.end_date?x.start_date:x.start_date+' s.d. '+x.end_date}</b></div>
           <button type="button" style={{...btn,marginTop:10}} onClick={()=>{setDailyClassId(x.class_id);setDailyDate(x.start_date>localToday?x.start_date:localToday);setDailyMeeting(null);setTab('daily');setNotice(x.start_date>localToday?'Pratinjau kelas pengganti. Pembelajaran baru dapat dibuka pada tanggal penugasan.':'Tugas pengganti aktif. Pilih Buka / Lanjutkan Pertemuan untuk mengisi kelas ini.');}}>Buka Pembelajaran</button>
         </div>})}
