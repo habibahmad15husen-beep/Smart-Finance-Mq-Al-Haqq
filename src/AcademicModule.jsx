@@ -18,6 +18,7 @@ const iqroDecisionFor = value => Number(value)>=70?'LANJUT':'ULANGI';
 const formatReadingCorrection = value => { if(!value)return '-'; try{const data=typeof value==='string'?JSON.parse(value):value;const p=data?.pra_quran;if(p)return `Bacaan: ${p.bacaan_score??'-'}/100 · Tajwid: ${p.tajwid_score??'-'}/100 · Bobot 60% : 40%`;return typeof data==='string'?data:JSON.stringify(data);}catch{return String(value);} };
 const pct = (present, total) => Number(total) > 0 ? Math.round((Number(present) / Number(total)) * 1000) / 10 : 0;
 const localDateString = () => { const now = new Date(); const pad = value => String(value).padStart(2, '0'); return `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`; };
+const localDatePlusDays = days => { const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+days); const pad=value=>String(value).padStart(2,'0'); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
 const escapeHtml = value => String(value ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fieldStyle = { width: '100%', padding: '11px 12px', border: '1px solid #d8e2da', borderRadius: 10, background: '#fff', color: '#203c2c', fontSize: 14, boxSizing: 'border-box' };
 const btn = { border: 0, borderRadius: 10, padding: '10px 14px', background: '#246b48', color: '#fff', fontWeight: 700, cursor: 'pointer' };
@@ -129,8 +130,8 @@ export default function AcademicModule({ supabase, institutionId, institutionNam
   const [substituteDirectory,setSubstituteDirectory]=useState([]);
   const [leaveSubstituteByRequest,setLeaveSubstituteByRequest]=useState({});
   const [leaveSubstituteConfirmed,setLeaveSubstituteConfirmed]=useState({});
-  const [absenceStartDate,setAbsenceStartDate]=useState(new Date().toISOString().slice(0,10));
-  const [absenceEndDate,setAbsenceEndDate]=useState(new Date().toISOString().slice(0,10));
+  const [absenceStartDate,setAbsenceStartDate]=useState(localDatePlusDays(3));
+  const [absenceEndDate,setAbsenceEndDate]=useState(localDatePlusDays(3));
   const [absenceClassIds,setAbsenceClassIds]=useState([]);
   const [absenceReason,setAbsenceReason]=useState('');
   const [absenceRequestType,setAbsenceRequestType]=useState('single_meeting');
@@ -1619,6 +1620,7 @@ useEffect(()=>{
     const selected=absenceClassIds.filter(id=>ownClassIds.includes(id));
     if(!selected.length){setError('Pilih minimal satu kelas yang Anda ajar.');return;}
     if(!absenceStartDate||!absenceEndDate||absenceEndDate<absenceStartDate){setError('Rentang tanggal izin tidak valid.');return;}
+    if(absenceStartDate<localDatePlusDays(3)){setError('Pengajuan izin/cuti harus diajukan paling lambat H-3 sebelum tanggal mulai.');return;}
     const duration=Math.round((new Date(absenceEndDate+'T00:00:00').getTime()-new Date(absenceStartDate+'T00:00:00').getTime())/86400000)+1;
     if(duration>30){setError('Pengajuan izin maksimal 30 hari.');return;}
     if(duration===1&&singleDayAction==='reschedule'&&(!proposedReplacementDate||proposedReplacementDate<=absenceStartDate)){setError('Pilih tanggal penggantian setelah tanggal izin.');return;}
@@ -1833,7 +1835,7 @@ useEffect(()=>{
   const firstAssignedLevelExam = levelExamOptions.find(o=>examinerAssignments.some(a=>loggedInTeacherIds.includes(a.teacher_id) && a.is_active && a.exam_scope===o.value && (!a.starts_on || a.starts_on<=todayForExam) && (!a.ends_on || a.ends_on>=todayForExam)));
   useEffect(()=>{if(isTeacher && tab==='iqroExam' && !canExamineAnyLevel)setTab('dashboard');},[isTeacher,tab,canExamineAnyLevel]);
   const localToday = (()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');})();
-  const activeTemporaryAssignments = temporaryAssignments.filter(x=>x.substitute_teacher_user_id===currentUserId&&x.status==='active'&&x.start_date<=localToday&&x.end_date>=localToday);
+  const activeTemporaryAssignments = temporaryAssignments.filter(x=>x.substitute_teacher_user_id===currentUserId&&x.status==='active'&&x.start_date<=localDatePlusDays(3)&&x.end_date>=localToday&&x.start_date>=localDatePlusDays(0));
   useEffect(()=>{if(isTeacher&&tab==='substituteTasks'&&activeTemporaryAssignments.length===0)setTab('dashboard');},[isTeacher,tab,activeTemporaryAssignments.length]);
   const tabs = isTeacher
     ? [['dashboard','Dashboard'],...(activeTemporaryAssignments.length>0?[['substituteTasks','Tugas Pengganti']]:[]),['students','Santri Binaan'],['daily','Pembelajaran Harian'],['leave','Pengajuan Izin & Cuti'],['history','Riwayat Pembelajaran'],['assessment','Penilaian Semester'],['nominateExam','Pengajuan Ujian'],...(canExamineAnyLevel?[['iqroExam','Ujian Kenaikan Level']]:[]),['evaluations','Riwayat & Rapor']]
@@ -2307,12 +2309,12 @@ useEffect(()=>{
     {tab==='substituteTasks' && <div style={{display:'grid',gap:14}}>
       <div style={panel}>
         <h3 style={{marginTop:0}}>Tugas Pengganti</h3>
-        <p style={{fontSize:13,color:'#718075'}}>Daftar kelas yang ditugaskan Admin untuk Anda gantikan. Tugas hanya berlaku pada tanggal yang tercantum.</p>
-        {activeTemporaryAssignments.length===0?<p style={{fontSize:13,color:'#718075'}}>Belum ada tugas pengganti yang berlaku hari ini.</p>:activeTemporaryAssignments.map(x=>{const cl=classes.find(c=>c.id===x.class_id);const mainTeacher=teachers.find(t=>teacherAuthId(t)===x.original_teacher_user_id);return <div key={x.id} style={{padding:12,marginBottom:9,border:'1px solid #d5e3d7',borderRadius:10,background:'#f6faf6'}}>
+        <p style={{fontSize:13,color:'#718075'}}>Daftar kelas pengganti yang telah disetujui Admin. Kelas dapat dilihat sejak H-3; pembelajaran hanya dapat diisi pada tanggal tugas.</p>
+        {activeTemporaryAssignments.length===0?<p style={{fontSize:13,color:'#718075'}}>Belum ada penugasan pengganti yang dapat ditampilkan.</p>:activeTemporaryAssignments.map(x=>{const cl=classes.find(c=>c.id===x.class_id);const mainTeacher=teachers.find(t=>teacherAuthId(t)===x.original_teacher_user_id);return <div key={x.id} style={{padding:12,marginBottom:9,border:'1px solid #d5e3d7',borderRadius:10,background:'#f6faf6'}}>
           <b>{cl?.name||'Kelas'} · {cl?.level||''}</b>
           <div style={{fontSize:13,marginTop:5}}>Guru utama: {mainTeacher?.full_name||'Guru utama'}</div>
           <div style={{fontSize:13,marginTop:3}}>Tanggal tugas: <b>{x.start_date===x.end_date?x.start_date:x.start_date+' s.d. '+x.end_date}</b></div>
-          <button type="button" style={{...btn,marginTop:10}} onClick={()=>{setDailyClassId(x.class_id);setDailyDate(localToday);setDailyMeeting(null);setTab('daily');setNotice('Tugas pengganti aktif. Pilih Buka / Lanjutkan Pertemuan untuk mengisi kelas ini.');}}>Buka Pembelajaran</button>
+          <button type="button" style={{...btn,marginTop:10}} onClick={()=>{setDailyClassId(x.class_id);setDailyDate(x.start_date>localToday?x.start_date:localToday);setDailyMeeting(null);setTab('daily');setNotice(x.start_date>localToday?'Pratinjau kelas pengganti. Pembelajaran baru dapat dibuka pada tanggal penugasan.':'Tugas pengganti aktif. Pilih Buka / Lanjutkan Pertemuan untuk mengisi kelas ini.');}}>Buka Pembelajaran</button>
         </div>})}
       </div>
     </div>}
@@ -2404,11 +2406,11 @@ useEffect(()=>{
     {tab==='leave' && <div style={{display:'grid',gap:14}}>
       <div style={panel}>
         <h3 style={{marginTop:0}}>Pengajuan Izin Mengajar / Cuti</h3>
-        <p style={{fontSize:13,color:'#718075'}}>Isi tanggal izin. Sistem menentukan kategori berdasarkan lama izin.</p>
+        <p style={{fontSize:13,color:'#718075'}}>Pengajuan izin/cuti dilakukan paling lambat H-3 sebelum tanggal mulai. Guru pengganti yang disetujui dapat melihat kelas sejak H-3; pengisian pembelajaran tetap hanya pada tanggal tugas.</p>
         <form onSubmit={submitTeacherAbsenceRequest} style={{display:'grid',gap:10}}>
           {editingAbsenceRequest&&<div style={{padding:10,background:'#fff8e8',border:'1px solid #ead9ad',borderRadius:9,fontSize:13}}>Sedang mengedit pengajuan tanggal {editingAbsenceRequest.start_date}. <button type="button" style={{...softBtn,marginLeft:6}} onClick={()=>{setEditingAbsenceRequest(null);setAbsenceReason('');setAbsenceClassIds([]);setProposedReplacementDate('');setProposedSubstituteByClass({});}}>Batal edit</button></div>}
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:9}}>
-            <label><span style={labelStyle}>Tanggal mulai *</span><input required type="date" style={fieldStyle} value={absenceStartDate} onChange={e=>{setAbsenceStartDate(e.target.value);if(absenceEndDate<e.target.value)setAbsenceEndDate(e.target.value);}}/></label>
+            <label><span style={labelStyle}>Tanggal mulai *</span><input required type="date" min={localDatePlusDays(3)} style={fieldStyle} value={absenceStartDate} onChange={e=>{setAbsenceStartDate(e.target.value);if(absenceEndDate<e.target.value)setAbsenceEndDate(e.target.value);}}/></label>
             <label><span style={labelStyle}>Tanggal selesai *</span><input required type="date" min={absenceStartDate} style={fieldStyle} value={absenceEndDate} onChange={e=>setAbsenceEndDate(e.target.value)}/></label>
           </div>
           <div style={{padding:12,borderRadius:10,background:'#f4f8f4',border:'1px solid #dfe9e0',fontSize:13}}>
